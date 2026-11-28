@@ -244,7 +244,7 @@ export function StayCard({
         className="mt-3 flex flex-1 flex-col space-y-1.5"
       >
         <div className="flex items-start justify-between gap-2">
-          <h3 className="line-clamp-1 text-[16px] font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F]">
+          <h3 className="text-[16px] font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F]">
             {title}
           </h3>
           {ratingValue !== null && (
@@ -270,13 +270,15 @@ export function StayCard({
           <p className="line-clamp-1 text-[13px] text-[#53635D]">{locationLabel}</p>
         )}
 
-        <p className="line-clamp-1 text-[13px] text-[#53635D]">
+        {/* Mobile keeps the card minimal (title, location, price); the
+            summary line and trust chips appear from sm up. */}
+        <p className="hidden truncate text-[13px] text-[#53635D] sm:block">
           {summaryBits.join(' · ')}
         </p>
 
         {/* Trust chips (Booking-style): only real, earned attributes */}
         {(stay.isWorkReady || stay.cancellationPolicy === 'flexible') && (
-          <div className="flex flex-wrap gap-1.5 pt-0.5">
+          <div className="hidden flex-wrap gap-1.5 pt-0.5 sm:flex">
             {stay.isWorkReady && (
               <span className="inline-flex items-center gap-1 rounded-full bg-[#E7F1EC] px-2 py-0.5 text-[10px] font-semibold text-[#164E3F]">
                 <Briefcase className="h-3 w-3" />
@@ -307,7 +309,7 @@ export function StayCard({
               </span>
             </div>
             {stay.selectedStayNights > 0 && (
-              <p className="text-[12px] text-[#53635D]">
+              <p className="hidden text-[12px] text-[#53635D] sm:block">
                 ≈ {formatMoney(Math.round(stay.selectedStayTotalVnd / stay.selectedStayNights))}
                 {isVi ? ' / đêm' : ' / night'}
               </p>
@@ -324,7 +326,7 @@ export function StayCard({
                 </span>
               </div>
               {stay.monthDisplayVnd > 0 && (
-                <p className="text-[13px] text-[#53635D]">
+                <p className="hidden text-[13px] text-[#53635D] sm:block">
                   {formatMoney(stay.monthDisplayVnd)}{' '}
                   {isVi ? '/ 30 đêm' : '/ 30 nights'}
                 </p>
