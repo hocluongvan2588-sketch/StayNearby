@@ -95,7 +95,7 @@ export function SearchStaysClient({
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="mb-8 flex flex-col justify-between gap-4 border-b border-[#E5DFD3] pb-6 md:flex-row md:items-end">
         <div>
-          <h1 className="text-[28px] font-semibold tracking-tight text-[#17221E] sm:text-[34px]">
+          <h1 className="text-[26px] font-semibold tracking-tight text-[#17221E] sm:text-[28px]">
             {isVi
               ? `${stays.length} chỗ ở sẵn sàng cho ${filters.nights} đêm`
               : `${formatCountNoun(stays.length, 'stay', 'stays', 'chỗ ở', locale)} available for ${formatNightsLabel(filters.nights, locale)}`}

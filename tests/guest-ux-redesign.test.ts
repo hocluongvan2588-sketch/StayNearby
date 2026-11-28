@@ -1,9 +1,31 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SessionUser } from '@/lib/auth/session';
-import { ensureDbReady, dbQuery } from '@/lib/db';
+import { closeDb, ensureDbReady, dbQuery } from '@/lib/db';
 import { normalizePlaceExploreGroup } from '@/lib/i18n';
 import { getDestinationLocalPlaces, getStayDetailBySlug } from '@/modules/catalog';
 import { getGuestInquiryThreadForStay, sendGuestInquiryToHost } from '@/modules/host-inbox';
+
+let tempDir: string;
+
+// Isolate from the shared dev-data dir: the running dev server holds the same
+// PGlite directory, and concurrent access crashes the wasm backend (all other
+// DB-backed test files already use their own temp dir).
+beforeAll(async () => {
+  tempDir = mkdtempSync(join(tmpdir(), 'vietnomad-test-'));
+  process.env.PGLITE_DATA_DIR = tempDir;
+  process.env.VIETNOMAD_DATA_DIR = tempDir;
+  process.env.DATABASE_URL = '';
+  await closeDb();
+  await ensureDbReady();
+});
+
+afterAll(async () => {
+  await closeDb();
+  rmSync(tempDir, { recursive: true, force: true });
+});
 
 describe('Guest UX Redesign & Schema 0009 Integration', () => {
   it('normalizes local discovery place categories across all exploration groups', () => {

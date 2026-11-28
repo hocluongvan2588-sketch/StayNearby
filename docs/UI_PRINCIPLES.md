@@ -229,3 +229,27 @@ Jitter ≠ Ping; missing parameters stay missing (never defaulted, never
 - **Tracking:** `place_detail_view` / `place_map_click` / `place_website_click`
   via `/api/track` (`attribution_events.place_id`) — basic counts only, never
   treated as commercial transactions.
+
+## Type scale (researched against Airbnb & Booking, Nov 2026)
+
+One weight-only hierarchy, no second display face (serif reserved for the
+brand wordmark and the homepage hero). Values are the *ceiling*: never go
+larger for the same role.
+
+| Role | Size | Weight | Notes |
+| --- | --- | --- | --- |
+| Hero h1 (home only) | 32px mobile / 48px desktop | 600 | serif, photo backdrop |
+| Page h1 (search, detail) | 24–26px / 28px | 600 | Booking page-title = 28/700 |
+| Section h2 (`SectionHeader`) | 22px / 24px | 600 | Airbnb heading-sm 22, Booking section-head 24 |
+| Sub-section h2 (detail bands) | 22px / 24px | 600 | same as section |
+| Card title | 15–16px | 600 | listing / destination / lifestyle cards |
+| Body & meta | 13–14px | 400–500 | prices, location, summary lines |
+| Chip / caption | 11–12px | 600 | badges, trust chips, footer micro |
+
+## Home layout rails
+
+Listing, destination and lifestyle sections on the homepage render through
+`src/components/Rail.tsx` (scroll-snap, arrows on desktop hover): two full
+cards plus a sliver of the third on mobile (`w-[43%]`), three at `md`, four
+at `lg`. `StayRow` composes `Rail` with `StayCard`. Do not reintroduce
+vertical grids for these sections; the section gap is `space-y-14`.

@@ -5,7 +5,7 @@ import { getCurrentUser } from '@/lib/auth/session';
 import { dbQuery } from '@/lib/db';
 import { getServerPreferences } from '@/lib/preferences';
 import { getLifestyles, searchStays } from '@/modules/catalog';
-import { PaginatedStayGrid } from '@/components/PaginatedStayGrid';
+import { StayRow } from '@/components/StayRow';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,7 +69,7 @@ export default async function LifestyleDetailPage({
         </div>
       </div>
 
-      <PaginatedStayGrid
+      <StayRow
         stays={stays}
         savedIds={savedIds}
         isAuthenticated={Boolean(user)}

@@ -169,7 +169,7 @@ export default async function StayDetailPage({
         {/* Section 1: Property Header */}
         <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="space-y-2">
-            <h1 className="text-[28px] font-semibold leading-[1.15] tracking-tight text-[#17221E] sm:text-[34px]">
+            <h1 className="text-[24px] font-semibold leading-[1.15] tracking-tight text-[#17221E] sm:text-[28px]">
               {title}
             </h1>
 
@@ -180,16 +180,6 @@ export default async function StayDetailPage({
                   <span>{stay.reviewsAvg.toFixed(1)}</span>
                   <span className="text-[#53635D]">
                     ({formatCountNoun(stay.reviewsCount, 'review', 'reviews', 'đánh giá', prefs.locale)})
-                  </span>
-                </span>
-              ) : stay.googleReviewCount !== null &&
-                  stay.googleReviewCount > 0 &&
-                  stay.googleRating !== null ? (
-                <span className="inline-flex items-center gap-1 font-medium text-[#17221E]">
-                  <Star className="h-4 w-4 text-[#A67C2E]" fill="#A67C2E" />
-                  <span>{stay.googleRating.toFixed(1)}</span>
-                  <span className="text-[#53635D]">
-                    ({stay.googleReviewCount} {isVi ? 'đánh giá Google' : 'Google reviews'})
                   </span>
                 </span>
               ) : null}
@@ -416,7 +406,6 @@ export default async function StayDetailPage({
           {/* Section 10 & 11: Policies, House Rules, Guest Reviews & Neighborhood Location */}
           <StayGuestReviewsSection
             slug={stay.slug}
-            stayTitle={title}
             user={user}
             locale={prefs.locale}
             checkinFrom={stay.checkinFrom}
@@ -427,8 +416,6 @@ export default async function StayDetailPage({
             rooms={stay.rooms}
             initialReviews={stay.reviews}
             initialAvg={stay.reviewsAvg}
-            googleRating={stay.googleRating}
-            googleReviewCount={stay.googleReviewCount}
             destinationSlug={stay.destinationSlug}
             destinationName={destinationName}
             neighborhoodName={neighborhoodName}

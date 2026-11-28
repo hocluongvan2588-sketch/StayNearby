@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { getConfig } from '@/lib/config';
 import { getCurrentUser } from '@/lib/auth/session';
 import { dbQuery } from '@/lib/db';
@@ -22,7 +22,9 @@ import {
 import { EventCard } from '@/components/events/EventCard';
 import { getPublishedCmsContents } from '@/modules/cms';
 import { DestinationPlacesExplorer } from '@/components/DestinationPlacesExplorer';
-import { PaginatedStayGrid } from '@/components/PaginatedStayGrid';
+import { Rail } from '@/components/Rail';
+import { SectionHeader } from '@/components/SectionHeader';
+import { StayRow } from '@/components/StayRow';
 import { AreaCard } from '@/components/AreaCard';
 import { PartnerPerkTrackerLink } from '@/components/PartnerPerkTrackerLink';
 import { ArticleAttributionTracker } from '@/components/cms-public/ArticleAttributionTracker';
@@ -174,8 +176,9 @@ export default async function DestinationDetailPage({ params }: Params) {
         {isVi ? 'Về trang chủ' : 'Back to Vietnam destinations'}
       </Link>
 
-      {/* Destination hero — one large editorial image */}
-      <div className="overflow-hidden rounded-2xl bg-[#F2EDE3]">
+      {/* Destination hero — one large editorial image. Hidden on phones so
+          the fold opens straight onto the title (mobile-first). */}
+      <div className="hidden overflow-hidden rounded-2xl bg-[#F2EDE3] sm:block">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={dest.heroImage}
@@ -215,20 +218,13 @@ export default async function DestinationDetailPage({ params }: Params) {
       {/* Stays */}
       {stays.length > 0 && (
         <section id="stays" className="scroll-mt-24 pt-12">
-          <div className="mb-6 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-            <h2 className="text-2xl font-semibold tracking-tight text-[#17221E]">
-              {isVi ? `Chỗ ở tại ${dest.nameVi}` : `Stays in ${dest.nameEn}`}
-            </h2>
-            <Link
-              href={`/stays?destination=${dest.slug}`}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#164E3F] hover:underline"
-            >
-              {isVi ? 'Xem tất cả' : 'See all stays'}
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
+          <SectionHeader
+            title={isVi ? `Chỗ ở tại ${dest.nameVi}` : `Stays in ${dest.nameEn}`}
+            linkHref={`/stays?destination=${dest.slug}`}
+            linkLabel={isVi ? 'Xem tất cả' : 'See all stays'}
+          />
 
-          <PaginatedStayGrid
+          <StayRow
             stays={stays}
             savedIds={savedIds}
             isAuthenticated={Boolean(user)}
@@ -239,10 +235,10 @@ export default async function DestinationDetailPage({ params }: Params) {
       {/* Areas */}
       {neighborhoods.length > 0 && (
         <section id="areas" className="scroll-mt-24 pt-12">
-          <h2 className="mb-6 text-2xl font-semibold tracking-tight text-[#17221E]">
-            {isVi ? `Các khu vực tại ${dest.nameVi}` : `Areas in ${dest.nameEn}`}
-          </h2>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <SectionHeader
+            title={isVi ? `Các khu vực tại ${dest.nameVi}` : `Areas in ${dest.nameEn}`}
+          />
+          <Rail ariaLabel={isVi ? `Các khu vực tại ${dest.nameVi}` : `Areas in ${dest.nameEn}`}>
             {neighborhoods.map((nb) => (
               <AreaCard
                 key={nb.id}
@@ -254,7 +250,7 @@ export default async function DestinationDetailPage({ params }: Params) {
                 locale={prefs.locale}
               />
             ))}
-          </div>
+          </Rail>
         </section>
       )}
 
@@ -272,18 +268,11 @@ export default async function DestinationDetailPage({ params }: Params) {
       {/* Community events */}
       {upcomingEvents.length > 0 && (
         <section id="events" className="scroll-mt-24 pt-12">
-          <div className="mb-6 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-            <h2 className="text-2xl font-semibold tracking-tight text-[#17221E]">
-              {isVi ? `Sự kiện sắp tới tại ${destName}` : `Upcoming events in ${destName}`}
-            </h2>
-            <Link
-              href={`/community?destination=${dest.id}`}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#164E3F] hover:underline"
-            >
-              {isVi ? 'Xem tất cả sự kiện' : 'See all events'}
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
+          <SectionHeader
+            title={isVi ? `Sự kiện sắp tới tại ${destName}` : `Upcoming events in ${destName}`}
+            linkHref={`/community?destination=${dest.id}`}
+            linkLabel={isVi ? 'Xem tất cả sự kiện' : 'See all events'}
+          />
           <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
             {upcomingEvents.map((ev) => (
               <EventCard key={ev.id} event={ev} locale={prefs.locale} />
@@ -296,7 +285,7 @@ export default async function DestinationDetailPage({ params }: Params) {
       {localPartners.length > 0 && (
         <section className="pt-12">
           <div className="mb-6 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-            <h2 className="text-2xl font-semibold tracking-tight text-[#17221E]">
+            <h2 className="text-[22px] font-semibold tracking-tight text-[#17221E] sm:text-[24px]">
               {isVi ? `Đặc quyền từ đối tác tại ${dest.nameVi}` : `Local partner perks in ${dest.nameEn}`}
             </h2>
             <span className="text-xs font-medium text-[#53635D]">
@@ -346,17 +335,11 @@ export default async function DestinationDetailPage({ params }: Params) {
       {/* Guides (CMS) */}
       {destGuides.length > 0 && (
         <section id="guides" className="scroll-mt-24 pt-12">
-          <div className="mb-6 flex items-center justify-between">
-            <h2 className="text-2xl font-semibold tracking-tight text-[#17221E]">
-              {isVi ? `Cẩm nang ${dest.nameVi}` : `${dest.nameEn} guides`}
-            </h2>
-            <Link
-              href="/guides"
-              className="text-sm font-semibold text-[#164E3F] hover:underline"
-            >
-              {isVi ? 'Tất cả cẩm nang' : 'All guides'}
-            </Link>
-          </div>
+          <SectionHeader
+            title={isVi ? `Cẩm nang ${dest.nameVi}` : `${dest.nameEn} guides`}
+            linkHref="/guides"
+            linkLabel={isVi ? 'Tất cả cẩm nang' : 'All guides'}
+          />
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {destGuides.map((g) => (
               <Link

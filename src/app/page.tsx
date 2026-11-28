@@ -9,7 +9,9 @@ import {
 } from '@/modules/catalog';
 import { getPublishedCmsContents } from '@/modules/cms';
 import { HomeSearchBar } from '@/components/HomeSearchBar';
+import { DEST_EMOJI } from '@/lib/dest-emoji';
 import { SectionHeader } from '@/components/SectionHeader';
+import { Rail } from '@/components/Rail';
 import { StayRow } from '@/components/StayRow';
 
 export const dynamic = 'force-dynamic';
@@ -77,7 +79,7 @@ export default async function HomePage() {
     .slice(0, 3);
 
   return (
-    <div className="space-y-20 pb-12">
+    <div className="space-y-14 pb-12">
       {/* Hero + Search */}
       <section className="relative overflow-hidden border-b border-[#E5DFD3] bg-[#0F392E]">
         <div className="absolute inset-0">
@@ -92,7 +94,7 @@ export default async function HomePage() {
 
         <div className="relative mx-auto max-w-7xl px-4 pb-16 pt-16 sm:px-6 sm:pt-24 lg:px-8">
           <div className="max-w-3xl space-y-5 text-[#FAF8F3]">
-            <h1 className="font-serif-display text-4xl font-semibold leading-[1.1] tracking-tight sm:text-6xl">
+            <h1 className="font-serif-display text-[32px] font-semibold leading-[1.1] tracking-tight sm:text-[48px]">
               {heroBanner
                 ? isVi
                   ? heroBanner.titleVi
@@ -117,21 +119,29 @@ export default async function HomePage() {
             <HomeSearchBar destinations={destinations} lifestyles={lifestyles} />
           </div>
 
-          {/* Quick destination shortcuts */}
-          <div className="mt-5 flex flex-wrap items-center gap-2 text-xs">
+          {/* Suggestion chips (Airbnb-style): horizontally scrollable white
+              pills with emoji anchors; they bleed to the screen margin so the
+              next chip peeks. */}
+          <div className="-mx-4 mt-5 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden">
             <Link
               href="/deals"
-              className="rounded-full bg-[#C25E28] px-3.5 py-1.5 font-semibold text-white hover:bg-[#ad5020]"
+              className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-[#C25E28] px-4 py-2 text-sm font-semibold text-white shadow-md transition hover:bg-[#ad5020]"
             >
-              {isVi ? 'Ưu đãi thuê theo tháng' : 'Monthly deals'}
+              🏷️ {isVi ? 'Ưu đãi thuê theo tháng' : 'Monthly deals'}
             </Link>
-            {destinations.slice(0, 4).map((d) => (
+            <Link
+              href="/stays"
+              className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-medium text-[#17221E] shadow-md transition hover:shadow-lg"
+            >
+              🌏 {isVi ? 'Khắp Việt Nam' : 'Anywhere in Vietnam'}
+            </Link>
+            {destinations.map((d) => (
               <Link
                 key={d.id}
                 href={`/destinations/${d.slug}`}
-                className="rounded-full border border-white/25 bg-white/10 px-3.5 py-1.5 font-medium text-[#FAF8F3] backdrop-blur-sm hover:bg-white/20"
+                className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-medium text-[#17221E] shadow-md transition hover:shadow-lg"
               >
-                {isVi ? d.nameVi : d.nameEn}
+                {DEST_EMOJI[d.slug] ?? '📍'} {isVi ? d.nameVi : d.nameEn}
               </Link>
             ))}
           </div>
@@ -171,7 +181,7 @@ export default async function HomePage() {
       {/* Popular destinations */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <SectionHeader title={isVi ? 'Điểm đến phổ biến' : 'Popular destinations'} />
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <Rail ariaLabel={isVi ? 'Điểm đến phổ biến' : 'Popular destinations'}>
           {destinations.map((d) => (
             <Link key={d.id} href={`/destinations/${d.slug}`} className="group block">
               <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#F2EDE3]">
@@ -195,7 +205,7 @@ export default async function HomePage() {
               </div>
             </Link>
           ))}
-        </div>
+        </Rail>
       </section>
 
       {/* Stays by style */}
@@ -203,7 +213,7 @@ export default async function HomePage() {
         <SectionHeader
           title={isVi ? 'Tìm chỗ ở theo sở thích' : 'Find stays by style'}
         />
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <Rail ariaLabel={isVi ? 'Tìm chỗ ở theo sở thích' : 'Find stays by style'}>
           {lifestyles.map((l) => (
             <Link key={l.id} href={`/lifestyles/${l.slug}`} className="group block">
               <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-[#F2EDE3]">
@@ -219,7 +229,7 @@ export default async function HomePage() {
               </h3>
             </Link>
           ))}
-        </div>
+        </Rail>
       </section>
 
       {/* Guides — editorial, text-led (cover image renders when CMS provides one) */}
