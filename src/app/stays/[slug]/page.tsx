@@ -182,16 +182,6 @@ export default async function StayDetailPage({
                     ({formatCountNoun(stay.reviewsCount, 'review', 'reviews', 'đánh giá', prefs.locale)})
                   </span>
                 </span>
-              ) : stay.googleReviewCount !== null &&
-                  stay.googleReviewCount > 0 &&
-                  stay.googleRating !== null ? (
-                <span className="inline-flex items-center gap-1 font-medium text-[#17221E]">
-                  <Star className="h-4 w-4 text-[#A67C2E]" fill="#A67C2E" />
-                  <span>{stay.googleRating.toFixed(1)}</span>
-                  <span className="text-[#53635D]">
-                    ({stay.googleReviewCount} {isVi ? 'đánh giá Google' : 'Google reviews'})
-                  </span>
-                </span>
               ) : null}
 
               <Link
@@ -416,7 +406,6 @@ export default async function StayDetailPage({
           {/* Section 10 & 11: Policies, House Rules, Guest Reviews & Neighborhood Location */}
           <StayGuestReviewsSection
             slug={stay.slug}
-            stayTitle={title}
             user={user}
             locale={prefs.locale}
             checkinFrom={stay.checkinFrom}
@@ -427,8 +416,6 @@ export default async function StayDetailPage({
             rooms={stay.rooms}
             initialReviews={stay.reviews}
             initialAvg={stay.reviewsAvg}
-            googleRating={stay.googleRating}
-            googleReviewCount={stay.googleReviewCount}
             destinationSlug={stay.destinationSlug}
             destinationName={destinationName}
             neighborhoodName={neighborhoodName}

@@ -1540,6 +1540,85 @@ export async function runSeed(): Promise<void> {
       ]
     );
 
+    // Demo VietNomad guest reviews (real stay_reviews rows,5-point scale).
+    // The card/detail UI averages only these published rows and hides the
+    // score when a stay has none; Google scores stay in the DB but are
+    // never displayed.
+    const demoReviews: Array<{
+      id: string;
+      stayId: string;
+      guestId: string;
+      rating: number;
+      comment: string;
+      createdAt: string;
+    }> = [
+      {
+        id: '76000000-0000-4000-8000-000000000001',
+        stayId: SEED_IDS.stays.thaoDienColiving,
+        guestId: SEED_IDS.users.nomadFree,
+        rating: 5,
+        comment:
+          'Làm việc ở đây 2 tuần, wifi 600 Mbps ổn định cả ngày. Bếp đầy đủ và cộng đồng thân thiện.',
+        createdAt: '2026-10-12T09:00:00.000Z',
+      },
+      {
+        id: '76000000-0000-4000-8000-000000000002',
+        stayId: SEED_IDS.stays.thaoDienColiving,
+        guestId: SEED_IDS.users.nomadPremium,
+        rating: 4.5,
+        comment:
+          'Vị trí Thảo Điền tiện lợi, phòng sạch sẽ. Một ít tiếng ồn buổi tối nhưng nói chung hài lòng.',
+        createdAt: '2026-10-20T09:00:00.000Z',
+      },
+      {
+        id: '76000000-0000-4000-8000-000000000003',
+        stayId: SEED_IDS.stays.myKheAtelier,
+        guestId: SEED_IDS.users.nomadFree,
+        rating: 5,
+        comment:
+          'View biển cực đẹp, bàn làm việc cạnh cửa sổ. Nhắn tin chủ nhà trả lời rất nhanh.',
+        createdAt: '2026-09-28T09:00:00.000Z',
+      },
+      {
+        id: '76000000-0000-4000-8000-000000000004',
+        stayId: SEED_IDS.stays.myKheAtelier,
+        guestId: SEED_IDS.users.nomadPremium,
+        rating: 4,
+        comment:
+          'Căn hộ gọn gàng, đủ tiện nghi cho tháng ở dài. Máy lạnh hơi yếu vào giờ cao điểm.',
+        createdAt: '2026-10-05T09:00:00.000Z',
+      },
+      {
+        id: '76000000-0000-4000-8000-000000000005',
+        stayId: SEED_IDS.stays.myKheAtelier,
+        guestId: SEED_IDS.users.admin,
+        rating: 5,
+        comment:
+          'Đã ở 3 đêm công tác, không gian yên tĩnh, làm việc tập trung tốt. Sẽ quay lại lần sau.',
+        createdAt: '2026-10-24T09:00:00.000Z',
+      },
+      {
+        id: '76000000-0000-4000-8000-000000000006',
+        stayId: SEED_IDS.stays.daLatSanctuary,
+        guestId: SEED_IDS.users.nomadPremium,
+        rating: 5,
+        comment:
+          'Tiếng chim buổi sáng và sương mù trên đồi thông, đúng chất Đà Lạt. Bếp lửa chung ấm cúng.',
+        createdAt: '2026-10-18T09:00:00.000Z',
+      },
+    ];
+    for (const rv of demoReviews) {
+      await dbQuery(
+        `INSERT INTO stay_reviews (
+          id, stay_id, booking_id, guest_id, rating,
+          cleanliness_rating, communication_rating, workspace_rating, location_rating,
+          comment, created_at
+        ) VALUES ($1,$2,NULL,$3,$4,5,5,5,5,$5,$6)
+        ON CONFLICT (id) DO NOTHING`,
+        [rv.id, rv.stayId, rv.guestId, rv.rating, rv.comment, rv.createdAt]
+      );
+    }
+
     const sampleConvId = '73000000-0000-4000-8000-000000000001';
     await dbQuery(
       `INSERT INTO conversations (

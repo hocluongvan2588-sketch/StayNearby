@@ -25,7 +25,6 @@ import type { HostHouseRules } from '@/modules/host';
 
 export function StayGuestReviewsSection({
   slug,
-  stayTitle,
   user,
   locale,
   checkinFrom,
@@ -36,15 +35,12 @@ export function StayGuestReviewsSection({
   rooms,
   initialReviews,
   initialAvg,
-  googleRating,
-  googleReviewCount,
   destinationSlug,
   destinationName,
   neighborhoodName,
   destinationTagline,
 }: {
   slug: string;
-  stayTitle: string;
   user: SessionUser | null;
   locale: Locale;
   checkinFrom: string;
@@ -55,8 +51,6 @@ export function StayGuestReviewsSection({
   rooms: StayRoomDetail[];
   initialReviews: StayGuestReviewItem[];
   initialAvg: number | null;
-  googleRating: number | null;
-  googleReviewCount: number | null;
   destinationSlug: string;
   destinationName: string;
   neighborhoodName: string;
@@ -167,9 +161,8 @@ export function StayGuestReviewsSection({
           ? 'Hoàn hủy theo tiêu chuẩn trước thời hạn quy định.'
           : 'Standard cancellation terms apply prior to arrival.';
 
-  // Right-column summary panel — real data only (never invented ratings).
-  const hasGoogle =
-    googleRating !== null && googleReviewCount !== null && googleReviewCount > 0;
+  // Right-column summary panel — VietNomad reviews only, real data only
+  // (never invented ratings; Google scores are no longer displayed).
   const directCount = reviews.length;
   const directAvg =
     directCount > 0
@@ -189,13 +182,7 @@ export function StayGuestReviewsSection({
   const wifiWorkAvg = wifiAverage((r) => r.wifiWorkRating);
   const hasWifiSummary =
     wifiSpeedAvg !== null || wifiStabilityAvg !== null || wifiWorkAvg !== null;
-  const showSummaryPanel = hasGoogle || directCount > 0;
-  // Area-level search only — never the stay's exact coordinates (privacy).
-  const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    [stayTitle, neighborhoodName, destinationName, 'Vietnam']
-      .filter(Boolean)
-      .join(', ')
-  )}`;
+  const showSummaryPanel = directCount > 0;
 
   return (
     <div className="divide-y divide-[#E5DFD3]">
@@ -429,32 +416,8 @@ export function StayGuestReviewsSection({
 
           {showSummaryPanel && (
             <aside className="order-first rounded-2xl bg-[#FAF8F3] p-5 md:order-none md:w-72 md:shrink-0">
-              {hasGoogle && (
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Star className="h-5 w-5 text-[#A67C2E]" fill="#A67C2E" />
-                    <span className="text-xl font-semibold text-[#17221E]">
-                      {googleRating!.toFixed(1)}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-[#53635D]">
-                    {googleReviewCount}{' '}
-                    {isVi ? 'đánh giá trên Google' : 'Google reviews'}
-                  </p>
-                  <a
-                    href={googleMapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#164E3F] hover:underline"
-                  >
-                    {isVi ? 'Xem trên Google Maps' : 'View on Google Maps'}
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
-              )}
-
               {directCount > 0 && directAvg !== null && (
-                <div className={hasGoogle ? 'mt-5 space-y-3' : 'space-y-3'}>
+                <div className="space-y-3">
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-2xl font-semibold text-[#17221E]">
