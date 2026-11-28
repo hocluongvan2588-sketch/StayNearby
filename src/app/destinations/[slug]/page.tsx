@@ -22,6 +22,7 @@ import {
 import { EventCard } from '@/components/events/EventCard';
 import { getPublishedCmsContents } from '@/modules/cms';
 import { DestinationPlacesExplorer } from '@/components/DestinationPlacesExplorer';
+import { Rail } from '@/components/Rail';
 import { SectionHeader } from '@/components/SectionHeader';
 import { StayRow } from '@/components/StayRow';
 import { AreaCard } from '@/components/AreaCard';
@@ -175,8 +176,9 @@ export default async function DestinationDetailPage({ params }: Params) {
         {isVi ? 'Về trang chủ' : 'Back to Vietnam destinations'}
       </Link>
 
-      {/* Destination hero — one large editorial image */}
-      <div className="overflow-hidden rounded-2xl bg-[#F2EDE3]">
+      {/* Destination hero — one large editorial image. Hidden on phones so
+          the fold opens straight onto the title (mobile-first). */}
+      <div className="hidden overflow-hidden rounded-2xl bg-[#F2EDE3] sm:block">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={dest.heroImage}
@@ -236,7 +238,7 @@ export default async function DestinationDetailPage({ params }: Params) {
           <SectionHeader
             title={isVi ? `Các khu vực tại ${dest.nameVi}` : `Areas in ${dest.nameEn}`}
           />
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <Rail ariaLabel={isVi ? `Các khu vực tại ${dest.nameVi}` : `Areas in ${dest.nameEn}`}>
             {neighborhoods.map((nb) => (
               <AreaCard
                 key={nb.id}
@@ -248,7 +250,7 @@ export default async function DestinationDetailPage({ params }: Params) {
                 locale={prefs.locale}
               />
             ))}
-          </div>
+          </Rail>
         </section>
       )}
 
