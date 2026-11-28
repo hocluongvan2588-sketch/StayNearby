@@ -262,7 +262,7 @@ export function HomeSearchBar({
                   onChange={(e) => setDestQuery(e.target.value)}
                   placeholder={isVi ? 'Tìm kiếm điểm đến' : 'Search destinations'}
                   autoFocus
-                  className="w-full bg-transparent text-sm text-[#17221E] outline-none placeholder:text-[#8A9691]"
+                  className="w-full bg-transparent text-base text-[#17221E] outline-none placeholder:text-[#8A9691]"
                 />
                 {destQuery && (
                   <button
@@ -276,63 +276,65 @@ export function HomeSearchBar({
                 )}
               </div>
 
-              <p className="mb-2 mt-4 text-sm font-medium text-[#53635D]">
-                {isVi ? 'Điểm đến được đề xuất' : 'Suggested destinations'}
-              </p>
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => setDestination('all')}
-                  className={`flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-[#FAF8F3] ${
-                    destination === 'all' ? 'bg-[#FAF8F3]' : ''
-                  }`}
-                >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E7F1EC] text-lg">
-                    🌏
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-[#17221E]">
-                      {isVi ? 'Khắp Việt Nam' : 'Anywhere in Vietnam'}
-                    </span>
-                    <span className="block truncate text-[13px] text-[#53635D]">
-                      {isVi ? 'Xem tất cả chỗ ở' : 'Browse every stay'}
-                    </span>
-                  </span>
-                </button>
-                {filteredDestinations.map((d) => (
+              {/* No suggested list on open: results (plus a quick "search
+                  everywhere" row) appear only while typing. Reset a picked
+                  destination any time with the footer's "Xóa tất cả". */}
+              {query && (
+                <div className="mt-4 space-y-1">
                   <button
-                    key={d.id}
                     type="button"
-                    onClick={() => setDestination(d.slug)}
+                    onClick={() => setDestination('all')}
                     className={`flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-[#FAF8F3] ${
-                      destination === d.slug ? 'bg-[#FAF8F3]' : ''
+                      destination === 'all' ? 'bg-[#FAF8F3]' : ''
                     }`}
                   >
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E7F1EC] text-lg">
-                      {destEmoji(d.slug)}
+                      🌏
                     </span>
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-[#17221E]">
-                        {isVi ? d.nameVi : d.nameEn}
+                        {isVi ? 'Khắp Việt Nam' : 'Anywhere in Vietnam'}
                       </span>
                       <span className="block truncate text-[13px] text-[#53635D]">
-                        {d.liveStaysCount > 0
-                          ? isVi
-                            ? `${d.liveStaysCount} chỗ ở`
-                            : `${d.liveStaysCount} ${d.liveStaysCount === 1 ? 'stay' : 'stays'}`
-                          : isVi
-                            ? d.regionVi.split(',')[0]
-                            : d.regionEn.split(',')[0]}
+                        {isVi ? 'Xem tất cả chỗ ở' : 'Browse every stay'}
                       </span>
                     </span>
                   </button>
-                ))}
-                {filteredDestinations.length === 0 && (
-                  <p className="px-2 py-3 text-sm text-[#53635D]">
-                    {isVi ? 'Không có điểm đến phù hợp.' : 'No destinations match.'}
-                  </p>
-                )}
-              </div>
+                  {filteredDestinations.map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => setDestination(d.slug)}
+                      className={`flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-[#FAF8F3] ${
+                        destination === d.slug ? 'bg-[#FAF8F3]' : ''
+                      }`}
+                    >
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E7F1EC] text-lg">
+                        {destEmoji(d.slug)}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-[#17221E]">
+                          {isVi ? d.nameVi : d.nameEn}
+                        </span>
+                        <span className="block truncate text-[13px] text-[#53635D]">
+                          {d.liveStaysCount > 0
+                            ? isVi
+                              ? `${d.liveStaysCount} chỗ ở`
+                              : `${d.liveStaysCount} ${d.liveStaysCount === 1 ? 'stay' : 'stays'}`
+                            : isVi
+                              ? d.regionVi.split(',')[0]
+                              : d.regionEn.split(',')[0]}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                  {filteredDestinations.length === 0 && (
+                    <p className="px-2 py-3 text-sm text-[#53635D]">
+                      {isVi ? 'Không có điểm đến phù hợp.' : 'No destinations match.'}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Thời gian: accordion row */}
@@ -369,7 +371,7 @@ export function HomeSearchBar({
                       value={checkIn}
                       min={getTodayIsoVietnam()}
                       onChange={(e) => setCheckIn(e.target.value)}
-                      className="w-full rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2.5 text-sm font-semibold text-[#17221E] outline-none"
+                      className="w-full rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2.5 text-base font-semibold text-[#17221E] outline-none"
                     />
                   </label>
                   <div>
@@ -418,7 +420,7 @@ export function HomeSearchBar({
                         placeholder={
                           isVi ? `Tối thiểu ${minNights} đêm` : `Min ${minNights} nights`
                         }
-                        className="mt-2 w-full rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2.5 text-sm font-semibold text-[#17221E] outline-none"
+                        className="mt-2 w-full rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2.5 text-base font-semibold text-[#17221E] outline-none"
                         aria-label={isVi ? 'Số đêm tùy chỉnh' : 'Custom nights'}
                       />
                     )}
