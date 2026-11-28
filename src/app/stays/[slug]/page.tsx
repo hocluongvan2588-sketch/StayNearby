@@ -169,7 +169,7 @@ export default async function StayDetailPage({
         {/* Section 1: Property Header */}
         <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="space-y-2">
-            <h1 className="text-[28px] font-semibold leading-[1.15] tracking-tight text-[#17221E] sm:text-[34px]">
+            <h1 className="text-[24px] font-semibold leading-[1.15] tracking-tight text-[#17221E] sm:text-[28px]">
               {title}
             </h1>
 

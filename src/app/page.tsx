@@ -10,6 +10,7 @@ import {
 import { getPublishedCmsContents } from '@/modules/cms';
 import { HomeSearchBar } from '@/components/HomeSearchBar';
 import { SectionHeader } from '@/components/SectionHeader';
+import { Rail } from '@/components/Rail';
 import { StayRow } from '@/components/StayRow';
 
 export const dynamic = 'force-dynamic';
@@ -77,7 +78,7 @@ export default async function HomePage() {
     .slice(0, 3);
 
   return (
-    <div className="space-y-20 pb-12">
+    <div className="space-y-14 pb-12">
       {/* Hero + Search */}
       <section className="relative overflow-hidden border-b border-[#E5DFD3] bg-[#0F392E]">
         <div className="absolute inset-0">
@@ -92,7 +93,7 @@ export default async function HomePage() {
 
         <div className="relative mx-auto max-w-7xl px-4 pb-16 pt-16 sm:px-6 sm:pt-24 lg:px-8">
           <div className="max-w-3xl space-y-5 text-[#FAF8F3]">
-            <h1 className="font-serif-display text-4xl font-semibold leading-[1.1] tracking-tight sm:text-6xl">
+            <h1 className="font-serif-display text-[32px] font-semibold leading-[1.1] tracking-tight sm:text-[48px]">
               {heroBanner
                 ? isVi
                   ? heroBanner.titleVi
@@ -171,7 +172,7 @@ export default async function HomePage() {
       {/* Popular destinations */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <SectionHeader title={isVi ? 'Điểm đến phổ biến' : 'Popular destinations'} />
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <Rail ariaLabel={isVi ? 'Điểm đến phổ biến' : 'Popular destinations'}>
           {destinations.map((d) => (
             <Link key={d.id} href={`/destinations/${d.slug}`} className="group block">
               <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#F2EDE3]">
@@ -195,7 +196,7 @@ export default async function HomePage() {
               </div>
             </Link>
           ))}
-        </div>
+        </Rail>
       </section>
 
       {/* Stays by style */}
@@ -203,7 +204,7 @@ export default async function HomePage() {
         <SectionHeader
           title={isVi ? 'Tìm chỗ ở theo sở thích' : 'Find stays by style'}
         />
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <Rail ariaLabel={isVi ? 'Tìm chỗ ở theo sở thích' : 'Find stays by style'}>
           {lifestyles.map((l) => (
             <Link key={l.id} href={`/lifestyles/${l.slug}`} className="group block">
               <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-[#F2EDE3]">
@@ -219,7 +220,7 @@ export default async function HomePage() {
               </h3>
             </Link>
           ))}
-        </div>
+        </Rail>
       </section>
 
       {/* Guides — editorial, text-led (cover image renders when CMS provides one) */}

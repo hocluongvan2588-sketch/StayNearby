@@ -17,7 +17,7 @@ export function SectionHeader({
 }) {
   return (
     <div className="mb-8 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-      <h2 className="text-[26px] font-semibold tracking-tight text-[#17221E] sm:text-[32px]">
+      <h2 className="text-[22px] font-semibold tracking-tight text-[#17221E] sm:text-[24px]">
         {title}
       </h2>
       {linkHref && linkLabel ? (

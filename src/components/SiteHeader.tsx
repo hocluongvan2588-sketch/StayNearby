@@ -11,6 +11,7 @@ import {
   LogOut,
   MapPin,
   Menu,
+  Search,
   ShieldCheck,
   Sparkles,
   User,
@@ -93,6 +94,8 @@ export function SiteHeader({
       className="sticky top-0 z-40 border-b border-[#E5DFD3] bg-white/95 backdrop-blur-md"
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        {/* Left: brand + primary navigation */}
+        <div className="flex min-w-0 items-center gap-1 xl:gap-2">
         {/* Brand */}
         <Link
           href="/"
@@ -230,6 +233,19 @@ export function SiteHeader({
             {isVi ? 'Hội viên' : 'Membership'}
           </Link>
         </nav>
+        </div>
+
+        {/* Center search capsule — the Airbnb-style visual anchor of the shell */}
+        <Link
+          href="/stays"
+          aria-label={isVi ? 'Tìm kiếm chỗ ở' : 'Search stays'}
+          className="hidden min-w-0 flex-1 justify-center xl:flex"
+        >
+          <span className="inline-flex max-w-full items-center gap-2 rounded-full border border-[#E5DFD3] bg-white px-5 py-2.5 text-sm font-medium text-[#53635D] shadow-sm transition hover:border-[#164E3F]/30 hover:text-[#17221E] hover:shadow-md">
+            <Search className="h-4 w-4 shrink-0 text-[#164E3F]" />
+            <span className="truncate">{isVi ? 'Tìm kiếm chỗ ở' : 'Search stays'}</span>
+          </span>
+        </Link>
 
         {/* Right Utility & Account Cluster */}
         <div className="hidden shrink-0 items-center gap-2 lg:flex">
