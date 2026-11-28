@@ -325,7 +325,7 @@ export function StayWorkspaceSection({
         </div>
 
         {hasWorkspace && workspacePhotoUrl && (
-          <div className="w-full shrink-0 overflow-hidden rounded-xl border border-[#E5DFD3] bg-[#F2EDE3] sm:w-52">
+          <div className="hidden w-full shrink-0 overflow-hidden rounded-xl border border-[#E5DFD3] bg-[#F2EDE3] sm:block sm:w-52">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={workspacePhotoUrl}
