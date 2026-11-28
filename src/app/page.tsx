@@ -9,6 +9,7 @@ import {
 } from '@/modules/catalog';
 import { getPublishedCmsContents } from '@/modules/cms';
 import { HomeSearchBar } from '@/components/HomeSearchBar';
+import { DEST_EMOJI } from '@/lib/dest-emoji';
 import { SectionHeader } from '@/components/SectionHeader';
 import { Rail } from '@/components/Rail';
 import { StayRow } from '@/components/StayRow';
@@ -18,19 +19,6 @@ export const dynamic = 'force-dynamic';
 // Technical how-to articles belong in the help center, not the travel
 // guides rail on the homepage.
 const TECHNICAL_GUIDE_SLUGS = new Set(['wifi-speed-test-guide']);
-
-// Emoji anchors for the hero suggestion chips (Airbnb-style chip row);
-// unknown slugs fall back to a neutral pin.
-const DEST_EMOJI: Record<string, string> = {
-  'da-nang': '🌊',
-  'ha-noi': '🏯',
-  'hoi-an': '🏮',
-  'ho-chi-minh': '🌆',
-  'hcmc': '🌆',
-  'saigon': '🌆',
-  'da-lat': '🌲',
-  'phu-quoc': '🏝️',
-};
 
 // Vietnamese category names read naturally in sentence case; lifestyle
 // names come from the database in title case.
