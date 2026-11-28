@@ -19,6 +19,12 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+// StayNeighborhoodExplore now renders the shared Rail, which reads locale
+// from PreferencesProvider; these tests exercise DOM behavior, not theming.
+vi.mock('@/components/PreferencesProvider', () => ({
+  usePreferences: () => ({ locale: 'vi' }),
+}));
+
 function makePlace(overrides: Partial<LocalDiscoveryPlace> = {}): LocalDiscoveryPlace {
   return {
     id: '11111111-1111-4111-8111-111111111111',

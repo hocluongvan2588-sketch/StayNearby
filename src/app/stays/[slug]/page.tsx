@@ -16,6 +16,7 @@ import { getStayDetailBySlug, getUpcomingEventsForDestination } from '@/modules/
 import { getPublishedCmsBySlug } from '@/modules/cms';
 import { getStayServicesForPublic } from '@/modules/stay-extras';
 import { EventCard } from '@/components/events/EventCard';
+import { Rail } from '@/components/Rail';
 import { StayAmenitiesSection } from '@/components/StayAmenitiesSection';
 import { StayBookingWidget } from '@/components/StayBookingWidget';
 import { StayDescriptionToggle } from '@/components/StayDescriptionToggle';
@@ -395,11 +396,17 @@ export default async function StayDetailPage({
                   {isVi ? 'Xem tất cả sự kiện' : 'See all events'}
                 </Link>
               </div>
-              <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+              <Rail
+                ariaLabel={
+                  isVi
+                    ? `Sự kiện sắp tới tại ${destinationName}`
+                    : `Upcoming events in ${destinationName}`
+                }
+              >
                 {destinationEvents.map((ev) => (
                   <EventCard key={ev.id} event={ev} locale={prefs.locale} />
                 ))}
-              </div>
+              </Rail>
             </section>
           )}
 

@@ -7,6 +7,7 @@ import { normalizePlaceExploreGroup, type Locale } from '@/lib/i18n';
 import type { CoworkingSpot, LocalDiscoveryPlace } from '@/modules/catalog';
 import { LocalPlaceCard } from './LocalPlaceCard';
 import { LocalPlaceDetailModal } from './LocalPlaceDetailModal';
+import { Rail } from './Rail';
 
 const CATEGORY_TABS: Array<{
   key: string;
@@ -43,7 +44,6 @@ export function StayNeighborhoodExplore({
 }) {
   const isVi = locale === 'vi';
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
-  const [showAll, setShowAll] = useState(false);
   const [activePlace, setActivePlace] = useState<LocalDiscoveryPlace | null>(null);
 
   const combinedPlaces = useMemo<LocalDiscoveryPlace[]>(() => {
@@ -119,8 +119,6 @@ export function StayNeighborhoodExplore({
 
   if (combinedPlaces.length === 0) return null;
 
-  const visiblePlaces = showAll ? filtered : filtered.slice(0, 6);
-
   return (
     <section className="py-10">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
@@ -153,10 +151,7 @@ export function StayNeighborhoodExplore({
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => {
-                  setSelectedGroup(tab.key);
-                  setShowAll(false);
-                }}
+                onClick={() => setSelectedGroup(tab.key)}
                 className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
                   active
                     ? 'bg-[#17221E] text-white'
@@ -170,34 +165,26 @@ export function StayNeighborhoodExplore({
         </div>
       )}
 
-      <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {visiblePlaces.map((pl) => (
-          <LocalPlaceCard
-            key={pl.id}
-            place={pl}
-            locale={locale}
-            onOpen={() => setActivePlace(pl)}
-          />
-        ))}
+      {/* Horizontal rail (app-standard): swipe through every filtered place
+          instead of a paginated grid + "show all" toggle. */}
+      <div className="mt-6">
+        <Rail
+          ariaLabel={
+            isVi
+              ? `Địa điểm quanh ${neighborhoodName || destinationName}`
+              : `Places around ${neighborhoodName || destinationName}`
+          }
+        >
+          {filtered.map((pl) => (
+            <LocalPlaceCard
+              key={pl.id}
+              place={pl}
+              locale={locale}
+              onOpen={() => setActivePlace(pl)}
+            />
+          ))}
+        </Rail>
       </div>
-
-      {filtered.length > 6 && (
-        <div className="mt-6">
-          <button
-            type="button"
-            onClick={() => setShowAll((v) => !v)}
-            className="inline-flex items-center justify-center rounded-xl border border-[#17221E] bg-white px-5 py-2.5 text-sm font-semibold text-[#17221E] transition hover:bg-[#FAF8F3]"
-          >
-            {showAll
-              ? isVi
-                ? 'Thu gọn danh sách'
-                : 'Show fewer places'
-              : isVi
-                ? `Xem thêm ${filtered.length - 6} địa điểm`
-                : `Show all ${filtered.length} places`}
-          </button>
-        </div>
-      )}
 
       {activePlace && (
         <LocalPlaceDetailModal
