@@ -9,6 +9,7 @@ import type { DestinationSummary, LifestyleItem } from '@/modules/catalog';
 import type { PublishedCmsItem } from '@/modules/cms';
 import { AttributionTracker } from '@/components/AttributionTracker';
 import { usePreferences } from '@/components/PreferencesProvider';
+import { MobileTabBar } from '@/components/MobileTabBar';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
 
@@ -72,6 +73,7 @@ export function AppShellSwitch({
       <SiteHeader user={user} destinations={destinations} lifestyles={lifestyles} />
       <main className="flex-1">{children}</main>
       <SiteFooter destinations={destinations} />
+      <MobileTabBar user={user} />
     </>
   );
 }

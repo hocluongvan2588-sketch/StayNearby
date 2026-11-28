@@ -15,7 +15,7 @@ export function SiteFooter({
   const minNights = platformConfig.defaultMinNights;
 
   return (
-    <footer className="mt-20 border-t border-[#E5DFD3] bg-[#0F392E] text-[#FAF8F3]">
+    <footer className="mt-20 border-t border-[#E5DFD3] bg-[#0F392E] pb-20 text-[#FAF8F3] lg:pb-0">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-4">
           <div className="space-y-3">

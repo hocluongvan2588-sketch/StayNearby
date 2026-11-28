@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Calendar, Clock, Compass, MapPin, Search } from 'lucide-react';
+import { Calendar, ChevronUp, Clock, Compass, MapPin, Search } from 'lucide-react';
 import {
   MAX_NIGHTS,
   STAY_PACKAGE_TIERS,
@@ -30,6 +30,8 @@ export function HomeSearchBar({
   const [nights, setNights] = useState('14');
   const [customNights, setCustomNights] = useState(() => String(minNights));
   const [lifestyle, setLifestyle] = useState('all');
+  // Mobile: collapsed capsule until tapped (Airbnb pattern); lg always open.
+  const [mobileExpanded, setMobileExpanded] = useState(false);
 
   // Quick picks come from shared Business Rules, filtered by the platform minimum.
   const tierOptions = STAY_PACKAGE_TIERS.filter((n) => n >= minNights);
@@ -54,11 +56,35 @@ export function HomeSearchBar({
   }
 
   return (
-    <form
-      onSubmit={handleSearch}
-      className="flex flex-col gap-2 rounded-2xl border border-[#E5DFD3] bg-white p-2 shadow-xl lg:max-w-5xl lg:flex-row lg:items-center lg:gap-1 lg:rounded-full lg:p-1.5"
-    >
-      <div className="grid flex-1 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+    <form onSubmit={handleSearch} className="w-full">
+      {/* Collapsed search capsule (Airbnb mobile pattern): tap to expand */}
+      <button
+        type="button"
+        onClick={() => setMobileExpanded(true)}
+        className="flex w-full items-center justify-center gap-2 rounded-full border border-[#E5DFD3] bg-white px-5 py-3.5 text-sm font-medium text-[#53635D] shadow-xl transition hover:text-[#17221E] lg:hidden"
+      >
+        <Search className="h-4 w-4 text-[#17221E]" />
+        {isVi ? 'Bắt đầu tìm kiếm' : 'Start searching'}
+      </button>
+
+      <div
+        className={`${
+          mobileExpanded ? 'flex' : 'hidden'
+        } relative flex-col gap-2 rounded-2xl border border-[#E5DFD3] bg-white p-2 shadow-xl lg:max-w-5xl lg:flex lg:flex-row lg:items-center lg:gap-1 lg:rounded-full lg:p-1.5`}
+      >
+        {mobileExpanded && (
+          <div className="flex justify-end px-1 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileExpanded(false)}
+              aria-label={isVi ? 'Thu gọn thanh tìm kiếm' : 'Collapse search bar'}
+              className="rounded-full p-1.5 text-[#53635D] transition hover:bg-[#FAF8F3]"
+            >
+              <ChevronUp className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+        <div className="grid flex-1 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex cursor-pointer flex-col justify-center border-b border-[#E5DFD3] px-4 py-2.5 transition hover:bg-[#FAF8F3] sm:rounded-tl-xl sm:border-r lg:rounded-full lg:border-b-0 lg:px-5">
           <span className="mb-0.5 flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-[#53635D]">
             <MapPin className="h-3.5 w-3.5 shrink-0 text-[#164E3F]" />
@@ -161,6 +187,7 @@ export function HomeSearchBar({
         <Search className="h-4 w-4" />
         {isVi ? 'Tìm chỗ ở' : 'Search stays'}
       </button>
+      </div>
     </form>
   );
 }

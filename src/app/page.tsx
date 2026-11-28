@@ -19,6 +19,19 @@ export const dynamic = 'force-dynamic';
 // guides rail on the homepage.
 const TECHNICAL_GUIDE_SLUGS = new Set(['wifi-speed-test-guide']);
 
+// Emoji anchors for the hero suggestion chips (Airbnb-style chip row);
+// unknown slugs fall back to a neutral pin.
+const DEST_EMOJI: Record<string, string> = {
+  'da-nang': '🌊',
+  'ha-noi': '🏯',
+  'hoi-an': '🏮',
+  'ho-chi-minh': '🌆',
+  'hcmc': '🌆',
+  'saigon': '🌆',
+  'da-lat': '🌲',
+  'phu-quoc': '🏝️',
+};
+
 // Vietnamese category names read naturally in sentence case; lifestyle
 // names come from the database in title case.
 function sentenceCaseVi(value: string): string {
@@ -118,21 +131,29 @@ export default async function HomePage() {
             <HomeSearchBar destinations={destinations} lifestyles={lifestyles} />
           </div>
 
-          {/* Quick destination shortcuts */}
-          <div className="mt-5 flex flex-wrap items-center gap-2 text-xs">
+          {/* Suggestion chips (Airbnb-style): horizontally scrollable white
+              pills with emoji anchors; they bleed to the screen margin so the
+              next chip peeks. */}
+          <div className="-mx-4 mt-5 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden">
             <Link
               href="/deals"
-              className="rounded-full bg-[#C25E28] px-3.5 py-1.5 font-semibold text-white hover:bg-[#ad5020]"
+              className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-[#C25E28] px-4 py-2 text-sm font-semibold text-white shadow-md transition hover:bg-[#ad5020]"
             >
-              {isVi ? 'Ưu đãi thuê theo tháng' : 'Monthly deals'}
+              🏷️ {isVi ? 'Ưu đãi thuê theo tháng' : 'Monthly deals'}
             </Link>
-            {destinations.slice(0, 4).map((d) => (
+            <Link
+              href="/stays"
+              className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-medium text-[#17221E] shadow-md transition hover:shadow-lg"
+            >
+              🌏 {isVi ? 'Khắp Việt Nam' : 'Anywhere in Vietnam'}
+            </Link>
+            {destinations.map((d) => (
               <Link
                 key={d.id}
                 href={`/destinations/${d.slug}`}
-                className="rounded-full border border-white/25 bg-white/10 px-3.5 py-1.5 font-medium text-[#FAF8F3] backdrop-blur-sm hover:bg-white/20"
+                className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-medium text-[#17221E] shadow-md transition hover:shadow-lg"
               >
-                {isVi ? d.nameVi : d.nameEn}
+                {DEST_EMOJI[d.slug] ?? '📍'} {isVi ? d.nameVi : d.nameEn}
               </Link>
             ))}
           </div>
