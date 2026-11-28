@@ -3,24 +3,24 @@
 import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import {
-  Bookmark,
-  Briefcase,
   ChevronLeft,
   ChevronRight,
+  Heart,
   ShieldCheck,
   Star,
   Wifi,
 } from 'lucide-react';
-import {
-  formatCancellationPolicyLabel,
-  formatCountNoun,
-  formatKitchenTypeLabel,
-  formatPropertyTypeLabel,
-  formatStayLocationLabel,
-} from '@/lib/i18n';
+import { formatCountNoun, formatPropertyTypeLabel } from '@/lib/i18n';
 import type { StayCardItem } from '@/modules/catalog';
 import { usePreferences } from './PreferencesProvider';
 
+/**
+ * Minimal, consistent stay card (Airbnb/Booking-informed, mobile-first):
+ * photo first, title up to two lines, labelled ratings, short address,
+ * desktop-only type/capacity, and the7-night price leading over the
+ * 30-night rate. No amenity/trust chips (they live on the detail page)
+ * and no discount badge for the ordinary week-vs-month price step.
+ */
 export function StayCard({
   stay,
   initialSaved = false,
@@ -54,41 +54,39 @@ export function StayCard({
 
   const isVi = locale === 'vi';
   const title = isVi ? stay.titleVi : stay.titleEn;
-  const locationLabel = formatStayLocationLabel([
-    isVi ? stay.neighborhoodVi : stay.neighborhoodEn,
-    isVi ? stay.destinationNameVi : stay.destinationNameEn,
-  ]);
 
-  const summaryBits: string[] = [formatPropertyTypeLabel(stay.propertyType, locale)];
+  // Short address: locality only, then a compact city label
+  // ("Thảo Điền, TP.HCM"). Display-only; no data or pricing changes.
+  const neighborhoodRaw = (isVi ? stay.neighborhoodVi : stay.neighborhoodEn) ?? '';
+  const destinationName = isVi ? stay.destinationNameVi : stay.destinationNameEn;
+  const cityLabel = /hồ chí minh|ho chi minh/i.test(destinationName)
+    ? isVi
+      ? 'TP.HCM'
+      : 'HCMC'
+    : destinationName;
+  const locality = neighborhoodRaw.split(',')[0]?.trim() ?? '';
+  const locationLabel =
+    locality && !cityLabel.toLowerCase().includes(locality.toLowerCase())
+      ? `${locality}, ${cityLabel}`
+      : locality || cityLabel;
+
+  // Desktop meta line: property type + capacity only. Amenities, badges and
+  // cancellation terms are detail-page material, not card noise.
+  const metaBits: string[] = [formatPropertyTypeLabel(stay.propertyType, locale)];
   if (stay.maxGuests > 0) {
-    summaryBits.push(
+    metaBits.push(
       formatCountNoun(stay.maxGuests, 'guest', 'guests', 'khách', locale)
     );
   }
-  if (stay.kitchenType && stay.kitchenType !== 'none') {
-    summaryBits.push(formatKitchenTypeLabel(stay.kitchenType, locale));
-  }
 
-  // Rating: internal VietNomad reviews first; Google only when present,
-  // always labelled with its source. Never a default score.
-  const hasInternalRating = stay.guestReviewsCount > 0 && stay.guestReviewsAvg !== null;
+  // Ratings: VietNomad and Google side by side, each labelled with its
+  // source so the two scores are never conflated. Counts live on detail.
+  const hasVietNomadRating =
+    stay.guestReviewsCount > 0 && stay.guestReviewsAvg !== null;
   const hasGoogleRating =
-    !hasInternalRating &&
     stay.googleReviewCount !== null &&
     stay.googleReviewCount > 0 &&
     stay.googleRating !== null;
-  const ratingValue = hasInternalRating
-    ? stay.guestReviewsAvg!.toFixed(1)
-    : hasGoogleRating
-      ? stay.googleRating!.toFixed(1)
-      : null;
-
-  // Airbnb-style review count next to the star (source stays labelled).
-  const ratingCount = hasInternalRating
-    ? stay.guestReviewsCount
-    : hasGoogleRating
-      ? (stay.googleReviewCount ?? 0)
-      : 0;
 
   // Wi-Fi badge: only a real declared/measured speed, never0 or assumed.
   const wifiSpeed =
@@ -215,7 +213,7 @@ export function StayCard({
           </span>
         )}
 
-        {/* Top-right: save */}
+        {/* Top-right: save (heart, app-standard) */}
         <button
           type="button"
           onClick={handleSaveToggle}
@@ -228,13 +226,20 @@ export function StayCard({
               : 'bg-white/90 text-[#17221E] shadow-sm hover:bg-white'
           }`}
         >
-          <Bookmark className="h-4 w-4" fill={saved ? 'currentColor' : 'none'} />
+          <Heart className="h-4 w-4" fill={saved ? 'currentColor' : 'none'} />
         </button>
 
-        {/* Bottom-left: real long-stay deal only */}
-        {stay.dealSavingsPct > 0 && (
+        {/* Bottom-left: curated, real promotions only — never the ordinary
+            week-vs-month price step rendered as a fake markdown. */}
+        {stay.isDealFeatured && (
           <span className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center rounded-full bg-[#C25E28] px-2.5 py-1 text-xs font-semibold text-white shadow-sm">
-            {isVi ? `Giảm ${stay.dealSavingsPct}%` : `Save ${stay.dealSavingsPct}%`}
+            {stay.dealSavingsPct > 0
+              ? isVi
+                ? `Giảm ${stay.dealSavingsPct}%`
+                : `Save ${stay.dealSavingsPct}%`
+              : isVi
+                ? 'Ưu đãi'
+                : 'Deal'}
           </span>
         )}
       </div>
@@ -243,95 +248,70 @@ export function StayCard({
         href={`/stays/${stay.slug}`}
         className="mt-3 flex flex-1 flex-col space-y-1.5"
       >
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="text-[16px] font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F]">
-            {title}
-          </h3>
-          {ratingValue !== null && (
-            <span className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-[13px] font-medium text-[#17221E]">
-              <Star
-                className={`h-3.5 w-3.5 ${hasGoogleRating ? 'text-[#A67C2E]' : 'text-[#17221E]'}`}
-                fill={hasGoogleRating ? '#A67C2E' : '#17221E'}
-              />
-              {ratingValue}
-              {ratingCount > 0 && (
-                <span className="font-normal text-[#53635D]">({ratingCount})</span>
-              )}
-              {hasGoogleRating && (
-                <span className="text-[10px] font-normal text-[#53635D]">
-                  {isVi ? 'Google' : 'Google'}
+        {/* Title: fully readable, capped at two lines */}
+        <h3 className="line-clamp-2 text-[16px] font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F]">
+          {title}
+        </h3>
+
+        {/* Ratings, each source clearly labelled */}
+        {(hasVietNomadRating || hasGoogleRating) && (
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[13px] text-[#53635D]">
+            {hasVietNomadRating && (
+              <span className="inline-flex items-center gap-1">
+                <Star
+                  className="h-3.5 w-3.5 shrink-0 text-[#17221E]"
+                  fill="#17221E"
+                />
+                <span className="font-semibold text-[#17221E]">
+                  {stay.guestReviewsAvg!.toFixed(1)}
                 </span>
-              )}
-            </span>
-          )}
-        </div>
-
-        {locationLabel && (
-          <p className="line-clamp-1 text-[13px] text-[#53635D]">{locationLabel}</p>
-        )}
-
-        {/* Mobile keeps the card minimal (title, location, price); the
-            summary line and trust chips appear from sm up. */}
-        <p className="hidden truncate text-[13px] text-[#53635D] sm:block">
-          {summaryBits.join(' · ')}
-        </p>
-
-        {/* Trust chips (Booking-style): only real, earned attributes */}
-        {(stay.isWorkReady || stay.cancellationPolicy === 'flexible') && (
-          <div className="hidden flex-wrap gap-1.5 pt-0.5 sm:flex">
-            {stay.isWorkReady && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#E7F1EC] px-2 py-0.5 text-[10px] font-semibold text-[#164E3F]">
-                <Briefcase className="h-3 w-3" />
-                Work-Ready
+                <span>VietNomad</span>
               </span>
             )}
-            {stay.cancellationPolicy === 'flexible' && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#E5DFD3] bg-[#FAF8F3] px-2 py-0.5 text-[10px] font-semibold text-[#53635D]">
-                <ShieldCheck className="h-3 w-3 text-[#164E3F]" />
-                {formatCancellationPolicyLabel(stay.cancellationPolicy, locale)}
+            {hasGoogleRating && (
+              <span className="inline-flex items-center gap-1">
+                <Star
+                  className="h-3.5 w-3.5 shrink-0 text-[#A67C2E]"
+                  fill="#A67C2E"
+                />
+                <span className="font-semibold text-[#17221E]">
+                  {stay.googleRating!.toFixed(1)}
+                </span>
+                <span>Google</span>
               </span>
             )}
           </div>
         )}
 
+        {/* Short address */}
+        {locationLabel && (
+          <p className="line-clamp-1 text-[13px] text-[#53635D]">
+            {locationLabel}
+          </p>
+        )}
+
+        {/* Desktop keeps property type + capacity; phones drop them */}
+        <p className="hidden truncate text-[13px] text-[#53635D] sm:block">
+          {metaBits.join(' · ')}
+        </p>
+
+        {/* Price: the7-night rate leads, the30-night rate follows quieter */}
         <div className="mt-auto space-y-0.5 pt-1.5">
-          {stay.selectedStayNights !== null &&
-          stay.selectedStayNights !== undefined &&
-          stay.selectedStayTotalVnd !== null &&
-          stay.selectedStayTotalVnd !== undefined ? (
-            <>
+          {stay.weekDisplayVnd > 0 && (
             <div className="flex items-baseline gap-1.5">
-              <span className="text-[15px] font-semibold text-[#17221E]">
-                {formatMoney(stay.selectedStayTotalVnd)}
+              <span className="text-[16px] font-semibold text-[#17221E]">
+                {formatMoney(stay.weekDisplayVnd)}
               </span>
               <span className="text-[13px] text-[#53635D]">
-                {isVi ? `/ ${stay.selectedStayNights} đêm` : `/ ${stay.selectedStayNights} nights`}
+                {isVi ? '/ 7 đêm' : '/ 7 nights'}
               </span>
             </div>
-            {stay.selectedStayNights > 0 && (
-              <p className="hidden text-[12px] text-[#53635D] sm:block">
-                ≈ {formatMoney(Math.round(stay.selectedStayTotalVnd / stay.selectedStayNights))}
-                {isVi ? ' / đêm' : ' / night'}
-              </p>
-            )}
-            </>
-          ) : (
-            <>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-[15px] font-semibold text-[#17221E]">
-                  {formatMoney(stay.weekDisplayVnd)}
-                </span>
-                <span className="text-[13px] text-[#53635D]">
-                  {isVi ? '/ 7 đêm' : '/ 7 nights'}
-                </span>
-              </div>
-              {stay.monthDisplayVnd > 0 && (
-                <p className="hidden text-[13px] text-[#53635D] sm:block">
-                  {formatMoney(stay.monthDisplayVnd)}{' '}
-                  {isVi ? '/ 30 đêm' : '/ 30 nights'}
-                </p>
-              )}
-            </>
+          )}
+          {stay.monthDisplayVnd > 0 && (
+            <p className="text-[13px] text-[#53635D]">
+              {formatMoney(stay.monthDisplayVnd)}{' '}
+              {isVi ? '/ 30 đêm' : '/ 30 nights'}
+            </p>
           )}
         </div>
       </Link>
