@@ -38,12 +38,66 @@ export const houseRulesSchema = z.object({
   visitorsAllowed: z.boolean().nullable().optional(),
   overnightGuestsAllowed: z.boolean().nullable().optional(),
   additionalRules: z.string().max(1500).optional(),
-  utilitiesIncluded: z.boolean().nullable().optional(),
-  utilitiesNote: z.string().max(300).optional(),
-  securityDepositVnd: z.number().int().min(0).max(500_000_000).optional(),
-  depositNote: z.string().max(300).optional(),
-  cleaningSchedule: z.string().max(160).optional(),
 });
+
+/**
+ * P8 — Living costs & deposit.
+ * Every mandatory fee needs amount + unit + pay-when; "contact us for price"
+ * is rejected by `findVagueFeeWording` on the server. `undeclared` is a valid
+ * declared state (not zero) and blocks opening the listing for booking.
+ */
+const livingCostModeSchema = z.enum([
+  'undeclared',
+  'included',
+  'free',
+  'usage',
+  'fixed',
+  'not_applicable',
+]);
+const livingCostUnitSchema = z.enum([
+  'per_stay',
+  'per_night',
+  'per_person_night',
+  'per_pet_stay',
+  'per_month',
+  'per_vehicle_month',
+  'kwh',
+  'm3',
+  'per_visit',
+]);
+const payWhenSchema = z.enum(['at_checkin', 'during_stay', 'at_checkout']);
+const livingCostItemSchema = z
+  .object({
+    mode: livingCostModeSchema,
+    amountVnd: z.number().int().min(0).max(500_000_000).nullable().optional(),
+    unit: livingCostUnitSchema.nullable().optional(),
+    rateVnd: z.number().int().min(0).max(5_000_000).nullable().optional(),
+    payWhen: payWhenSchema.nullable().optional(),
+    monthRule: z.enum(['prorate_days', 'per_full_month']).nullable().optional(),
+    includedGuests: z.number().int().min(0).max(20).nullable().optional(),
+    calcNoteEn: z.string().max(300).optional(),
+    calcNoteVi: z.string().max(300).optional(),
+  })
+  .passthrough();
+const depositPolicySchema = z
+  .object({
+    required: z.boolean().nullable().optional(),
+    amountVnd: z.number().int().min(0).max(500_000_000).nullable().optional(),
+    payWhen: payWhenSchema.nullable().optional(),
+    method: z.enum(['cash', 'bank_transfer', 'momo', 'other']).nullable().optional(),
+    deductionNoteEn: z.string().max(400).optional(),
+    deductionNoteVi: z.string().max(400).optional(),
+    refundWithinDays: z.number().int().min(0).max(90).nullable().optional(),
+  })
+  .passthrough();
+export const livingCostsSchema = z
+  .object({
+    items: z.record(z.string(), livingCostItemSchema).optional(),
+    other: z.array(livingCostItemSchema.passthrough()).max(5).optional(),
+    deposit: depositPolicySchema.optional(),
+    updatedAt: z.string().max(40).optional(),
+  })
+  .passthrough();
 
 export const listingPatchSchema = z.object({
   wholesale7Vnd: z.number().positive().optional(),
@@ -89,6 +143,9 @@ export const listingPatchSchema = z.object({
   bedrooms: z.number().int().min(1).max(30).nullable().optional(),
   bathrooms: z.number().int().min(1).max(30).nullable().optional(),
   areaSqm: z.number().int().min(8).max(5000).nullable().optional(),
+  // P8 — shared space, kept separate from the private room area.
+  sharedAreaSqm: z.number().int().min(0).max(5000).nullable().optional(),
+  livingCosts: livingCostsSchema.optional(),
   hostBioEn: z.string().max(1000).optional(),
   hostBioVi: z.string().max(1000).optional(),
   cancellationPolicy: cancellationPolicySchema.optional(),

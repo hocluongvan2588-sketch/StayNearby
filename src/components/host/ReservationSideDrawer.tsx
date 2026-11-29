@@ -51,6 +51,15 @@ export interface HostReservationItem {
   feeOnlineVnd: number;
   payAtCheckinVnd: number;
   guestTotalVnd: number;
+  /** P8 — amounts the guest still owes the host, from the policy snapshot. */
+  livingCostsSettled?: {
+    source: 'snapshot' | 'legacy' | 'unavailable';
+    fixedExtrasVnd: number;
+    dueAtCheckinExtrasVnd: number;
+    depositVnd: number;
+    hasUsage: boolean;
+    notice: string;
+  };
   refundAmountVnd?: number;
   cancellationPolicy?: string;
   guestNote: string;
@@ -579,6 +588,48 @@ export function ReservationSideDrawer({
               </span>
               <span>{formatVndExact(reservation.payAtCheckinVnd)}</span>
             </div>
+
+            {/* P8 — fees agreed at booking, on top of the rent. */}
+            {reservation.livingCostsSettled &&
+            reservation.livingCostsSettled.source === 'snapshot' ? (
+              <div className="space-y-1 border-t border-[#E5DFD3] pt-2 text-[#53635D]">
+                {reservation.livingCostsSettled.fixedExtrasVnd > 0 && (
+                  <div className="flex justify-between">
+                    <span>{isVi ? 'Phí bắt buộc theo thoả thuận' : 'Agreed mandatory fees'}</span>
+                    <span className="font-medium text-[#17221E]">
+                      {formatVndExact(reservation.livingCostsSettled.fixedExtrasVnd)}
+                    </span>
+                  </div>
+                )}
+                {reservation.livingCostsSettled.dueAtCheckinExtrasVnd > 0 && (
+                  <div className="flex justify-between">
+                    <span>{isVi ? 'Trong đó thu khi nhận phòng' : 'Of which at check-in'}</span>
+                    <span className="font-medium text-[#17221E]">
+                      {formatVndExact(reservation.livingCostsSettled.dueAtCheckinExtrasVnd)}
+                    </span>
+                  </div>
+                )}
+                {reservation.livingCostsSettled.depositVnd > 0 && (
+                  <div className="flex justify-between">
+                    <span>{isVi ? 'Cọc hoàn lại (không tính vào tổng)' : 'Refundable deposit (excluded)'}</span>
+                    <span className="font-medium text-[#17221E]">
+                      {formatVndExact(reservation.livingCostsSettled.depositVnd)}
+                    </span>
+                  </div>
+                )}
+                {reservation.livingCostsSettled.hasUsage && (
+                  <p className="text-[11px]">
+                    {isVi
+                      ? 'Còn khoản theo mức sử dụng, chốt theo đồng hồ khi trả phòng.'
+                      : 'Usage-based charges are settled on the meter reading at check-out.'}
+                  </p>
+                )}
+              </div>
+            ) : reservation.livingCostsSettled ? (
+              <p className="border-t border-[#E5DFD3] pt-2 text-[11px] text-[#6B7A73]">
+                {reservation.livingCostsSettled.notice}
+              </p>
+            ) : null}
           </div>
 
           {/* Stay Extras: service requests for this booking (spec §8) */}

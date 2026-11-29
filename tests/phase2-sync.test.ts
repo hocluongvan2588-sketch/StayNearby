@@ -19,6 +19,7 @@ import {
 } from '@/modules/admin-bos';
 import { confirmBookingFeePayment, createStayBooking } from '@/modules/bookings';
 import { createDraftStay, submitHostApplication, submitHostStayForReview } from '@/modules/host';
+import { makeListingReadyForReview } from './helpers/listing-ready';
 import {
   createGuestSupportTicket,
   listGuestSupportTickets,
@@ -291,6 +292,7 @@ describe('Phase 2 Sync: Interactive Support Tickets & Host Lead CRM Pipeline', (
       destinationSlug: 'hoi-an',
       propertyType: 'villa',
     });
+    await makeListingReadyForReview(hostUser, stay.id);
     await submitHostStayForReview(hostUser, stay.id);
     await moderateListing(actor, stay.id, { status: 'live' });
 

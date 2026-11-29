@@ -6,7 +6,7 @@
  * content through the real host write path (`updateHostStayConfiguration`) so
  * the three policy groups can be reviewed with content in them:
  *
- *   Dalat villa  people who visited  → full rental conditions (utilities, deposit, cleaning)
+ *   Dalat villa  people who visited  → full house rules (costs live in P8's declaration)
  *   Da Nang flat → thin policy       → proves unset fields are simply not rendered
  *
  * Nothing here is a runtime default: the app shows exactly what the host saved.
@@ -32,11 +32,6 @@ const RICH_POLICY = {
   overnightGuestsAllowed: false as boolean | null,
   additionalRules:
     'Cởi giày khi vào nhà.\nKhông nấu món có mùi mạnh trong phòng ngủ.\nĐóng cửa kính ban công khi bật điều hoà.\nGiữ yên tĩnh sau 22:00 vì đây là khu dân cư.\nVui lòng phân loại rác trước khi trả phòng.',
-  utilitiesIncluded: false as boolean | null,
-  utilitiesNote: 'Điện 4.200đ/kWh, nước 25.000đ/m³, ghi theo đồng hồ riêng của phòng.',
-  securityDepositVnd: 3000000,
-  depositNote: 'Hoàn cọc trong 3 ngày làm việc sau khi trả phòng, trừ chi phí hư hỏng.',
-  cleaningSchedule: 'Dọn phòng hàng tuần (thứ Bảy), đã gồm trong giá thuê tháng.',
 };
 
 /** Sparse policy: proves the guest UI drops fields the host never set. */
@@ -49,11 +44,6 @@ const SPARSE_POLICY = {
   visitorsAllowed: null as boolean | null,
   overnightGuestsAllowed: null as boolean | null,
   additionalRules: '',
-  utilitiesIncluded: null as boolean | null,
-  utilitiesNote: '',
-  securityDepositVnd: 0,
-  depositNote: '',
-  cleaningSchedule: '',
 };
 
 async function ensureSnapshotBooking(stayId: string): Promise<void> {

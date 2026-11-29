@@ -31,6 +31,7 @@ import { formatCancellationPolicyLabel, formatCountNoun, formatStayDateLabel } f
 import { calculateStayQuote, type PromotionAdjustmentInput } from '@/lib/pricing';
 import type { StayDetail } from '@/modules/catalog';
 import { buildPolicyGroups } from '@/lib/stay-policy';
+import { computeLivingCostSummary } from '@/lib/living-costs';
 import { StayPolicyButton as StayPolicyDialogButton } from './StayPolicyGroups';
 import { GatewayCheckoutPanel } from './GatewayCheckoutPanel';
 import { usePreferences } from './PreferencesProvider';
@@ -53,7 +54,9 @@ function buildClientWhatsappHref(
   nights: number,
   isVi: boolean
 ) {
-  const digits = whatsappDigits.replace(/\D/g, '') || '84901234567';
+  const digits = whatsappDigits.replace(/\D/g, '');
+  // P9B P1-09 — unset number => caller hides the button (no invented contact).
+  if (!digits) return '';
   const msg = isVi
     ? `Chào đội hỗ trợ VietNomad, mình muốn hỏi thêm về căn "${stayName}", nhận phòng ${checkIn} (${nights} đêm). Nhờ bạn kiểm tra giúp tình trạng phòng nhé.`
     : `Hi VietNomad Support, I have a question about "${stayName}" starting ${checkIn} for ${nights} nights. Could you confirm availability and booking terms?`;
@@ -63,7 +66,7 @@ function buildClientWhatsappHref(
 export function StayBookingWidget({
   stay,
   user,
-  conciergeWhatsapp = '84901234567',
+  conciergeWhatsapp = '',
 }: {
   stay: StayDetail;
   user: SessionUser | null;
@@ -87,6 +90,14 @@ export function StayBookingWidget({
   const [useRewardCredit, setUseRewardCredit] = useState(
     Boolean((user?.rewardCreditVnd ?? 0) > 0)
   );
+  const [policyAck, setPolicyAck] = useState(false);
+  // P9A — set when the server refuses a booking because the price or terms
+  // moved while the guest was reviewing them.
+  const [quoteChanged, setQuoteChanged] = useState<{
+    totalVnd: number;
+    onlineVnd: number;
+    atCheckinVnd: number;
+  } | null>(null);
   const [guestNote, setGuestNote] = useState('');
 
   // Stay Extras (spec §6): optional service selections. Kept in component
@@ -295,16 +306,35 @@ export function StayBookingWidget({
       checkoutBefore: stay.checkoutBefore,
       minNights,
       cancellationPolicy: stay.cancellationPolicy,
+      // P8 — the same declaration, computed for THIS selection.
+      livingCosts: stay.livingCosts,
+      nights: totalNights,
+      guests: guestsCount,
       ...(quote
         ? { payment: { onlineVnd: quote.feeOnlineVnd, atCheckinVnd: quote.payAtCheckinVnd } }
         : {}),
     }),
-    [stay, minNights, quote]
+    [stay, minNights, quote, totalNights, guestsCount]
   );
   const checkoutPolicySummary = useMemo(
     () => buildPolicyGroups(checkoutPolicy, locale),
     [checkoutPolicy, locale]
   );
+  // P8 — every mandatory figure the guest can know before booking. Usage-based
+  // lines are listed but never added to a total we cannot guarantee.
+  const costSummary = useMemo(
+    () => computeLivingCostSummary(stay.livingCosts, { nights: totalNights, guests: guestsCount }, locale),
+    [stay.livingCosts, totalNights, guestsCount, locale]
+  );
+  const predeterminedTotalVnd = quote ? quote.totalStayVnd + costSummary.fixedTotalVnd : 0;
+  const dueAtCheckinTotalVnd = quote
+    ? quote.payAtCheckinVnd + costSummary.dueAtCheckinExtrasVnd
+    : 0;
+  const prepareAtCheckinVnd =
+    dueAtCheckinTotalVnd +
+    (costSummary.deposit && costSummary.deposit.payWhen === 'at_checkin'
+      ? costSummary.deposit.amountVnd
+      : 0);
 
   async function handleApplyPromo() {
     const cleaned = promoInput.trim().toUpperCase();
@@ -371,6 +401,7 @@ export function StayBookingWidget({
     }
   }
 
+  // P8 — the guest must tick the acknowledgement themselves; never pre-filled.
   function handleStartReservation() {
     // Signed out → open the in-page auth modal; the same submit resumes
     // after login with every selection and typed value intact.
@@ -379,6 +410,14 @@ export function StayBookingWidget({
 
   async function startReservation() {
     if (!selectedRoom || !selectedPkg) return;
+    if (!policyAck) {
+      setError(
+        isVi
+          ? 'Vui lòng đọc và tích xác nhận nội quy, điều kiện thuê và các khoản chi phí.'
+          : 'Please tick the box confirming the house rules, rental terms and fees.'
+      );
+      return;
+    }
     setSubmitting(true);
     setError('');
     try {
@@ -390,21 +429,41 @@ export function StayBookingWidget({
         dedupeKey: `cs:${attr.sessionKey}:${stay.id}:${checkIn}:${totalNights}`,
       });
 
+      const selectionBody = {
+        stayId: stay.id,
+        roomId: selectedRoom.id,
+        packageId: selectedPkg.id,
+        checkIn,
+        nights: totalNights,
+        guestsCount,
+        applyVatFree,
+        useRewardCredit,
+        promotionCode: promoAdjustment?.code,
+        extrasSelection: serviceSelections.map((serviceId) => ({ serviceId })),
+      };
+
+      // P9A — the price is signed on the server; the browser never sends an
+      // amount it made up. If the listing moved, this returns a fresh quote
+      // and the booking is refused until the guest re-confirms.
+      const quoteRes = await fetch('/api/bookings/quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(selectionBody),
+      });
+      const quoteJson = await quoteRes.json();
+      if (!quoteJson.ok) {
+        setError(localizeGuestError(quoteJson.error?.message, locale));
+        return;
+      }
+
       const res = await fetch('/api/bookings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          stayId: stay.id,
-          roomId: selectedRoom.id,
-          packageId: selectedPkg.id,
-          checkIn,
-          nights: totalNights,
-          guestsCount,
-          applyVatFree,
-          useRewardCredit,
-          promotionCode: promoAdjustment?.code,
+          ...selectionBody,
           guestNote,
-          extrasSelection: serviceSelections.map((serviceId) => ({ serviceId })),
+          acceptedPolicy: true,
+          quoteToken: quoteJson.quoteToken,
           checkoutMode: 'intent',
           attributionSessionKey: attr.sessionKey,
           utmSource: attr.utmSource,
@@ -417,6 +476,25 @@ export function StayBookingWidget({
       });
       const json = await res.json();
       if (!json.ok) {
+        if (json.error?.code === 'QUOTE_CHANGED') {
+          const next = json.error?.details?.quote;
+          if (next) {
+            setQuoteChanged({
+              totalVnd: next.totalStayVnd,
+              onlineVnd: next.feeOnlineVnd,
+              atCheckinVnd: next.payAtCheckinVnd,
+            });
+          }
+          // Consent is per-price: the tick is cleared so the guest must
+          // acknowledge the new numbers explicitly.
+          setPolicyAck(false);
+          setError(
+            isVi
+              ? 'Giá hoặc điều kiện vừa thay đổi. Vui lòng xem lại các con số mới và tích xác nhận lại.'
+              : 'The price or terms just changed. Please review the new numbers and tick to confirm again.'
+          );
+          return;
+        }
         setError(localizeGuestError(json.error?.message, locale));
         return;
       }
@@ -790,14 +868,68 @@ export function StayBookingWidget({
                 {isVi ? 'Trả chủ nhà khi nhận phòng' : 'Pay host at check-in'}
               </span>
               <span className="font-medium text-[#17221E]">
-                {formatMoney(quote.payAtCheckinVnd)}
+                {formatMoney(dueAtCheckinTotalVnd)}
               </span>
             </div>
+            {costSummary.fixedTotalVnd > 0 && (
+              <div className="flex items-center justify-between gap-2 text-[#53635D]">
+                <span>{isVi ? 'Đã gồm phí bắt buộc' : 'Includes mandatory fees'}</span>
+                <span>+{formatMoney(costSummary.fixedTotalVnd)}</span>
+              </div>
+            )}
           </div>
+          {quoteChanged && (
+            <div
+              className="rounded-xl border border-[#E0A63C] bg-[#FFF8E8] px-3.5 py-3 text-xs leading-relaxed text-[#6B4A12]"
+              data-testid="quote-changed"
+            >
+              <p className="font-semibold">
+                {isVi ? 'Giá / điều kiện vừa được cập nhật' : 'The price or terms were just updated'}
+              </p>
+              <ul className="mt-1.5 space-y-0.5">
+                <li>
+                  {isVi ? 'Tổng tiền thuê' : 'Rental total'}: {formatMoney(quoteChanged.totalVnd)}
+                </li>
+                <li>
+                  {isVi ? 'Phí nền tảng trả online' : 'Platform fee paid online'}:{' '}
+                  {formatMoney(quoteChanged.onlineVnd)}
+                </li>
+                <li>
+                  {isVi ? 'Trả chủ nhà khi nhận phòng' : 'Pay host at check-in'}:{' '}
+                  {formatMoney(quoteChanged.atCheckinVnd)}
+                </li>
+              </ul>
+              <p className="mt-1.5">
+                {isVi
+                  ? 'Vui lòng tích lại ô xác nhận để đặt với mức giá mới.'
+                  : 'Tick the confirmation box again to book at the new price.'}
+              </p>
+            </div>
+          )}
+          <label className="flex items-start gap-2.5 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-3 text-xs leading-relaxed text-[#3C4A44]">
+            <input
+              type="checkbox"
+              checked={policyAck}
+              onChange={(event) => setPolicyAck(event.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#164E3F]"
+              data-testid="checkout-policy-ack"
+            />
+            <span>
+              {isVi
+                ? 'Tôi đã đọc và đồng ý với nội quy chỗ ở, điều kiện thuê và các khoản chi phí nêu trên (gồm cả khoản theo mức sử dụng).'
+                : 'I have read and agree to the house rules, rental terms and the costs shown above (including any usage-based charges).'}{' '}
+              <StayPolicyDialogButton
+                policy={checkoutPolicy}
+                locale={locale}
+                label={isVi ? 'Xem lại' : 'Review'}
+                className="inline-flex items-center gap-1 align-baseline font-semibold text-[#164E3F] underline underline-offset-2"
+              />
+            </span>
+          </label>
           <button
             type="button"
             onClick={handleStartReservation}
-            disabled={submitting}
+            disabled={submitting || !policyAck}
             className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#164E3F] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#0F392E] disabled:opacity-60"
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -854,10 +986,73 @@ export function StayBookingWidget({
           </div>
         )}
 
-        <div className="flex items-center justify-between border-t border-[#E5DFD3] pt-3 text-base font-semibold text-[#17221E]">
-          <span>{isVi ? 'Tổng chi phí kỳ lưu trú' : 'Total stay cost'}</span>
-          <span>{formatMoney(quote.totalStayVnd)}</span>
+        <div className="flex items-center justify-between border-t border-[#E5DFD3] pt-3 text-[#17221E]">
+          <span className="font-semibold">{isVi ? 'Tổng tiền thuê & phí VietNomad' : 'Rent + VietNomad fee'}</span>
+          <span className="font-semibold">{formatMoney(quote.totalStayVnd)}</span>
         </div>
+
+        {/* P8 — mandatory fees the host declared, computed for this stay. */}
+        {costSummary.lines
+          .filter((line) => line.kind === 'fixed' && line.amountVnd && line.amountVnd > 0)
+          .map((line) => (
+            <div key={line.key} className="flex items-start justify-between gap-3 text-[#53635D]">
+              <span>
+                {isVi ? line.labelVi : line.labelEn}
+                <span className="block text-[11px] text-[#6B7A73]">
+                  {isVi ? line.detailVi : line.detailEn}
+                </span>
+              </span>
+              <span className="shrink-0">{formatMoney(line.amountVnd ?? 0)}</span>
+            </div>
+          ))}
+
+        <div className="flex items-center justify-between border-t border-[#E5DFD3] pt-3 text-base font-semibold text-[#17221E]">
+          <span>
+            {costSummary.hasUsage
+              ? isVi
+                ? 'Tổng xác định trước'
+                : 'Predetermined total'
+              : isVi
+                ? 'Tổng chi phí kỳ lưu trú'
+                : 'Total stay cost'}
+          </span>
+          <span>{formatMoney(predeterminedTotalVnd)}</span>
+        </div>
+        {costSummary.hasUsage && (
+          <p className="text-xs text-[#53635D]">
+            {isVi
+              ? 'Con số này chưa gồm các khoản tính theo mức sử dụng (điện, nước…). Bạn trả theo đồng hồ thực tế khi trả phòng.'
+              : 'This excludes usage-based charges (electricity, water…). You pay those on the actual meter reading at check-out.'}
+          </p>
+        )}
+
+        {costSummary.usageLines.length > 0 && (
+          <div className="rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] p-3 text-xs">
+            <div className="font-semibold text-[#17221E]">
+              {isVi ? 'Khoản theo mức sử dụng' : 'Usage-based charges'}
+            </div>
+            <ul className="mt-1 space-y-1 text-[#53635D]">
+              {costSummary.usageLines.map((line) => (
+                <li key={line.key}>
+                  <span className="font-medium text-[#17221E]">
+                    {isVi ? line.labelVi : line.labelEn}
+                  </span>
+                  {' · '}
+                  {isVi ? line.detailVi : line.detailEn}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {costSummary.fixedTotalVnd > 0 && (
+          <div className="flex items-center justify-between text-[#53635D]">
+            <span>
+              {isVi ? 'Phí bắt buộc xác định trước (đã cộng ở trên)' : 'Mandatory fees (already included above)'}
+            </span>
+            <span>{formatMoney(costSummary.fixedTotalVnd)}</span>
+          </div>
+        )}
 
         <div className="space-y-1.5 border-t border-[#E5DFD3] pt-3">
           <div className="flex items-center justify-between font-semibold text-[#164E3F]">
@@ -865,15 +1060,50 @@ export function StayBookingWidget({
             <span>{formatMoney(quote.feeOnlineVnd)}</span>
           </div>
           <div className="flex items-center justify-between text-[#17221E]">
-            <span>{isVi ? 'Trả trực tiếp chủ nhà khi nhận phòng' : 'Pay host at check-in'}</span>
-            <span className="font-medium">{formatMoney(quote.payAtCheckinVnd)}</span>
+            <span>
+              {isVi
+                ? 'Trả trực tiếp chủ nhà khi nhận phòng (gồm phí đến hạn lúc nhận phòng)'
+                : 'Pay host at check-in (incl. fees due at check-in)'}
+            </span>
+            <span className="font-medium">{formatMoney(dueAtCheckinTotalVnd)}</span>
           </div>
+          {costSummary.dueDuringStayVnd > 0 && (
+            <div className="flex items-center justify-between text-[#17221E]">
+              <span>{isVi ? 'Trong thời gian ở' : 'During the stay'}</span>
+              <span className="font-medium">{formatMoney(costSummary.dueDuringStayVnd)}</span>
+            </div>
+          )}
+          {costSummary.dueAtCheckoutVnd > 0 && (
+            <div className="flex items-center justify-between text-[#17221E]">
+              <span>{isVi ? 'Khi trả phòng' : 'At check-out'}</span>
+              <span className="font-medium">{formatMoney(costSummary.dueAtCheckoutVnd)}</span>
+            </div>
+          )}
+        </div>
+
+        {costSummary.deposit && (
+          <div className="rounded-xl border border-[#E5DFD3] bg-white p-3 text-xs">
+            <div className="flex items-center justify-between font-semibold text-[#17221E]">
+              <span>{isVi ? 'Cọc hoàn lại' : 'Refundable deposit'}</span>
+              <span>{formatMoney(costSummary.deposit.amountVnd)}</span>
+            </div>
+            <p className="mt-1 text-[#53635D]">
+              {isVi
+                ? 'Không nằm trong tổng trên, được hoàn lại sau khi trả phòng.'
+                : 'Not part of the totals above; refunded after check-out.'}
+            </p>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between rounded-xl bg-[#E7F1EC] px-3.5 py-2.5 font-semibold text-[#164E3F]">
+          <span>{isVi ? 'Chuẩn bị khi nhận phòng' : 'Prepare at check-in'}</span>
+          <span>{formatMoney(prepareAtCheckinVnd)}</span>
         </div>
 
         <p className="text-xs text-[#53635D]">
           {isVi
-            ? 'Phí này giữ chỗ cho bạn. Đây không phải tiền đặt cọc và không được trừ vào tiền thuê.'
-            : 'This fee reserves your dates. It is not a deposit and is not deducted from your rent.'}
+            ? 'Phí online giữ chỗ cho bạn. Đây không phải tiền đặt cọc và không được trừ vào tiền thuê.'
+            : 'The online fee reserves your dates. It is not a deposit and is not deducted from your rent.'}
         </p>
 
         {quote.rewardCreditEarnedVnd > 0 && (
@@ -1039,15 +1269,17 @@ export function StayBookingWidget({
           </div>
         </div>
 
-        <a
-          href={conciergeHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 font-semibold text-[#164E3F] hover:underline"
-        >
-          <MessageCircle className="h-3.5 w-3.5" />
-          {isVi ? 'Cần tư vấn nhanh? Nhắn hỗ trợ qua WhatsApp' : 'Questions? Chat with booking support on WhatsApp'}
-        </a>
+        {conciergeHref && (
+          <a
+            href={conciergeHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 font-semibold text-[#164E3F] hover:underline"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            {isVi ? 'Cần tư vấn nhanh? Nhắn hỗ trợ qua WhatsApp' : 'Questions? Chat with booking support on WhatsApp'}
+          </a>
+        )}
       </div>
     </aside>
   );

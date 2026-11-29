@@ -145,30 +145,45 @@ afterAll(async () => {
 });
 
 describe('P6 resilience — inventory and money', () => {
-  it('never double-books a single-unit room: the second payment is refused', async () => {
+  it('never double-books a single-unit room: the second guest is stopped before paying', async () => {
     const checkIn = addDaysIso(today, 40);
     // Intent mode is a soft request; two guests may both reach the payment step.
     const [a, b] = await Promise.all([
       book(guestA, roomId, packageId, checkIn),
       book(guestB, roomId, packageId, checkIn),
     ]);
-    const sessions = await Promise.all([
-      createGatewayCheckoutSession(guestA, { purpose: 'booking_fee', provider: 'vietqr', bookingId: a.bookingId }),
-      createGatewayCheckoutSession(guestB, { purpose: 'booking_fee', provider: 'vietqr', bookingId: b.bookingId }),
-    ]);
-    const paid = await Promise.allSettled([
-      confirmSandboxTransaction(guestA, sessions[0].id),
-      confirmSandboxTransaction(guestB, sessions[1].id),
-    ]);
-    const ok = paid.filter((r) => r.status === 'fulfilled');
-    const failed = paid.filter((r) => r.status === 'rejected');
-    expect(ok.length).toBe(1);
-    expect(failed.length).toBe(1);
-    expect(String((failed[0] as PromiseRejectedResult).reason)).toMatch(/sold-out|blocked inventory/i);
-    // Inventory: exactly one unit booked, nothing left held.
-    const units = await bookedUnits(roomId, checkIn);
-    expect(units.booked).toBe(1);
-    expect(units.held).toBe(0);
+
+    // P9A — the room is held when the payment session opens, so only one guest
+    // can ever be sent to a payment page for the last unit. Nobody is charged
+    // for a room that is gone.
+    const first = await createGatewayCheckoutSession(guestA, {
+      purpose: 'booking_fee',
+      provider: 'vietqr',
+      bookingId: a.bookingId,
+    });
+    await expect(
+      createGatewayCheckoutSession(guestB, {
+        purpose: 'booking_fee',
+        provider: 'vietqr',
+        bookingId: b.bookingId,
+      }),
+    ).rejects.toThrow(/sold-out|blocked inventory/i);
+
+    const held = await bookedUnits(roomId, checkIn);
+    expect(held.held).toBe(1);
+    expect(held.booked).toBe(0);
+
+    await confirmSandboxTransaction(guestA, first.id);
+    const settled = await bookedUnits(roomId, checkIn);
+    expect(settled.booked).toBe(1);
+    expect(settled.held).toBe(0);
+
+    // The losing booking never took money and stays payable-free.
+    const losing = await dbQuery<{ status: string; payment_status: string }>(
+      'SELECT status, payment_status FROM bookings WHERE id = $1',
+      [b.bookingId],
+    );
+    expect(losing.rows[0].payment_status).not.toBe('paid');
 
     // Instant booking reserves up front, so the second one is refused outright.
     const instant = await Promise.allSettled([
@@ -295,7 +310,7 @@ describe('P6 resilience — holds, cron and providers', () => {
 
     const checkOut = addDaysIso(checkIn, 7);
     const requested = addDaysIso(checkOut, 3);
-    const ext = await createStayExtensionRequest(guestA, created.bookingId, { requestedCheckOut: requested });
+    const ext = await createStayExtensionRequest(guestA, created.bookingId, { acceptedPolicy: true, requestedCheckOut: requested });
     await decideStayExtensionAsHost(host, ext.extension.id, { decision: 'approve' });
     // The host approved but the guest never paid; the window is over.
     await dbQuery(
@@ -325,8 +340,7 @@ describe('P6 resilience — holds, cron and providers', () => {
     await payBooking(guestA, created.bookingId);
     await dbQuery(`UPDATE bookings SET stay_status = 'in_house' WHERE id = $1`, [created.bookingId]);
     const checkOut = addDaysIso(checkIn, 7);
-    const ext = await createStayExtensionRequest(guestA, created.bookingId, {
-      requestedCheckOut: addDaysIso(checkOut, 2),
+    const ext = await createStayExtensionRequest(guestA, created.bookingId, { acceptedPolicy: true, requestedCheckOut: addDaysIso(checkOut, 2),
     });
     await decideStayExtensionAsHost(host, ext.extension.id, { decision: 'approve' });
     await dbQuery(
@@ -407,8 +421,7 @@ describe('P6 resilience — holds, cron and providers', () => {
     await payBooking(guestA, created.bookingId);
     const row = await bookingRow(created.bookingId);
 
-    const ext = await createStayExtensionRequest(guestA, created.bookingId, {
-      requestedCheckOut: addDaysIso(fmt(row.check_out), 2),
+    const ext = await createStayExtensionRequest(guestA, created.bookingId, { acceptedPolicy: true, requestedCheckOut: addDaysIso(fmt(row.check_out), 2),
     });
     await decideStayExtensionAsHost(host, ext.extension.id, { decision: 'approve' });
     await confirmStayExtensionQuote(guestA, ext.extension.id);
@@ -555,8 +568,7 @@ describe('P6 resilience — access control', () => {
     const created = await book(guestA, roomId, packageId, addDaysIso(today, 150));
     await payBooking(guestA, created.bookingId);
     const row = await bookingRow(created.bookingId);
-    const ext = await createStayExtensionRequest(guestA, created.bookingId, {
-      requestedCheckOut: addDaysIso(fmt(row.check_out), 1),
+    const ext = await createStayExtensionRequest(guestA, created.bookingId, { acceptedPolicy: true, requestedCheckOut: addDaysIso(fmt(row.check_out), 1),
     });
     await dbQuery(
       `UPDATE stay_extension_requests SET host_response_due_at = NOW() - INTERVAL '1 hour' WHERE id = $1`,
@@ -583,8 +595,7 @@ describe('P6 resilience — access control', () => {
     const created = await book(guestA, roomId, packageId, checkIn);
     await payBooking(guestA, created.bookingId);
     const row = await bookingRow(created.bookingId);
-    const ext = await createStayExtensionRequest(guestA, created.bookingId, {
-      requestedCheckOut: addDaysIso(fmt(row.check_out), 1),
+    const ext = await createStayExtensionRequest(guestA, created.bookingId, { acceptedPolicy: true, requestedCheckOut: addDaysIso(fmt(row.check_out), 1),
     });
     await decideStayExtensionAsHost(host, ext.extension.id, { decision: 'approve' });
     await confirmStayExtensionQuote(guestA, ext.extension.id);

@@ -1,4 +1,4 @@
-import { getConfig } from '@/lib/config';
+import { assertAuthSecretReady, getConfig } from '@/lib/config';
 import { dbQuery } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { errJson, okJson } from '@/lib/http';
@@ -13,6 +13,7 @@ import { errJson, okJson } from '@/lib/http';
 export async function GET() {
   try {
     const cfg = getConfig();
+    assertAuthSecretReady();
     const schema = await dbQuery<{ bookings: string | null; room_night_locks: string | null }>(
       "SELECT to_regclass('public.bookings')::text AS bookings, to_regclass('public.room_night_locks')::text AS room_night_locks",
     );

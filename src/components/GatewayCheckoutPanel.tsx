@@ -44,6 +44,9 @@ export function GatewayCheckoutPanel({
   const [confirming, setConfirming] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
+  // P9A — set when the server handed back the session the guest already has
+  // instead of opening a second one for the same obligation.
+  const [reusedSession, setReusedSession] = useState(false);
   const [tx, setTx] = useState<GatewayTransactionDTO | null>(null);
 
   useEffect(() => {
@@ -89,6 +92,7 @@ export function GatewayCheckoutPanel({
       }
       const created = json.transaction as GatewayTransactionDTO;
       setTx(created);
+      setReusedSession(created.reused === true);
       if (created.provider === 'stripe' && created.mode === 'live' && created.checkoutUrl) {
         window.location.assign(created.checkoutUrl);
       }
@@ -339,6 +343,13 @@ export function GatewayCheckoutPanel({
         </div>
       )}
 
+      {reusedSession && (
+        <div className="rounded-lg bg-[#F1F6F3] px-3 py-2 text-[11px] leading-relaxed text-[#3C4A44]">
+          {locale === 'vi'
+            ? 'Bạn đã có một phiên thanh toán đang mở cho khoản này — dùng lại đúng mã QR bên trên, không tạo thêm giao dịch mới.'
+            : 'You already have an open payment session for this amount — use the QR above; no second transaction was created.'}
+        </div>
+      )}
       {error && <div className="text-[11px] font-medium text-[#C25E28]">{error}</div>}
     </div>
   );

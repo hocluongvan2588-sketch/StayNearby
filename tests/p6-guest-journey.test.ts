@@ -291,7 +291,7 @@ describe('P6 guest journey — search to review', () => {
     expect(quote.quote.nights).toBe(2);
     expect(quote.quote.feeVnd).toBe(Math.round(quote.quote.rentVnd * quote.quote.appliedFeeRate));
 
-    const created = await createStayExtensionRequest(guest, bookingId, { requestedCheckOut: newCheckOut });
+    const created = await createStayExtensionRequest(guest, bookingId, { acceptedPolicy: true, requestedCheckOut: newCheckOut });
     extensionId = created.extension.id;
     await decideStayExtensionAsHost(host, extensionId, { decision: 'approve' });
     await confirmStayExtensionQuote(guest, extensionId);

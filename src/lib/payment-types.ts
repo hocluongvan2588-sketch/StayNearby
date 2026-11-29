@@ -31,4 +31,10 @@ export interface GatewayTransactionDTO {
     accountNo: string;
     accountName: string;
   } | null;
+  /**
+   * P9A — true when this is the session the guest already had open for the
+   * same obligation (second tab / retried redirect). No new obligation was
+   * created and no second payment can be made.
+   */
+  reused?: boolean;
 }

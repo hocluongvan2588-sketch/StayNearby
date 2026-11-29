@@ -38,9 +38,21 @@ function buildPgPoolConfig(rawUrl: string): PoolConfig {
   parsed.searchParams.delete('sslmode');
   parsed.searchParams.delete('uselibpqcompat');
 
+  // P9B P1-11 — one lambda with a 10-connection pool multiplies into hundreds of
+  // server connections. Supabase's transaction pooler (port 6543) multiplexes
+  // those; keep the app-side pool small and configurable.
+  const configuredMax = Number(process.env.DB_POOL_MAX ?? '');
+  const poolMax = Number.isFinite(configuredMax) && configuredMax > 0
+    ? Math.min(Math.round(configuredMax), 20)
+    : parsed.port === '6543'
+      ? 3
+      : 10;
+
   return {
     connectionString: parsed.toString(),
-    max: 10,
+    max: poolMax,
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 10_000,
     ssl: isLocal && sslMode !== 'require' ? undefined : { rejectUnauthorized: false },
   };
 }

@@ -7,7 +7,17 @@ export type ErrorCode =
   | 'INSUFFICIENT_WALLET'
   | 'UNAVAILABLE'
   | 'UNCONFIGURED'
-  | 'PAYMENT_GATEWAY_ERROR';
+  | 'PAYMENT_GATEWAY_ERROR'
+  /** P9A — the listing's price/terms moved since the guest reviewed them. */
+  | 'QUOTE_CHANGED'
+  /** P9A — the room sold out before the payment session could hold it. */
+  | 'SOLD_OUT'
+  /** P9B — login needs the second factor. */
+  | 'MFA_REQUIRED'
+  /** P9B — the supplied TOTP code was wrong or already used. */
+  | 'MFA_INVALID'
+  /** P9B — shared rate limiter rejected the request. */
+  | 'RATE_LIMITED';
 
 export class AppError extends Error {
   readonly code: ErrorCode;
@@ -34,8 +44,13 @@ export class AppError extends Error {
             ? 403
             : code === 'NOT_FOUND'
               ? 404
-              : code === 'CONFLICT' || code === 'UNAVAILABLE'
+              : code === 'CONFLICT' ||
+                  code === 'UNAVAILABLE' ||
+                  code === 'QUOTE_CHANGED' ||
+                  code === 'SOLD_OUT'
                 ? 409
+                : code === 'RATE_LIMITED'
+                  ? 429
                 : code === 'INSUFFICIENT_WALLET'
                   ? 402
                   : 500);

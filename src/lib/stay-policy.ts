@@ -1,4 +1,16 @@
 import { formatCancellationPolicyLabel, formatNightsLabel, type Locale } from '@/lib/i18n';
+import {
+  ASSET_RESPONSIBILITY_CLAUSES,
+  computeLivingCostSummary,
+  hasDeclaredCosts,
+  EMPTY_LIVING_COSTS,
+  parseLivingCosts,
+  serializeLivingCosts,
+  type AssetResponsibilityClause,
+  type DepositLine,
+  type LivingCostSummary,
+  type LivingCosts,
+} from '@/lib/living-costs';
 
 /**
  * Stay policies ("Những điều cần biết" on the stay detail page).
@@ -28,15 +40,6 @@ export interface HostHouseRules {
   overnightGuestsAllowed: RuleFlag;
   /** Free-text rules shown in full inside the group modal. */
   additionalRules: string;
-  /** Electricity & water bundled into the rent? null = not stated. */
-  utilitiesIncluded: RuleFlag;
-  /** e.g. "Điện 4.000đ/kWh, nước 25.000đ/m³". */
-  utilitiesNote: string;
-  /** Refundable security deposit in VND; 0 = not stated. */
-  securityDepositVnd: number;
-  depositNote: string;
-  /** e.g. "Hàng tuần", "2 lần/tuần". */
-  cleaningSchedule: string;
 }
 
 /**
@@ -57,11 +60,23 @@ export interface StayPolicyInput {
   minNights: number;
   cancellationPolicy: string;
   payment?: StayPolicyPayment;
+  /** Declared living costs + deposit (empty = host never declared anything). */
+  livingCosts?: LivingCosts;
+  /** Selected nights/guests — needed to total fixed fees for this stay. */
+  nights?: number;
+  guests?: number;
+  /**
+   * Only set on snapshots. 1 = captured before living costs were required
+   * (i.e. the historical cost record cannot be reconstructed).
+   */
+  policyVersion?: number;
 }
 
 export interface StayPolicySnapshot extends StayPolicyInput {
   /** ISO timestamp of the moment the booking was created. */
   capturedAt: string;
+  /** Bumped whenever the accepted-terms shape changes. */
+  policyVersion: number;
 }
 
 /** One rendered line inside a policy group. */
@@ -74,11 +89,34 @@ export interface PolicyRow {
   long?: string;
 }
 
+/**
+ * P8 — bookings snapshotted before the living-cost declaration existed keep
+ * their frozen rules, but the costs can never be reconstructed. We say so
+ * instead of showing today's listing (which would silently rewrite history).
+ */
+export const LEGACY_POLICY_NOTICE = {
+  en: 'This booking was confirmed before costs had to be declared, so its historical cost record is not available. Nothing on this page has been filled in from today’s listing.',
+  vi: 'Đơn này được xác nhận trước khi các khoản chi phí bắt buộc phải khai báo, nên dữ liệu chi phí lịch sử của đơn không khả dụng. Trang này không tự điền từ listing hiện tại.',
+} as const;
+
+export const isLegacyPolicySnapshot = (policy: { policyVersion?: number }): boolean =>
+  policy.policyVersion === 1;
+
 export interface PolicyGroups {
   rules: PolicyRow[];
   conditions: PolicyRow[];
   /** Cancellation & payment is prose, not a checklist. */
   payment: { heading: string; policyLabel: string; paragraphs: string[] };
+  /** Refundable deposit, kept separate from every total. */
+  deposit: DepositLine | null;
+  /** Platform-wide asset care clauses shown inside House rules. */
+  assetClauses: AssetResponsibilityClause[];
+  /** Totals for this specific stay (nights/guests already applied). */
+  costSummary: LivingCostSummary;
+  /** True when anything at all was declared (drives the checkout checkbox). */
+  hasDeclaredCosts: boolean;
+  /** Nothing declared at all — say so instead of inventing "free". */
+  costsUndeclared: boolean;
 }
 
 const asObject = (raw: unknown): Record<string, unknown> => {
@@ -104,11 +142,6 @@ const flag = (raw: unknown): RuleFlag => {
   return null;
 };
 
-const money = (raw: unknown): number => {
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
-};
-
 export function parseHouseRules(raw: unknown): HostHouseRules {
   const obj = asObject(raw);
   return {
@@ -121,11 +154,6 @@ export function parseHouseRules(raw: unknown): HostHouseRules {
     visitorsAllowed: flag(obj.visitorsAllowed),
     overnightGuestsAllowed: flag(obj.overnightGuestsAllowed),
     additionalRules: text(obj.additionalRules),
-    utilitiesIncluded: flag(obj.utilitiesIncluded),
-    utilitiesNote: text(obj.utilitiesNote),
-    securityDepositVnd: money(obj.securityDepositVnd),
-    depositNote: text(obj.depositNote),
-    cleaningSchedule: text(obj.cleaningSchedule),
   };
 }
 
@@ -142,15 +170,14 @@ export function serializeHouseRules(rules: HostHouseRules): Record<string, unkno
       ? {}
       : { overnightGuestsAllowed: rules.overnightGuestsAllowed }),
     ...(rules.additionalRules ? { additionalRules: rules.additionalRules } : {}),
-    ...(rules.utilitiesIncluded === null ? {} : { utilitiesIncluded: rules.utilitiesIncluded }),
-    ...(rules.utilitiesNote ? { utilitiesNote: rules.utilitiesNote } : {}),
-    ...(rules.securityDepositVnd > 0 ? { securityDepositVnd: rules.securityDepositVnd } : {}),
-    ...(rules.depositNote ? { depositNote: rules.depositNote } : {}),
-    ...(rules.cleaningSchedule ? { cleaningSchedule: rules.cleaningSchedule } : {}),
   };
 }
 
+/** Current shape of the accepted-terms record. */
+export const POLICY_SNAPSHOT_VERSION = 2;
+
 export function buildPolicySnapshot(input: StayPolicyInput, capturedAt = new Date()): StayPolicySnapshot {
+  const livingCosts = parseLivingCosts(serializeLivingCosts(input.livingCosts ?? EMPTY_LIVING_COSTS));
   return {
     houseRules: parseHouseRules(serializeHouseRules(input.houseRules)),
     petFriendly: Boolean(input.petFriendly),
@@ -159,6 +186,10 @@ export function buildPolicySnapshot(input: StayPolicyInput, capturedAt = new Dat
     minNights: Math.max(1, Math.round(input.minNights || 1)),
     cancellationPolicy: input.cancellationPolicy,
     ...(input.payment ? { payment: input.payment } : {}),
+    livingCosts,
+    ...(input.nights ? { nights: Math.round(input.nights) } : {}),
+    ...(input.guests ? { guests: Math.round(input.guests) } : {}),
+    policyVersion: POLICY_SNAPSHOT_VERSION,
     capturedAt: capturedAt.toISOString(),
   };
 }
@@ -184,6 +215,10 @@ export function parsePolicySnapshot(raw: unknown): StayPolicySnapshot | null {
     minNights: Math.max(1, Math.round(Number(obj.minNights) || 1)),
     cancellationPolicy: text(obj.cancellationPolicy) || 'flexible',
     ...(payment ? { payment } : {}),
+    livingCosts: parseLivingCosts(obj.livingCosts),
+    ...(obj.nights !== undefined ? { nights: Math.max(1, Math.round(Number(obj.nights) || 1)) } : {}),
+    ...(obj.guests !== undefined ? { guests: Math.max(1, Math.round(Number(obj.guests) || 1)) } : {}),
+    policyVersion: Math.max(1, Math.round(Number(obj.policyVersion) || 1)),
     capturedAt: text(obj.capturedAt) || '',
   };
 }
@@ -311,49 +346,19 @@ export function buildPolicyGroups(policy: StayPolicyInput, locale: Locale): Poli
       : `Minimum stay ${formatNightsLabel(policy.minNights, locale)}`,
   });
 
-  if (r.utilitiesIncluded !== null) {
+  // Living costs come from the structured declaration only — never from prose.
+  const costSummary = computeLivingCostSummary(
+    policy.livingCosts ?? EMPTY_LIVING_COSTS,
+    { nights: policy.nights ?? policy.minNights, guests: policy.guests ?? 1 },
+    locale
+  );
+  for (const line of costSummary.lines) {
+    if (line.kind === 'not_applicable') continue;
     conditions.push({
-      key: 'utilities',
-      label: r.utilitiesIncluded
-        ? isVi
-          ? 'Điện & nước đã bao gồm trong giá thuê'
-          : 'Electricity & water included in the rent'
-        : isVi
-          ? 'Điện & nước tính riêng'
-          : 'Electricity & water billed separately',
-      ...(r.utilitiesNote ? { detail: r.utilitiesNote } : {}),
-    });
-  } else if (r.utilitiesNote) {
-    conditions.push({
-      key: 'utilities',
-      label: isVi ? 'Điện & nước' : 'Electricity & water',
-      detail: r.utilitiesNote,
-    });
-  }
-
-  if (r.securityDepositVnd > 0) {
-    conditions.push({
-      key: 'deposit',
-      label: isVi
-        ? `Tiền cọc hoàn lại ${formatDeposit(r.securityDepositVnd, locale)}`
-        : `Refundable deposit ${formatDeposit(r.securityDepositVnd, locale)}`,
-      ...(r.depositNote ? { detail: r.depositNote } : {}),
-    });
-  }
-
-  if (r.cleaningSchedule) {
-    conditions.push({
-      key: 'cleaning',
-      label: isVi ? 'Vệ sinh định kỳ' : 'Regular cleaning',
-      detail: r.cleaningSchedule,
-    });
-  }
-
-  if (r.extraGuestNote) {
-    conditions.push({
-      key: 'extraGuest',
-      label: isVi ? 'Khách thêm' : 'Extra guests',
-      detail: r.extraGuestNote,
+      key: `cost:${line.key}`,
+      label: isVi ? line.labelVi : line.labelEn,
+      ...(line.detailEn || line.detailVi ? { detail: isVi ? line.detailVi : line.detailEn } : {}),
+      ...(line.kind === 'usage' ? { long: isVi ? line.detailVi : line.detailEn } : {}),
     });
   }
 
@@ -385,7 +390,16 @@ export function buildPolicyGroups(policy: StayPolicyInput, locale: Locale): Poli
     paragraphs,
   };
 
-  return { rules, conditions, payment };
+  return {
+    rules,
+    conditions,
+    payment,
+    deposit: costSummary.deposit,
+    assetClauses: ASSET_RESPONSIBILITY_CLAUSES,
+    costSummary,
+    hasDeclaredCosts: hasDeclaredCosts(policy.livingCosts ?? EMPTY_LIVING_COSTS),
+    costsUndeclared: policy.livingCosts ? !hasDeclaredCosts(policy.livingCosts) : true,
+  };
 }
 
 /** Headings for the three groups (kept next to the builders so copy can't drift). */

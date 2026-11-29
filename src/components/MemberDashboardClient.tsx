@@ -691,10 +691,13 @@ export function MemberDashboardClient({
               const actions = stageActions(b);
               const hasAction = (action: TripAction) => actions.includes(action);
               const relatedTickets = tickets.filter((t) => t.bookingId === b.id);
-              const hostDigits = b.hostWhatsapp.replace(/\D/g, '') || '84901234567';
-              const hostWhatsappUrl = `https://wa.me/${hostDigits}?text=${encodeURIComponent(
-                `Hi! Regarding booking ${b.bookingCode} (${b.titleEn}, check-in ${b.checkIn}).`
-              )}`;
+              // P9B P1-09 — hosts without a declared number get no button.
+              const hostDigits = b.hostWhatsapp.replace(/\D/g, '');
+              const hostWhatsappUrl = hostDigits
+                ? `https://wa.me/${hostDigits}?text=${encodeURIComponent(
+                    `Hi! Regarding booking ${b.bookingCode} (${b.titleEn}, check-in ${b.checkIn}).`
+                  )}`
+                : '';
 
               return (
                 <div
@@ -1162,6 +1165,8 @@ export function MemberDashboardClient({
                           checkOut={b.checkOut}
                           extensions={b.extensions ?? []}
                           canRequest
+                          policy={b.policySnapshot}
+                          guests={b.guestsCount ?? 1}
                           onChanged={() => router.refresh()}
                         />
                       )}
@@ -1263,6 +1268,7 @@ export function MemberDashboardClient({
                                 <ExternalLink className="h-3 w-3" />
                               </a>
                             )}
+                            {hostWhatsappUrl && (
                             <a
                               href={hostWhatsappUrl}
                               target="_blank"
@@ -1272,6 +1278,7 @@ export function MemberDashboardClient({
                               <MessageCircle className="h-3.5 w-3.5 text-[#164E3F]" />
                               {isVi ? 'Nhắn chủ nhà' : 'Host WhatsApp'} ({b.hostWhatsapp})
                             </a>
+                            )}
                           </div>
                         </div>
                         <div className="font-medium text-[#17221E]">

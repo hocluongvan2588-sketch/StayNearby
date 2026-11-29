@@ -12,6 +12,7 @@ import {
   listHostPayouts,
   listInvoices,
   listOperatingExpenses,
+  listPaymentsNeedingReview,
   listReconciliationRecords,
   listRefundRequests,
   processRefundRequest,
@@ -32,6 +33,12 @@ export async function GET(req: NextRequest) {
           'Content-Disposition': 'attachment; filename="vietnomad-ledger-export.csv"',
         },
       });
+    }
+
+    if (scope === 'review') {
+      // P9B P1-04 — money moved but the booking/refund did not settle.
+      await requireAdminPermission('finance_refunds', 'view');
+      return okJson({ review: await listPaymentsNeedingReview() });
     }
 
     if (scope === 'payouts') {
@@ -159,6 +166,9 @@ const patchSchema = z.discriminatedUnion('kind', [
     refundId: z.string().uuid(),
     decision: z.enum(['approved', 'completed', 'rejected']),
     decisionNote: z.string().min(2).max(500),
+    // P9B P1-01 — proof that money moved (bank reference and/or receipt URLs).
+    refundReference: z.string().max(120).optional(),
+    evidenceUrls: z.array(z.string().url().max(500)).max(5).optional(),
   }),
 ]);
 
@@ -180,6 +190,8 @@ export async function PATCH(req: NextRequest) {
       await processRefundRequest(actor, parsed.data.refundId, {
         decision: parsed.data.decision,
         decisionNote: parsed.data.decisionNote,
+        refundReference: parsed.data.refundReference,
+        evidenceUrls: parsed.data.evidenceUrls,
       })
     );
   } catch (err) {

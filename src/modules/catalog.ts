@@ -1,3 +1,4 @@
+import { parseLivingCosts, type LivingCosts } from '@/lib/living-costs';
 import { dbQuery, toNum } from '@/lib/db';
 import {
   MIN_NIGHTS_TECHNICAL,
@@ -74,6 +75,7 @@ export interface StayCardItem {
   isEntirePlace: boolean;
   bedrooms: number | null;
   bathrooms: number | null;
+  /** Private area of the room type being presented (m²), null = chưa khai báo. */
   areaSqm: number | null;
   bedsCount: number;
   maxGuests: number;
@@ -252,6 +254,10 @@ export interface StayDetail extends StayCardItem {
   checkoutBefore: string;
   defaultMinNights: number;
   houseRules: HostHouseRules;
+  /** P8 — declared living costs + deposit (source for every guest surface). */
+  livingCosts: LivingCosts;
+  /** P8 — shared area the guest may use (m²), null = chưa khai báo. */
+  sharedAreaSqm: number | null;
   reviews: StayGuestReviewItem[];
   reviewsAvg: number | null;
   reviewsCount: number;
@@ -441,7 +447,10 @@ function mapStayRowToCard(
         : row.property_type !== 'coliving',
     bedrooms: toNullablePositiveInt(row.bedrooms) ?? toNullablePositiveInt(row.room_bedrooms),
     bathrooms: toNullablePositiveInt(row.bathrooms) ?? toNullablePositiveInt(row.room_bathrooms),
-    areaSqm: toNullablePositiveInt(row.area_sqm) ?? toNullablePositiveInt(row.room_area_sqm),
+    // P8 — the card presents one room type: show THAT room's private area and
+    // only fall back to the stay-level figure when the room has none. Never
+    // invent a number.
+    areaSqm: toNullablePositiveInt(row.room_area_sqm) ?? toNullablePositiveInt(row.area_sqm),
     bedsCount: toNum(row.beds_count, 1),
     maxGuests: toNum(row.max_guests, 2),
     nearestCoworking: coworking[0] ?? null,
@@ -1103,7 +1112,7 @@ export async function getStayDetailBySlug(slug: string): Promise<StayDetail | nu
     hostId: String(row.host_user_id ?? row.host_id),
     hostName: String(row.host_name),
     hostNationality: String(row.host_nationality),
-    hostWhatsapp: String(row.host_whatsapp ?? '+84901234567'),
+    hostWhatsapp: row.host_whatsapp ? String(row.host_whatsapp) : '',
     hostBioEn: String(row.host_bio_en || row.user_bio_en || ''),
     hostBioVi: String(row.host_bio_vi || row.user_bio_vi || ''),
     hostAvatarUrl: String(row.host_avatar_url || row.user_avatar_url || ''),
@@ -1136,6 +1145,8 @@ export async function getStayDetailBySlug(slug: string): Promise<StayDetail | nu
     galleryImages: parseJsonArray<string>(row.gallery_images),
     amenities: parseJsonArray<string>(row.amenities),
     nearbyCoworking: parseJsonArray<CoworkingSpot>(row.nearby_coworking),
+    livingCosts: parseLivingCosts(row.living_costs),
+    sharedAreaSqm: toNullablePositiveInt(row.shared_area_sqm),
     localPlaces,
     rooms,
     destination: {

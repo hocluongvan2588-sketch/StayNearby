@@ -206,6 +206,8 @@ describe('Admin BOS: RBAC, 5-Axis Sync, Finance Ledger, Lead Conversion & Local 
     await processRefundRequest(superActor, reqRefund.id, {
       decision: 'completed',
       decisionNote: 'Transferred refund to guest card',
+      // P9B P1-01 — completing a refund requires evidence the money moved.
+      refundReference: 'VCB-TEST-0001',
     });
 
     const bAfterRefund = await dbQuery<{

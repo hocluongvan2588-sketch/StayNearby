@@ -323,12 +323,44 @@ export function RefundsView({ initialRefunds }: { initialRefunds: RefundsList })
   async function processRefund(refundId: string, decision: 'approved' | 'completed' | 'rejected') {
     const decisionNote = window.prompt(`Decision note for ${decision}:`);
     if (!decisionNote?.trim()) return;
+
+    // P9B P1-01 — completing a refund is a claim that money moved, so it needs
+    // proof: either the provider moved it automatically (Stripe live) or ops
+    // type the bank reference and attach a receipt.
+    let refundReference: string | undefined;
+    let evidenceUrls: string[] | undefined;
+    if (decision === 'completed') {
+      const reference = window.prompt(
+        'Bank / provider refund reference (leave empty only if you attach a receipt):'
+      );
+      refundReference = reference?.trim() || undefined;
+      const receipt = window.prompt('Receipt / screenshot URL (optional if you entered a reference):');
+      const url = receipt?.trim();
+      evidenceUrls = url ? [url] : undefined;
+      if (!refundReference && !evidenceUrls?.length) {
+        window.alert('A refund cannot be completed without a reference or a receipt.');
+        return;
+      }
+    }
+
     const res = await fetch('/api/admin/finance', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'refund', refundId, decision, decisionNote }),
+      body: JSON.stringify({
+        kind: 'refund',
+        refundId,
+        decision,
+        decisionNote,
+        ...(refundReference ? { refundReference } : {}),
+        ...(evidenceUrls ? { evidenceUrls } : {}),
+      }),
     });
-    if (res.ok) await refresh();
+    if (!res.ok) {
+      const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      window.alert(json?.error?.message ?? 'Refund update failed.');
+      return;
+    }
+    await refresh();
   }
 
   return (

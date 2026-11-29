@@ -12,6 +12,7 @@ const updateRoomSchema = z.object({
   maxGuests: z.number().int().min(1).max(12).optional(),
   bedsCount: z.number().int().min(1).max(10).optional(),
   unitsTotal: z.number().int().min(1).max(50).optional(),
+  areaSqm: z.number().int().min(1).max(5000).nullable().optional(),
   roomImage: z.string().min(1).max(600).optional(),
   roomFeatures: z.array(z.string().min(1).max(60)).max(12).optional(),
   wholesale7Vnd: z.number().positive().optional(),

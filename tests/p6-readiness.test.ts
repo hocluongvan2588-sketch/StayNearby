@@ -88,14 +88,23 @@ describe('P6 production readiness', () => {
   it('disables cron endpoints in production when CRON_SECRET is missing', () => {
     const previous = process.env.NODE_ENV;
     const previousSecret = process.env.CRON_SECRET;
+    const previousAuthSecret = process.env.AUTH_SECRET;
     try {
       env.NODE_ENV = 'production';
+      // P9A/P9B: production refuses to boot without a strong AUTH_SECRET and an
+      // https public URL, so provide both to reach the cron-specific check.
+      process.env.AUTH_SECRET = 'F'.repeat(48);
+      process.env.NEXT_PUBLIC_APP_URL = 'https://vietnomad.com';
+      delete process.env.NEXT_PHASE;
       delete process.env.CRON_SECRET;
       expect(() => assertCronAuthorized(req())).toThrow(/CRON_SECRET is not configured/i);
     } finally {
       env.NODE_ENV = previous;
       if (previousSecret === undefined) delete process.env.CRON_SECRET;
       else process.env.CRON_SECRET = previousSecret;
+      if (previousAuthSecret === undefined) delete process.env.AUTH_SECRET;
+      else process.env.AUTH_SECRET = previousAuthSecret;
+      if (!env.NEXT_PUBLIC_APP_URL) delete process.env.NEXT_PUBLIC_APP_URL;
     }
   });
 

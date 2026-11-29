@@ -13,3 +13,6 @@ next-env.d.ts
 # dev-time screenshot output
 artifacts/
 image-search/
+
+# P9B — local database dumps never belong in git
+backups/

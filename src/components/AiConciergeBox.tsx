@@ -134,15 +134,17 @@ export function AiConciergeBox({ isAuthenticated }: { isAuthenticated: boolean }
               </span>
               {result.summary}
             </div>
-            <a
-              href={result.conciergeWhatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-4 py-2 text-xs font-bold text-[#0F392E] transition hover:brightness-105"
-            >
-              <MessageCircle className="h-4 w-4" />
-              {isVi ? 'Hỏi hỗ trợ qua WhatsApp' : 'Ask via WhatsApp'}
-            </a>
+            {result.conciergeWhatsappUrl && (
+              <a
+                href={result.conciergeWhatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-4 py-2 text-xs font-bold text-[#0F392E] transition hover:brightness-105"
+              >
+                <MessageCircle className="h-4 w-4" />
+                {isVi ? 'Hỏi hỗ trợ qua WhatsApp' : 'Ask via WhatsApp'}
+              </a>
+            )}
           </div>
           <PaginatedStayGrid
             stays={result.matches}

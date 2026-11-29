@@ -29,19 +29,40 @@ export function LoginClient({
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // P9B P1-06 — admins with TOTP enrolled get a second step.
+  const [totp, setTotp] = useState('');
+  const [mfaNeeded, setMfaNeeded] = useState(false);
 
-  async function doLogin(targetEmail: string, targetPassword: string) {
+  async function doLogin(targetEmail: string, targetPassword: string, code?: string) {
     setLoading(true);
     setError('');
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: targetEmail, password: targetPassword }),
+        body: JSON.stringify({
+          email: targetEmail,
+          password: targetPassword,
+          ...(code ? { totp: code } : {}),
+        }),
       });
       const json = await res.json();
       if (!json.ok) {
+        if (json.error?.code === 'MFA_REQUIRED') {
+          setMfaNeeded(true);
+          setError(
+            isVi
+              ? 'Tài khoản này bật xác thực 2 lớp. Nhập mã 6 số từ ứng dụng xác thực.'
+              : 'This account uses two-factor authentication. Enter the 6-digit code from your authenticator app.'
+          );
+          return;
+        }
         setError(localizeGuestError(json.error?.message, locale));
+        return;
+      }
+      if (json.mfaSetupRequired) {
+        // Admin without TOTP: only the enrolment screen is reachable.
+        window.location.assign('/admin/security?setup=1');
         return;
       }
       const fallback =
@@ -85,7 +106,13 @@ export function LoginClient({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              doLogin(email, password);
+              if (mfaNeeded && totp.length !== 6) {
+                setError(
+                  isVi ? 'Nhập đủ 6 số từ ứng dụng xác thực.' : 'Enter all 6 digits from your authenticator app.'
+                );
+                return;
+              }
+              doLogin(email, password, mfaNeeded ? totp : undefined);
             }}
             className="space-y-4"
           >
@@ -113,6 +140,24 @@ export function LoginClient({
                 className="w-full rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2.5 text-sm outline-none focus:border-[#164E3F]"
               />
             </div>
+
+            {mfaNeeded && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#53635D]">
+                  {isVi ? 'Mã xác thực 6 số' : '6-digit authenticator code'}
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={totp}
+                  onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))}
+                  placeholder="123456"
+                  className="w-full rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2.5 font-mono text-sm tracking-[0.3em] outline-none focus:border-[#164E3F]"
+                />
+              </div>
+            )}
 
             {error && (
               <div className="rounded-xl bg-[#FAEDE5] p-3 text-xs font-medium text-[#C25E28]">

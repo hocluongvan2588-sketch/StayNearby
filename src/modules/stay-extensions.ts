@@ -27,6 +27,8 @@ import { addDaysIso, diffNightsIso, enumerateStayNights, getTodayIsoVietnam, isV
 import { dbQuery, dbTransaction, toNum, type DbClient } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { logBookingEventTx } from '@/modules/bookings';
+import { buildPolicySnapshot, parseHouseRules } from '@/lib/stay-policy';
+import { parseLivingCosts } from '@/lib/living-costs';
 import {
   dispatchBookingNotifications,
 } from '@/modules/notification-outbox';
@@ -113,6 +115,13 @@ interface BookingRow extends Record<string, unknown> {
   units_total: number;
   default_min_nights: number | null;
   extra_night_vnd: string | number;
+  guests_count: number;
+  living_costs: unknown;
+  house_rules: unknown;
+  pet_friendly: boolean;
+  cancellation_policy: string;
+  checkin_from: string | null;
+  checkout_before: string | null;
   guest_name: string;
   guest_email: string;
   guest_locale: string | null;
@@ -161,7 +170,9 @@ async function loadBooking(tx: DbClient, bookingId: string): Promise<BookingRow>
             b.booking_status, b.stay_status, b.check_in, b.check_out, b.nights,
             b.checkout_confirmed_at, b.no_show_reported_at,
             s.title_en, s.title_vi, s.host_id, r.units_total, s.default_min_nights,
-            p.extra_night_vnd,
+            s.living_costs, s.house_rules, s.pet_friendly, s.cancellation_policy,
+            s.checkin_from, s.checkout_before,
+            b.guests_count, p.extra_night_vnd,
             g.full_name AS guest_name, g.email AS guest_email, g.preferred_locale AS guest_locale,
             h.full_name AS host_name, h.email AS host_email, h.preferred_locale AS host_locale
      FROM bookings b
@@ -346,13 +357,21 @@ function emailCtxFrom(
 export async function createStayExtensionRequest(
   actor: SessionUser,
   bookingId: string,
-  input: { requestedCheckOut: string; guestNote?: string },
+  input: { requestedCheckOut: string; guestNote?: string; acceptedPolicy?: boolean },
 ): Promise<{ extension: StayExtensionView; quote: ExtensionQuote }> {
   if (!isValidUuid(bookingId)) throw new AppError('VALIDATION_ERROR', 'Invalid booking id.');
   if (!isValidIsoDate(input.requestedCheckOut)) {
     throw new AppError('VALIDATION_ERROR', 'New check-out date must be YYYY-MM-DD.');
   }
   const note = (input.guestNote ?? '').trim().slice(0, 500);
+  // P8 — the guest re-reads and re-confirms the costs/rules for the extension.
+  // Nothing on the original stay period is rewritten.
+  if (input.acceptedPolicy !== true) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Confirm the costs, house rules and terms before requesting an extension.',
+    );
+  }
 
   const roomHint = await dbQuery<{ room_id: string }>('SELECT room_id FROM bookings WHERE id = $1', [bookingId]);
   if (roomHint.rows[0]?.room_id) await releaseExpiredExtensionHolds([String(roomHint.rows[0].room_id)]);
@@ -395,12 +414,25 @@ export async function createStayExtensionRequest(
     }
 
     const id = crypto.randomUUID();
+    // Snapshot of the policy that applies to the extended stay. The original
+    // booking row is never touched: this is additive, not retroactive.
+    const policySnapshot = buildPolicySnapshot({
+      houseRules: parseHouseRules(booking.house_rules),
+      petFriendly: Boolean(booking.pet_friendly),
+      checkinFrom: booking.checkin_from ?? '',
+      checkoutBefore: booking.checkout_before ?? '',
+      minNights: toNum(booking.default_min_nights) || toNum(booking.nights),
+      livingCosts: parseLivingCosts(booking.living_costs),
+      nights: toNum(booking.nights) + quote.nights,
+      guests: Math.max(1, toNum(booking.guests_count, 1)),
+      cancellationPolicy: booking.cancellation_policy,
+    });
     await tx.query(
       `INSERT INTO stay_extension_requests (
          id, booking_id, requested_check_out, status, quoted_total_vnd, fee_vnd, guest_note,
          extension_nights, nightly_rate_vnd, rent_vnd, old_check_out,
-         host_response_due_at, last_action_by, created_at, updated_at
-       ) VALUES ($1,$2,$3::date,'pending_host',$4,$5,$6,$7,$8,$9,$10::date,$11,'guest',NOW(),NOW())`,
+         host_response_due_at, last_action_by, created_at, updated_at, policy_snapshot
+       ) VALUES ($1,$2,$3::date,'pending_host',$4,$5,$6,$7,$8,$9,$10::date,$11,'guest',NOW(),NOW(),$12::jsonb)`,
       [
         id,
         booking.id,
@@ -413,6 +445,7 @@ export async function createStayExtensionRequest(
         quote.rentVnd,
         oldCheckOut,
         new Date(Date.now() + EXTENSION_HOST_RESPONSE_HOURS * 3_600_000).toISOString(),
+        JSON.stringify(policySnapshot),
       ],
     );
 

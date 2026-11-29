@@ -11,7 +11,7 @@ import {
   stagePendingRevision,
 } from '@/modules/listing-revisions';
 import { clampHostMinNights, POLICY_MIN_NIGHTS } from '@/lib/business-rules';
-import { dbQuery, dbTransaction, toNum } from '@/lib/db';
+import { dbQuery, dbTransaction, toNum, type DbClient } from '@/lib/db';
 import { computeWifiNext, normalizeWifiStatus, toNumOrNull } from '@/lib/wifi-status';
 import { AppError } from '@/lib/errors';
 import { syncRoomIcalFeed } from '@/lib/ical';
@@ -19,10 +19,23 @@ import { syncHostLeadFromApplicationTx } from '@/modules/host-lead-sync';
 import { deleteStayUploadedMedia, getMediaStorageStatus } from '@/lib/storage';
 import { isGoogleMapsUrl, parseGoogleMapsCoords } from '@/lib/google-maps';
 import {
+  LEGACY_POLICY_NOTICE,
+  isLegacyPolicySnapshot,
   parseHouseRules as parseHouseRulesLib,
+  parsePolicySnapshot,
   serializeHouseRules,
   type HostHouseRules,
 } from '@/lib/stay-policy';
+import {
+  parseLivingCosts,
+  serializeLivingCosts,
+  validateLivingCosts,
+  missingEssentialCosts,
+  essentialLabel,
+  computeLivingCostSummary,
+  EMPTY_DEPOSIT,
+  type LivingCosts,
+} from '@/lib/living-costs';
 
 export interface HostCoworkingSpot {
   name: string;
@@ -45,6 +58,8 @@ export interface HostStayRoomItem {
   maxGuests: number;
   bedsCount: number;
   unitsTotal: number;
+  /** P8 — private floor area of this room type (m²), null = chưa khai báo. */
+  areaSqm: number | null;
   roomImage: string;
   roomFeatures: string[];
   icalUrl: string;
@@ -193,6 +208,7 @@ export async function getHostConsoleData(user: SessionUser) {
       maxGuests: toNum(r.max_guests, 2),
       bedsCount: toNum(r.beds_count, 1),
       unitsTotal: toNum(r.units_total, 1),
+      areaSqm: toNumOrNull(r.area_sqm),
       roomImage: String(r.room_image),
       roomFeatures: parseJsonArray<string>(r.room_features),
       icalUrl: r.ical_url ? String(r.ical_url) : '',
@@ -295,7 +311,7 @@ export async function getHostConsoleData(user: SessionUser) {
         galleryImages: parseJsonArray<string>(s.gallery_images),
         amenities: parseJsonArray<string>(s.amenities),
         nearbyCoworking: parseJsonArray<HostCoworkingSpot>(s.nearby_coworking),
-        hostWhatsapp: String(s.host_whatsapp ?? '+84901234567'),
+        hostWhatsapp: s.host_whatsapp ? String(s.host_whatsapp) : '',
         roomId: s.room_id ? String(s.room_id) : null,
         roomNameEn: s.room_name_en ? String(s.room_name_en) : '',
         unitsTotal: toNum(s.units_total, 1),
@@ -313,6 +329,9 @@ export async function getHostConsoleData(user: SessionUser) {
         wholesale21Vnd: toNum(s.wholesale_21_vnd),
         wholesale30Vnd: toNum(s.wholesale_30_vnd),
         extraNightVnd: toNum(s.extra_night_vnd),
+        areaSqm: toNumOrNull(s.area_sqm),
+        sharedAreaSqm: toNumOrNull(s.shared_area_sqm),
+        livingCosts: parseLivingCosts(s.living_costs),
         rooms: roomsByStay.get(stayId) ?? [],
       };
     }),
@@ -363,6 +382,9 @@ export async function getHostConsoleData(user: SessionUser) {
         feeOnlineVnd,
         payAtCheckinVnd,
         guestTotalVnd: toNum(b.guest_total_vnd),
+        // P8 — what the host still collects on top of the rent, frozen in the
+        // booking's policy snapshot (never re-read from today's listing).
+        livingCostsSettled: summarizeGuestPolicy(b, 'en'),
       };
     }),
     availabilityLocks: blocksRes.rows.map((l) => ({
@@ -652,8 +674,10 @@ export async function submitHostStayForReview(user: SessionUser, stayId: string)
       status: string;
       title_en: string;
       title_vi: string;
+      living_costs: unknown;
     }>(
-      `SELECT host_id, status, title_en, title_vi FROM stays WHERE id = $1 FOR UPDATE`,
+      `SELECT host_id, status, title_en, title_vi, living_costs
+       FROM stays WHERE id = $1 FOR UPDATE`,
       [stayId]
     );
     const stay = res.rows[0];
@@ -662,6 +686,10 @@ export async function submitHostStayForReview(user: SessionUser, stayId: string)
       throw new AppError('FORBIDDEN', 'You do not own this property.');
     }
     assertHostSubmitForReview(String(stay.status));
+    // P8 — a new listing may be saved as a draft freely, but it cannot be sent
+    // for review until the mandatory facts exist. The live transition re-checks.
+    assertLivingCostsReadyForBooking(parseLivingCosts(stay.living_costs));
+    await assertStayAreaReadyForReviewTx(tx, stayId);
     if (stay.title_en.trim().length < 2 || stay.title_vi.trim().length < 2) {
       throw new AppError(
         'VALIDATION_ERROR',
@@ -836,6 +864,10 @@ export interface UpdateHostStayFullInput {
   bedrooms?: number | null;
   bathrooms?: number | null;
   areaSqm?: number | null;
+  /** Shared space the guest may use, separate from each room's private area. */
+  sharedAreaSqm?: number | null;
+  /** Declared living costs + deposit (normalised + validated server-side). */
+  livingCosts?: Record<string, unknown> | LivingCosts;
   hostBioEn?: string;
   hostBioVi?: string;
   cancellationPolicy?: 'flexible' | 'moderate' | 'strict';
@@ -852,6 +884,93 @@ export interface UpdateHostStayFullInput {
   wheelchairFriendly?: boolean;
   amenities?: string[];
   nearbyCoworking?: HostCoworkingSpot[];
+}
+
+/** Fixed extra amounts owed by the guest for this booking (+ deposit). */
+function summarizeGuestPolicy(
+  row: Record<string, unknown>,
+  locale: 'en' | 'vi'
+): {
+  source: 'snapshot' | 'legacy' | 'unavailable';
+  fixedExtrasVnd: number;
+  dueAtCheckinExtrasVnd: number;
+  depositVnd: number;
+  hasUsage: boolean;
+  notice: string;
+} {
+  const snapshot = parsePolicySnapshot(row.policy_snapshot);
+  const notice = locale === 'vi' ? LEGACY_POLICY_NOTICE.vi : LEGACY_POLICY_NOTICE.en;
+  if (!snapshot) {
+    return {
+      source: 'unavailable',
+      fixedExtrasVnd: 0,
+      dueAtCheckinExtrasVnd: 0,
+      depositVnd: 0,
+      hasUsage: false,
+      notice,
+    };
+  }
+  if (isLegacyPolicySnapshot(snapshot)) {
+    return {
+      source: 'legacy',
+      fixedExtrasVnd: 0,
+      dueAtCheckinExtrasVnd: 0,
+      depositVnd: 0,
+      hasUsage: false,
+      notice,
+    };
+  }
+  const summary = computeLivingCostSummary(
+    snapshot.livingCosts ?? { version: 1, items: {}, other: [], deposit: EMPTY_DEPOSIT },
+    {
+      nights: snapshot.nights ?? toNum(row.nights, 1),
+      guests: snapshot.guests ?? toNum(row.guests_count, 1),
+    },
+    locale
+  );
+  return {
+    source: 'snapshot',
+    fixedExtrasVnd: summary.fixedTotalVnd,
+    dueAtCheckinExtrasVnd: summary.dueAtCheckinExtrasVnd,
+    depositVnd: summary.deposit?.amountVnd ?? 0,
+    hasUsage: summary.hasUsage,
+    notice: '',
+  };
+}
+
+/**
+ * P8 — every room type must state its own private area (m²) before review. We
+ * never derive it from another room or from the building.
+ */
+async function assertStayAreaReadyForReviewTx(tx: DbClient, stayId: string): Promise<void> {
+  const rooms = await tx.query<{ name_en: string; area_sqm: string | number | null }>(
+    `SELECT name_en, area_sqm FROM stay_rooms WHERE stay_id = $1 ORDER BY name_en ASC`,
+    [stayId]
+  );
+  if (rooms.rows.length === 0) return; // rooms are required by their own step
+  const missing = rooms.rows.filter((room) => toNum(room.area_sqm) <= 0);
+  if (missing.length === 0) return;
+  throw new AppError(
+    'VALIDATION_ERROR',
+    `Add the private area (m²) for: ${missing
+      .map((room) => String(room.name_en))
+      .join(', ')}. We never guess a room size.`
+  );
+}
+
+/**
+ * P8 — a listing can be saved as a draft at any time, but it cannot be opened
+ * for booking (or submitted for review) while an essential living-cost line is
+ * still undeclared. We never invent a value.
+ */
+function assertLivingCostsReadyForBooking(costs: LivingCosts): void {
+  const missing = missingEssentialCosts(costs);
+  if (missing.length === 0) return;
+  const labels = missing.map((key) => essentialLabel(key, 'en')).join(', ');
+  throw new AppError(
+    'VALIDATION_ERROR',
+    `Declare these before the listing can take bookings: ${labels}. You can keep saving it as a draft.`
+  );
 }
 
 export async function updateHostStayConfiguration(
@@ -889,6 +1008,19 @@ export async function updateHostStayConfiguration(
       if (Object.keys(changed).length > 0) {
         stagedSnapshot = { kind: 'stay_patch', patch: changed };
       }
+    }
+
+    // P8 — living costs & deposit. Server-side validation runs again here (the
+    // route already validated) so no write path can persist an incomplete or
+    // vague mandatory fee.
+    let nextLivingCosts = parseLivingCosts(current.living_costs);
+    if (input.livingCosts) {
+      const candidate = parseLivingCosts(input.livingCosts);
+      const issues = validateLivingCosts(candidate);
+      if (issues.length > 0) {
+        throw new AppError('VALIDATION_ERROR', issues[0].en);
+      }
+      nextLivingCosts = { ...candidate, updatedAt: new Date().toISOString() };
     }
 
     const nextHero = input.heroImage?.trim() || String(current.hero_image);
@@ -943,26 +1075,6 @@ export async function updateHostStayConfiguration(
             input.houseRules.additionalRules !== undefined
               ? input.houseRules.additionalRules.trim()
               : existingRules.additionalRules,
-          utilitiesIncluded:
-            input.houseRules.utilitiesIncluded !== undefined
-              ? input.houseRules.utilitiesIncluded
-              : existingRules.utilitiesIncluded,
-          utilitiesNote:
-            input.houseRules.utilitiesNote !== undefined
-              ? input.houseRules.utilitiesNote.trim()
-              : existingRules.utilitiesNote,
-          securityDepositVnd:
-            input.houseRules.securityDepositVnd !== undefined
-              ? Math.max(0, Math.round(input.houseRules.securityDepositVnd))
-              : existingRules.securityDepositVnd,
-          depositNote:
-            input.houseRules.depositNote !== undefined
-              ? input.houseRules.depositNote.trim()
-              : existingRules.depositNote,
-          cleaningSchedule:
-            input.houseRules.cleaningSchedule !== undefined
-              ? input.houseRules.cleaningSchedule.trim()
-              : existingRules.cleaningSchedule,
         }
       : existingRules;
 
@@ -971,6 +1083,10 @@ export async function updateHostStayConfiguration(
       input.status && (user.role === 'admin' || currentStatus !== 'pending_review')
         ? input.status
         : currentStatus;
+    // P8 — opening for booking needs the essentials; drafts/paused stay open.
+    if (input.status === 'live' && currentStatus !== 'live') {
+      assertLivingCostsReadyForBooking(nextLivingCosts);
+    }
 
     // Optional destination move (updates map coordinates with it)
     let nextDestinationId = String(current.destination_id);
@@ -1115,7 +1231,9 @@ export async function updateHostStayConfiguration(
            speedtest_proof_url = CASE WHEN $55 THEN $54 ELSE speedtest_proof_url END,
            google_maps_url = $56,
            lat = $57,
-           lng = $58
+           lng = $58,
+           shared_area_sqm = $59,
+           living_costs = $60::jsonb
        WHERE id = $30`,
       [
         input.titleEn?.trim() || String(current.title_en),
@@ -1178,6 +1296,8 @@ export async function updateHostStayConfiguration(
         nextGoogleMapsUrl,
         nextLat,
         nextLng,
+        input.sharedAreaSqm !== undefined ? input.sharedAreaSqm : (current.shared_area_sqm ?? null),
+        JSON.stringify(serializeLivingCosts(nextLivingCosts)),
       ]
     );
 
@@ -1260,6 +1380,8 @@ export interface RoomInput {
   maxGuests: number;
   bedsCount: number;
   unitsTotal: number;
+  /** P8 — private area of the room type in m² (null clears). */
+  areaSqm?: number | null;
   roomImage?: string;
   roomFeatures?: string[];
   wholesale7Vnd?: number;
@@ -1306,8 +1428,8 @@ export async function createHostStayRoom(
     await tx.query(
       `INSERT INTO stay_rooms (
         id, stay_id, name_en, name_vi, description_en, description_vi,
-        max_guests, beds_count, units_total, room_image, room_features
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)`,
+        max_guests, beds_count, units_total, room_image, room_features, area_sqm
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12)`,
       [
         roomId,
         stayId,
@@ -1320,6 +1442,9 @@ export async function createHostStayRoom(
         Math.max(1, Math.min(50, Math.round(input.unitsTotal))),
         roomImage,
         JSON.stringify(features),
+        input.areaSqm === undefined || input.areaSqm === null
+          ? null
+          : Math.max(1, Math.min(5000, Math.round(input.areaSqm))),
       ]
     );
 
@@ -1411,7 +1536,8 @@ export async function updateHostStayRoom(
            beds_count = $6,
            units_total = $7,
            room_image = $8,
-           room_features = $9::jsonb
+           room_features = $9::jsonb,
+           area_sqm = $12
        WHERE id = $10 AND stay_id = $11`,
       [
         input.nameEn?.trim() || String(cur.name_en),
@@ -1431,6 +1557,11 @@ export async function updateHostStayRoom(
         JSON.stringify(nextFeatures),
         roomId,
         stayId,
+        input.areaSqm !== undefined
+          ? input.areaSqm === null
+            ? null
+            : Math.max(1, Math.min(5000, Math.round(input.areaSqm)))
+          : (cur.area_sqm ?? null),
       ]
     );
 

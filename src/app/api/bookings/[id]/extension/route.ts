@@ -7,6 +7,8 @@ import { createStayExtensionRequest } from '@/modules/stay-extensions';
 const bodySchema = z.object({
   requestedCheckOut: z.string().min(10).max(10),
   guestNote: z.string().max(500).optional(),
+  // P8 — the guest must re-confirm costs/rules for the extra nights.
+  acceptedPolicy: z.literal(true),
 });
 
 /** Guest submits a stay-extension request (P5B). */
