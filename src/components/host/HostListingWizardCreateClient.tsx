@@ -1018,6 +1018,90 @@ export function HostListingWizardCreateClient({
                 value={form.extraGuestNote}
                 onChange={(v) => updateForm({ extraGuestNote: v })}
               />
+              <ListingSelect
+                label={isVi ? 'Khách đến thăm (ban ngày)' : 'Day visitors'}
+                value={form.visitorsAllowed === null ? '' : form.visitorsAllowed ? 'yes' : 'no'}
+                onChange={(v) =>
+                  updateForm({ visitorsAllowed: v === 'yes' ? true : v === 'no' ? false : null })
+                }
+                options={[
+                  { value: '', label: isVi ? 'Chưa quy định' : 'Not stated' },
+                  { value: 'yes', label: isVi ? 'Cho phép' : 'Allowed' },
+                  { value: 'no', label: isVi ? 'Không cho phép' : 'Not allowed' },
+                ]}
+              />
+              <ListingSelect
+                label={isVi ? 'Khách ở qua đêm' : 'Overnight guests'}
+                value={
+                  form.overnightGuestsAllowed === null ? '' : form.overnightGuestsAllowed ? 'yes' : 'no'
+                }
+                onChange={(v) =>
+                  updateForm({
+                    overnightGuestsAllowed: v === 'yes' ? true : v === 'no' ? false : null,
+                  })
+                }
+                options={[
+                  { value: '', label: isVi ? 'Chưa quy định' : 'Not stated' },
+                  { value: 'yes', label: isVi ? 'Cho phép' : 'Allowed' },
+                  { value: 'no', label: isVi ? 'Không cho phép' : 'Not allowed' },
+                ]}
+              />
+            </div>
+            <ListingTextarea
+              label={isVi ? 'Nội quy bổ sung' : 'Additional rules'}
+              value={form.additionalRules}
+              onChange={(v) => updateForm({ additionalRules: v })}
+              rows={3}
+              placeholder={
+                isVi
+                  ? 'Cởi giày khi vào nhà, không nấu món có mùi mạnh trong phòng…'
+                  : 'Shoes off indoors, no strong-smelling cooking in the room…'
+              }
+            />
+
+            <div className="space-y-3 border-t border-[#E5DFD3] pt-4">
+              <div className="text-sm font-semibold text-[#17221E]">
+                {isVi ? 'Điều kiện thuê dài ngày' : 'Long-stay rental conditions'}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <ListingSelect
+                  label={isVi ? 'Điện & nước' : 'Electricity & water'}
+                  value={form.utilitiesIncluded === null ? '' : form.utilitiesIncluded ? 'yes' : 'no'}
+                  onChange={(v) =>
+                    updateForm({ utilitiesIncluded: v === 'yes' ? true : v === 'no' ? false : null })
+                  }
+                  options={[
+                    { value: '', label: isVi ? 'Chưa quy định' : 'Not stated' },
+                    { value: 'yes', label: isVi ? 'Đã bao gồm' : 'Included in the rent' },
+                    { value: 'no', label: isVi ? 'Tính riêng' : 'Billed separately' },
+                  ]}
+                />
+                <ListingInput
+                  label={isVi ? 'Ghi chú điện nước' : 'Utilities note'}
+                  value={form.utilitiesNote}
+                  onChange={(v) => updateForm({ utilitiesNote: v })}
+                  placeholder={isVi ? 'Điện 4.000đ/kWh' : 'Electricity 4,000 VND/kWh'}
+                />
+                <ListingInput
+                  label={isVi ? 'Tiền cọc hoàn lại (VND)' : 'Refundable deposit (VND)'}
+                  value={form.securityDepositVnd ? String(form.securityDepositVnd) : ''}
+                  onChange={(v) => updateForm({ securityDepositVnd: Number(v) || 0 })}
+                  type="number"
+                  min={0}
+                />
+                <ListingInput
+                  label={isVi ? 'Ghi chú tiền cọc' : 'Deposit note'}
+                  value={form.depositNote}
+                  onChange={(v) => updateForm({ depositNote: v })}
+                />
+                <ListingInput
+                  label={isVi ? 'Vệ sinh định kỳ' : 'Regular cleaning'}
+                  value={form.cleaningSchedule}
+                  onChange={(v) => updateForm({ cleaningSchedule: v })}
+                  placeholder={isVi ? 'Hàng tuần, đã gồm trong giá' : 'Weekly, included'}
+                  className="sm:col-span-2"
+                />
+              </div>
             </div>
           </div>
         )}

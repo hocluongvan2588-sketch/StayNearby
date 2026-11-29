@@ -18,40 +18,22 @@ import { syncRoomIcalFeed } from '@/lib/ical';
 import { syncHostLeadFromApplicationTx } from '@/modules/host-lead-sync';
 import { deleteStayUploadedMedia, getMediaStorageStatus } from '@/lib/storage';
 import { isGoogleMapsUrl, parseGoogleMapsCoords } from '@/lib/google-maps';
+import {
+  parseHouseRules as parseHouseRulesLib,
+  serializeHouseRules,
+  type HostHouseRules,
+} from '@/lib/stay-policy';
 
 export interface HostCoworkingSpot {
   name: string;
   distance: string;
 }
 
-export interface HostHouseRules {
-  quietHours: string;
-  smokingAllowed: boolean;
-  partiesAllowed: boolean;
-  petsNote: string;
-  extraGuestNote: string;
-}
-
-export function parseHouseRules(raw: unknown): HostHouseRules {
-  let obj: Record<string, unknown> = {};
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    obj = raw as Record<string, unknown>;
-  } else if (typeof raw === 'string') {
-    try {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') obj = parsed as Record<string, unknown>;
-    } catch {
-      obj = {};
-    }
-  }
-  return {
-    quietHours: typeof obj.quietHours === 'string' && obj.quietHours ? obj.quietHours : '22:00 - 07:00',
-    smokingAllowed: Boolean(obj.smokingAllowed),
-    partiesAllowed: Boolean(obj.partiesAllowed),
-    petsNote: typeof obj.petsNote === 'string' ? obj.petsNote : '',
-    extraGuestNote: typeof obj.extraGuestNote === 'string' ? obj.extraGuestNote : '',
-  };
-}
+// House-rule vocabulary lives in a pure lib so the guest UI, checkout and the
+// admin surfaces all read the exact same keys (P7). Re-exported here because
+// every existing caller imports it from the host module.
+export type { HostHouseRules } from '@/lib/stay-policy';
+export { parseHouseRules } from '@/lib/stay-policy';
 
 export interface HostStayRoomItem {
   id: string;
@@ -297,7 +279,7 @@ export async function getHostConsoleData(user: SessionUser) {
         laundryType: String(s.laundry_type) as 'in_unit' | 'building' | 'service' | 'none',
         petFriendly: Boolean(s.pet_friendly),
         wheelchairFriendly: Boolean(s.wheelchair_friendly),
-        houseRules: parseHouseRules(s.house_rules),
+        houseRules: parseHouseRulesLib(s.house_rules),
         checkinFrom: String(s.checkin_from ?? '14:00'),
         checkoutBefore: String(s.checkout_before ?? '12:00'),
         defaultMinNights: clampHostMinNights(toNum(s.default_min_nights, POLICY_MIN_NIGHTS)),
@@ -938,7 +920,7 @@ export async function updateHostStayConfiguration(
             .slice(0, 8)
         : parseJsonArray<HostCoworkingSpot>(current.nearby_coworking);
 
-    const existingRules = parseHouseRules(current.house_rules);
+    const existingRules = parseHouseRulesLib(current.house_rules);
     const nextHouseRules: HostHouseRules = input.houseRules
       ? {
           quietHours: input.houseRules.quietHours?.trim() || existingRules.quietHours,
@@ -949,6 +931,38 @@ export async function updateHostStayConfiguration(
           petsNote: input.houseRules.petsNote ?? existingRules.petsNote,
           extraGuestNote:
             input.houseRules.extraGuestNote ?? existingRules.extraGuestNote,
+          visitorsAllowed:
+            input.houseRules.visitorsAllowed !== undefined
+              ? input.houseRules.visitorsAllowed
+              : existingRules.visitorsAllowed,
+          overnightGuestsAllowed:
+            input.houseRules.overnightGuestsAllowed !== undefined
+              ? input.houseRules.overnightGuestsAllowed
+              : existingRules.overnightGuestsAllowed,
+          additionalRules:
+            input.houseRules.additionalRules !== undefined
+              ? input.houseRules.additionalRules.trim()
+              : existingRules.additionalRules,
+          utilitiesIncluded:
+            input.houseRules.utilitiesIncluded !== undefined
+              ? input.houseRules.utilitiesIncluded
+              : existingRules.utilitiesIncluded,
+          utilitiesNote:
+            input.houseRules.utilitiesNote !== undefined
+              ? input.houseRules.utilitiesNote.trim()
+              : existingRules.utilitiesNote,
+          securityDepositVnd:
+            input.houseRules.securityDepositVnd !== undefined
+              ? Math.max(0, Math.round(input.houseRules.securityDepositVnd))
+              : existingRules.securityDepositVnd,
+          depositNote:
+            input.houseRules.depositNote !== undefined
+              ? input.houseRules.depositNote.trim()
+              : existingRules.depositNote,
+          cleaningSchedule:
+            input.houseRules.cleaningSchedule !== undefined
+              ? input.houseRules.cleaningSchedule.trim()
+              : existingRules.cleaningSchedule,
         }
       : existingRules;
 
@@ -1135,7 +1149,7 @@ export async function updateHostStayConfiguration(
         JSON.stringify(nextCoworking),
         stayId,
         nextStatus,
-        JSON.stringify(nextHouseRules),
+        JSON.stringify(serializeHouseRules(nextHouseRules)),
         input.checkinFrom?.trim() || String(current.checkin_from ?? '14:00'),
         input.checkoutBefore?.trim() || String(current.checkout_before ?? '12:00'),
         input.defaultMinNights !== undefined

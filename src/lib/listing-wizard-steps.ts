@@ -97,6 +97,15 @@ export interface WizardFormState {
   partiesAllowed: boolean;
   petsNote: string;
   extraGuestNote: string;
+  /** P7 — long-stay & visitor rules. null = host has not decided yet. */
+  visitorsAllowed: boolean | null;
+  overnightGuestsAllowed: boolean | null;
+  additionalRules: string;
+  utilitiesIncluded: boolean | null;
+  utilitiesNote: string;
+  securityDepositVnd: number;
+  depositNote: string;
+  cleaningSchedule: string;
   cancellationPolicy: CancellationPolicyValue;
   isInstantBook: boolean;
   defaultMinNights: number;
@@ -137,6 +146,14 @@ export function initialWizardState(stay: HostStaySummary | null): WizardFormStat
       checkinFrom: '14:00',
       checkoutBefore: '12:00',
       quietHours: '',
+      visitorsAllowed: null,
+      overnightGuestsAllowed: null,
+      additionalRules: '',
+      utilitiesIncluded: null,
+      utilitiesNote: '',
+      securityDepositVnd: 0,
+      depositNote: '',
+      cleaningSchedule: '',
       smokingAllowed: false,
       partiesAllowed: false,
       petsNote: '',
@@ -182,6 +199,14 @@ export function initialWizardState(stay: HostStaySummary | null): WizardFormStat
     partiesAllowed: stay.houseRules.partiesAllowed,
     petsNote: stay.houseRules.petsNote,
     extraGuestNote: stay.houseRules.extraGuestNote,
+    visitorsAllowed: stay.houseRules.visitorsAllowed,
+    overnightGuestsAllowed: stay.houseRules.overnightGuestsAllowed,
+    additionalRules: stay.houseRules.additionalRules,
+    utilitiesIncluded: stay.houseRules.utilitiesIncluded,
+    utilitiesNote: stay.houseRules.utilitiesNote,
+    securityDepositVnd: stay.houseRules.securityDepositVnd,
+    depositNote: stay.houseRules.depositNote,
+    cleaningSchedule: stay.houseRules.cleaningSchedule,
     cancellationPolicy: stay.cancellationPolicy,
     isInstantBook: stay.isInstantBook,
     defaultMinNights: clampHostMinNights(stay.defaultMinNights || 7),
@@ -358,6 +383,14 @@ export function validateWizardStep(
           partiesAllowed: state.partiesAllowed,
           petsNote: state.petsNote.trim() || undefined,
           extraGuestNote: state.extraGuestNote.trim() || undefined,
+          visitorsAllowed: state.visitorsAllowed,
+          overnightGuestsAllowed: state.overnightGuestsAllowed,
+          additionalRules: state.additionalRules.trim() || undefined,
+          utilitiesIncluded: state.utilitiesIncluded,
+          utilitiesNote: state.utilitiesNote.trim() || undefined,
+          securityDepositVnd: state.securityDepositVnd || undefined,
+          depositNote: state.depositNote.trim() || undefined,
+          cleaningSchedule: state.cleaningSchedule.trim() || undefined,
         },
       });
       return r.success ? null : firstSchemaError(r.error.issues);
@@ -469,6 +502,14 @@ export function wizardStepPatchPayload(
           partiesAllowed: state.partiesAllowed,
           ...(state.petsNote.trim() ? { petsNote: state.petsNote } : {}),
           ...(state.extraGuestNote.trim() ? { extraGuestNote: state.extraGuestNote } : {}),
+          visitorsAllowed: state.visitorsAllowed,
+          overnightGuestsAllowed: state.overnightGuestsAllowed,
+          ...(state.additionalRules.trim() ? { additionalRules: state.additionalRules } : {}),
+          utilitiesIncluded: state.utilitiesIncluded,
+          ...(state.utilitiesNote.trim() ? { utilitiesNote: state.utilitiesNote } : {}),
+          ...(state.securityDepositVnd > 0 ? { securityDepositVnd: state.securityDepositVnd } : {}),
+          ...(state.depositNote.trim() ? { depositNote: state.depositNote } : {}),
+          ...(state.cleaningSchedule.trim() ? { cleaningSchedule: state.cleaningSchedule } : {}),
         },
       };
     case 'policies':

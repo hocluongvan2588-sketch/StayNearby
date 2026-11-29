@@ -15,6 +15,7 @@ import {
 } from '@/lib/business-rules';
 import { AppError } from '@/lib/errors';
 import { calculateCancellationOutcome, calculateStayQuote } from '@/lib/pricing';
+import { buildPolicySnapshot, parseHouseRules, parsePolicySnapshot } from '@/lib/stay-policy';
 import { refundGatewayTransactionIfLive } from '@/lib/stripe-refund';
 import { advanceHostLeadMilestoneTx } from '@/modules/host-lead-sync';
 import { dispatchBookingLockedNotifications } from '@/modules/notifications';
@@ -354,6 +355,10 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
       is_instant_book: boolean;
       default_min_nights: number | null;
       cancellation_policy: 'flexible' | 'moderate' | 'strict';
+      house_rules: unknown;
+      pet_friendly: boolean;
+      checkin_from: string | null;
+      checkout_before: string | null;
       room_id: string;
       max_guests: number;
       units_total: number;
@@ -370,7 +375,8 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
     }>(
       `SELECT s.id AS stay_id, s.host_id, s.status, s.business_model,
               s.is_instant_book, s.default_min_nights,
-              s.cancellation_policy,
+              s.cancellation_policy, s.house_rules, s.pet_friendly,
+              s.checkin_from, s.checkout_before,
               r.id AS room_id, r.max_guests, r.units_total,
               p.id AS pkg_id, p.is_listed, p.valid_from, p.valid_to,
               p.wholesale_7_vnd, p.wholesale_14_vnd, p.wholesale_21_vnd, p.wholesale_30_vnd,
@@ -585,7 +591,7 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
         service_fee_vnd, vat_discount_vnd, reward_credit_used_vnd, guest_total_vnd,
         booking_fee_online_vnd, pay_at_checkin_vnd, payment_intent_id, paid_at,
         reward_credit_earned_vnd, cancellation_policy, guest_note,
-        extras_selection
+        extras_selection, policy_snapshot
       ) VALUES (
         $1,$2,$3,$4,$5,$6,'booking_flow',
         $7,$8,'upcoming',$9,$10,'none',
@@ -595,7 +601,7 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
         $26,$27,$28,$29,
         $30,$31,$32,$33,
         $34,$35,$36,
-        $37
+        $37,$38
       )`,
       [
         bookingId,
@@ -635,6 +641,20 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
         meta.cancellation_policy,
         (input.guestNote ?? '').trim(),
         JSON.stringify(input.extrasSelection ?? null),
+        JSON.stringify(
+          buildPolicySnapshot({
+            houseRules: parseHouseRules(meta.house_rules),
+            petFriendly: Boolean(meta.pet_friendly),
+            checkinFrom: meta.checkin_from ?? '',
+            checkoutBefore: meta.checkout_before ?? '',
+            minNights: toNum(meta.default_min_nights) || input.nights,
+            cancellationPolicy: meta.cancellation_policy,
+            payment: {
+              onlineVnd: quote.feeOnlineVnd,
+              atCheckinVnd: quote.payAtCheckinVnd,
+            },
+          })
+        ),
       ]
     );
 
@@ -1605,6 +1625,7 @@ export async function getMemberDashboard(userId: string) {
         paidAt: b.paid_at ? new Date(String(b.paid_at)).toISOString() : null,
         mismatchReason: String(b.mismatch_reason ?? ''),
         cancellationPolicy: String(b.cancellation_policy),
+        policySnapshot: parsePolicySnapshot(b.policy_snapshot),
         refundAmountVnd: toNum(b.refund_amount_vnd),
         creditIssuedVnd: toNum(b.credit_issued_vnd),
         wifiDownloadMbps: b.wifi_download_mbps == null ? null : toNum(b.wifi_download_mbps),

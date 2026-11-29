@@ -9,6 +9,7 @@ import {
   type AdminActorContext,
 } from '@/modules/admin-rbac';
 import { releaseBookingPromotionTx } from '@/modules/bookings';
+import { buildPolicySnapshot, parseHouseRules, parsePolicySnapshot } from '@/lib/stay-policy';
 import { advanceHostLeadMilestoneTx } from '@/modules/host-lead-sync';
 import { ensureServiceRequestsForBookingTx, handleBookingCancelledForExtrasTx } from '@/modules/stay-extras';
 import { assertAdminStatusTransition } from '@/modules/listing-lifecycle';
@@ -449,6 +450,14 @@ export async function getBookingDetail360(actor: AdminActorContext, bookingId: s
       host_internal_note: string | null;
       mismatch_reason: string | null;
       created_at: string;
+      policy_snapshot: unknown;
+      cancellation_policy: string;
+      fee_online_vnd: string | number | null;
+      house_rules: unknown;
+      pet_friendly: boolean;
+      checkin_from: string | null;
+      checkout_before: string | null;
+      default_min_nights: number | null;
     }>(
       `SELECT b.*, s.title_en AS stay_title, h.full_name AS host_name,
               g.full_name AS guest_name, g.email AS guest_email
@@ -487,6 +496,23 @@ export async function getBookingDetail360(actor: AdminActorContext, bookingId: s
   const b = bRes.rows[0];
   if (!b) throw new AppError('NOT_FOUND', 'Booking not found.');
 
+  const policySnapshot = parsePolicySnapshot(b.policy_snapshot);
+  const livePolicy = buildPolicySnapshot(
+    {
+      houseRules: parseHouseRules(b.house_rules),
+      petFriendly: Boolean(b.pet_friendly),
+      checkinFrom: b.checkin_from ?? '',
+      checkoutBefore: b.checkout_before ?? '',
+      minNights: toNum(b.default_min_nights) || toNum(b.nights),
+      cancellationPolicy: String(b.cancellation_policy ?? 'flexible'),
+      payment: {
+        onlineVnd: toNum(b.fee_online_vnd),
+        atCheckinVnd: toNum(b.pay_at_checkin_vnd),
+      },
+    },
+    new Date(String(b.created_at))
+  );
+
   return {
     booking: {
       id: String(b.id),
@@ -512,7 +538,14 @@ export async function getBookingDetail360(actor: AdminActorContext, bookingId: s
       specialRequests: String(b.special_requests ?? ''),
       hostInternalNote: String(b.host_internal_note ?? ''),
       mismatchReason: String(b.mismatch_reason ?? ''),
+      cancellationPolicy: String(b.cancellation_policy ?? 'flexible'),
       createdAt: new Date(String(b.created_at)).toISOString(),
+    },
+    // P7 — what the guest agreed to. Frozen snapshot when it exists; otherwise
+    // the live stay policy, flagged so ops know it may have changed since.
+    policy: {
+      source: policySnapshot ? ('snapshot' as const) : ('live' as const),
+      snapshot: policySnapshot ?? livePolicy,
     },
     transactions: ptRes.rows,
     ledgerEntries: ledgerRes.rows,
