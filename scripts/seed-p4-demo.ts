@@ -239,9 +239,11 @@ async function main() {
   // A real extension request on the guest leaving today.
   await dbQuery(`DELETE FROM stay_extension_requests WHERE booking_id = $1`, [outBooking.id]);
   await dbQuery(
-    `INSERT INTO stay_extension_requests (id, booking_id, requested_check_out, status, quoted_total_vnd)
-     VALUES ($1,$2,$3::date,'requested',4200000)`,
-    [crypto.randomUUID(), outBooking.id, addDaysIso(today, 3)],
+    `INSERT INTO stay_extension_requests (
+       id, booking_id, requested_check_out, status, quoted_total_vnd, fee_vnd,
+       extension_nights, nightly_rate_vnd, rent_vnd, old_check_out, created_at, updated_at)
+     VALUES ($1,$2,$3::date,'pending_host',4650000,540000,3,1370000,4110000,$4::date,NOW(),NOW())`,
+    [crypto.randomUUID(), outBooking.id, addDaysIso(today, 3), addDaysIso(today, 0)],
   );
 
   // Unread host conversation on the arriving-today booking.

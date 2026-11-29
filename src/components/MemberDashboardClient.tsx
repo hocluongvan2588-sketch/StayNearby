@@ -49,6 +49,7 @@ import {
   type TripStage,
 } from '@/lib/trip-stage';
 import { GatewayCheckoutPanel } from './GatewayCheckoutPanel';
+import { StayExtensionPanel, type StayExtensionSummary } from './StayExtensionPanel';
 import { TripExtrasSection } from './TripExtrasSection';
 import { usePreferences } from './PreferencesProvider';
 
@@ -100,6 +101,7 @@ export interface MemberDashboardData {
     cancellationPolicy: string;
     refundAmountVnd: number;
     creditIssuedVnd: number;
+    extensions: StayExtensionSummary[];
     wifiDownloadMbps: number | null;
     wifiUploadMbps: number | null;
     wifiJitterMs: number | null;
@@ -1129,6 +1131,22 @@ export function MemberDashboardClient({
                         <strong>{formatMoney(b.guestTotalVnd)}</strong>
                       </div>
                     </div>
+
+                    {/* Stay extension (P5B): new check-out, quote, host decision, fee payment */}
+                    {(b.stayStatus === 'upcoming' ||
+                      b.stayStatus === 'checked_in' ||
+                      b.stayStatus === 'in_house') &&
+                      b.bookingStatus === 'confirmed' &&
+                      !b.checkoutConfirmedAt && (
+                        <StayExtensionPanel
+                          bookingId={b.id}
+                          bookingCode={b.bookingCode}
+                          checkOut={b.checkOut}
+                          extensions={b.extensions ?? []}
+                          canRequest
+                          onChanged={() => router.refresh()}
+                        />
+                      )}
 
                     {/* Stay Extras (§9): prepare-for-your-stay service panel */}
                     {hasAction('stay_extras') && (

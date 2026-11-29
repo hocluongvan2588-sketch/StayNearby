@@ -20,6 +20,7 @@ import { advanceHostLeadMilestoneTx } from '@/modules/host-lead-sync';
 import { dispatchBookingLockedNotifications } from '@/modules/notifications';
 import { getPlatformFeeConfig } from '@/modules/platform-settings';
 import { ensureServiceRequestsForBookingTx, handleBookingCancelledForExtrasTx } from '@/modules/stay-extras';
+import { getStayExtensionsForBookings } from '@/modules/stay-extensions';
 import { validatePromotionTx, type ValidatedPromotionRecord } from '@/modules/promotions';
 
 export interface CreateBookingInput {
@@ -238,15 +239,19 @@ export async function lockRoomNightsTx(
       id: string;
       booked_units: number;
       blocked_units: number;
+      held_units: number;
     }>(
-      `SELECT id, booked_units, blocked_units
+      `SELECT id, booked_units, blocked_units, COALESCE(held_units, 0) AS held_units
        FROM room_night_locks
        WHERE room_id = $1 AND stay_date = $2::date
        FOR UPDATE`,
       [roomId, dateIso]
     );
     const lock = lockRes.rows[0];
-    if (!lock || toNum(lock.booked_units) + toNum(lock.blocked_units) + 1 > unitsTotal) {
+    if (
+      !lock ||
+      toNum(lock.booked_units) + toNum(lock.blocked_units) + toNum(lock.held_units) + 1 > unitsTotal
+    ) {
       throw new AppError(
         'CONFLICT',
         `Selected dates include sold-out or blocked inventory (${dateIso}).`
@@ -271,15 +276,16 @@ async function verifyAvailabilityReadOnlyTx(
     stay_date: string | Date;
     booked_units: number;
     blocked_units: number;
+    held_units: number;
   }>(
-    `SELECT stay_date, booked_units, blocked_units
+    `SELECT stay_date, booked_units, blocked_units, COALESCE(held_units, 0) AS held_units
      FROM room_night_locks
      WHERE room_id = $1 AND stay_date >= $2::date AND stay_date < $3::date`,
     [roomId, checkIn, checkOut]
   );
 
   for (const row of lockRes.rows) {
-    if (toNum(row.booked_units) + toNum(row.blocked_units) + 1 > unitsTotal) {
+    if (toNum(row.booked_units) + toNum(row.blocked_units) + toNum(row.held_units) + 1 > unitsTotal) {
       const dt =
         row.stay_date instanceof Date
           ? row.stay_date.toISOString().slice(0, 10)
@@ -1403,6 +1409,9 @@ export async function getMemberDashboard(userId: string) {
 
   const bookingIds = bookingsRes.rows.map((r) => String(r.id));
   const ticketIds = ticketsRes.rows.map((t) => String(t.id));
+  // P5B: extension requests ride on the booking payload so My Trips can show
+  // status, quote and the "confirm + pay" step without another round-trip.
+  const extensionsByBooking = await getStayExtensionsForBookings(bookingIds);
 
   const [notifRes, refundRes, ticketMsgRes] = await Promise.all([
     bookingIds.length > 0
@@ -1603,6 +1612,7 @@ export async function getMemberDashboard(userId: string) {
         isWorkReady: Boolean(b.is_work_ready),
         speedtestProofUrl: b.speedtest_proof_url ? String(b.speedtest_proof_url) : null,
         workspaceVideoUrl: b.workspace_video_url ? String(b.workspace_video_url) : null,
+        extensions: extensionsByBooking.get(String(b.id)) ?? [],
         hostWhatsapp: String(b.host_whatsapp ?? '+84901234567'),
         exactAddress: unlockAddress ? String(b.exact_address) : null,
         checkinInstructionsEn: unlockAddress ? String(b.checkin_instructions_en) : null,

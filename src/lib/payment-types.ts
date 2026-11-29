@@ -1,5 +1,5 @@
 export type PaymentProvider = 'vietqr' | 'stripe';
-export type PaymentPurpose = 'booking_fee' | 'membership_pass';
+export type PaymentPurpose = 'booking_fee' | 'membership_pass' | 'stay_extension_fee';
 
 export const NOMAD_PASS_PRICE_VND = 2_680_000;
 

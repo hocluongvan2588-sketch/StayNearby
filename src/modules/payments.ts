@@ -5,6 +5,9 @@ import { dbQuery, dbTransaction, toNum, type DbClient } from '@/lib/db';
 import { isValidUuid } from '@/lib/dates';
 import { AppError } from '@/lib/errors';
 import { markBookingPaidInTx, releaseBookingPromotionTx } from '@/modules/bookings';
+import { dispatchBookingNotifications } from '@/modules/notification-outbox';
+import { settleExtensionPaymentTx } from '@/modules/stay-extension-settlement';
+import { runJourneyNotifications } from '@/modules/journey-notifications';
 import { getPlatformFeeConfig } from '@/modules/platform-settings';
 import {
   NOMAD_PASS_PRICE_VND,
@@ -137,6 +140,8 @@ export interface CreateCheckoutInput {
   purpose: PaymentPurpose;
   provider: PaymentProvider;
   bookingId?: string;
+  /** Extension request whose platform fee is being paid (purpose stay_extension_fee). */
+  extensionRequestId?: string;
   vatTaxId?: string;
   origin?: string;
 }
@@ -152,6 +157,7 @@ export async function createGatewayCheckoutSession(
   let amountVnd = 0;
   let referenceCode = '';
   let bookingId: string | null = null;
+  let extensionRequestId: string | null = null;
   let itemTitle = '';
   let itemDesc = '';
   const metadata: Record<string, unknown> = {};
@@ -194,6 +200,60 @@ export async function createGatewayCheckoutSession(
     itemTitle = `VietNomad Service Fee (${b.booking_code})`;
     itemDesc = `Online service fee for ${b.title_en} (${b.nights} ${b.nights === 1 ? 'night' : 'nights'})`;
     metadata.bookingCode = b.booking_code;
+  } else if (input.purpose === 'stay_extension_fee') {
+    if (!input.extensionRequestId || !isValidUuid(input.extensionRequestId)) {
+      throw new AppError('VALIDATION_ERROR', 'Valid extensionRequestId is required.');
+    }
+    const extRes = await dbQuery<{
+      id: string;
+      booking_id: string;
+      guest_id: string;
+      status: string;
+      fee_vnd: string | number;
+      guest_confirmed_at: string | null;
+      hold_expires_at: string | null;
+      booking_code: string;
+      title_en: string;
+      extension_nights: number;
+    }>(
+      `SELECT e.id, e.booking_id, e.status, e.fee_vnd, e.guest_confirmed_at, e.hold_expires_at,
+              e.extension_nights, b.guest_id, b.booking_code, s.title_en
+       FROM stay_extension_requests e
+       JOIN bookings b ON b.id = e.booking_id
+       JOIN stays s ON s.id = b.stay_id
+       WHERE e.id = $1`,
+      [input.extensionRequestId],
+    );
+    const ext = extRes.rows[0];
+    if (!ext) throw new AppError('NOT_FOUND', 'Extension request not found.');
+    if (ext.guest_id !== user.id && user.role !== 'admin') {
+      throw new AppError('FORBIDDEN', 'You cannot pay for another member’s extension.');
+    }
+    if (ext.status !== 'awaiting_payment') {
+      throw new AppError('CONFLICT', 'This extension is not waiting for payment.');
+    }
+    if (!ext.guest_confirmed_at) {
+      throw new AppError('VALIDATION_ERROR', 'Confirm the final extension price before paying.');
+    }
+    if (ext.hold_expires_at && new Date(ext.hold_expires_at).getTime() <= Date.now()) {
+      throw new AppError('CONFLICT', 'The room hold expired. Please send a new extension request.');
+    }
+
+    extensionRequestId = ext.id;
+    bookingId = ext.booking_id;
+    amountVnd = toNum(ext.fee_vnd);
+    if (amountVnd <= 0) {
+      throw new AppError('CONFLICT', 'This extension has no platform fee to pay.');
+    }
+    // Bank-transfer friendly memo that the VietQR webhook can match (VN + digits).
+    referenceCode = `VN${crypto.randomInt(10_000_000, 99_999_999)}`;
+    itemTitle = `VietNomad Extension Fee (${ext.booking_code})`;
+    itemDesc = `Platform fee for ${ext.extension_nights} extra ${
+      ext.extension_nights === 1 ? 'night' : 'nights'
+    } at ${ext.title_en}. Rent is paid directly to the host.`;
+    metadata.bookingCode = ext.booking_code;
+    metadata.extensionRequestId = ext.id;
+    metadata.extensionNights = ext.extension_nights;
   } else {
     const feeConfig = await getPlatformFeeConfig();
     const rewardPct = Math.round(feeConfig.premiumRewardRate * 100);
@@ -215,13 +275,13 @@ export async function createGatewayCheckoutSession(
   if (input.provider === 'stripe') {
     if (cfg.stripeSecretKey) {
       const successUrl =
-        input.purpose === 'booking_fee'
-          ? `${origin}/dashboard?payment=success&tx=${txId}`
-          : `${origin}/membership?payment=success&tx=${txId}`;
+        input.purpose === 'membership_pass'
+          ? `${origin}/membership?payment=success&tx=${txId}`
+          : `${origin}/dashboard?payment=success&tx=${txId}`;
       const cancelUrl =
-        input.purpose === 'booking_fee'
-          ? `${origin}/dashboard?payment=cancelled&tx=${txId}`
-          : `${origin}/membership?payment=cancelled&tx=${txId}`;
+        input.purpose === 'membership_pass'
+          ? `${origin}/membership?payment=cancelled&tx=${txId}`
+          : `${origin}/dashboard?payment=cancelled&tx=${txId}`;
 
       const stripeRes = await createStripeCheckoutSessionApi({
         secretKey: cfg.stripeSecretKey,
@@ -276,8 +336,8 @@ export async function createGatewayCheckoutSession(
       `INSERT INTO payment_transactions (
         id, purpose, booking_id, user_id, provider, mode, status,
         amount_vnd, currency, reference_code, external_session_id,
-        checkout_url, qr_image_url, metadata
-      ) VALUES ($1,$2,$3,$4,$5,$6,'pending',$7,'VND',$8,$9,$10,$11,$12)`,
+        checkout_url, qr_image_url, metadata, extension_request_id
+      ) VALUES ($1,$2,$3,$4,$5,$6,'pending',$7,'VND',$8,$9,$10,$11,$12,$13)`,
       [
         txId,
         input.purpose,
@@ -291,6 +351,7 @@ export async function createGatewayCheckoutSession(
         checkoutUrl,
         qrImageUrl,
         JSON.stringify(metadata),
+        extensionRequestId,
       ]
     );
 
@@ -327,7 +388,15 @@ export async function finalizeTransactionPaid(params: {
   externalPaymentId?: string;
   paidAmountVnd?: number;
 }) {
-  return dbTransaction(async (tx) => {
+  const result = await dbTransaction(async (tx): Promise<{
+    alreadyPaid: boolean;
+    transactionId: string;
+    purpose: PaymentPurpose;
+    bookingId: string | null;
+    referenceCode?: string;
+    extension?: { outcome: string; checkOut?: string; nights?: number; refundRequestId?: string };
+    queuedNotifications: Array<string | null>;
+  }> => {
     const query = params.transactionId
       ? 'SELECT * FROM payment_transactions WHERE id = $1 FOR UPDATE'
       : 'SELECT * FROM payment_transactions WHERE reference_code = $1 FOR UPDATE';
@@ -348,6 +417,7 @@ export async function finalizeTransactionPaid(params: {
       reference_code: string;
       external_payment_id: string | null;
       metadata: Record<string, unknown> | string;
+      extension_request_id: string | null;
     }>(query, [lookupVal]);
 
     const record = res.rows[0];
@@ -356,11 +426,13 @@ export async function finalizeTransactionPaid(params: {
     }
 
     if (record.status === 'paid') {
+      // Duplicate webhook / double sandbox confirm: fully idempotent.
       return {
         alreadyPaid: true,
         transactionId: record.id,
         purpose: record.purpose,
         bookingId: record.booking_id,
+        queuedNotifications: [],
       };
     }
 
@@ -388,7 +460,27 @@ export async function finalizeTransactionPaid(params: {
       [record.id, finalExternalId]
     );
 
-    if (record.purpose === 'booking_fee' && record.booking_id) {
+    let extension:
+      | { outcome: string; checkOut?: string; nights?: number; refundRequestId?: string }
+      | undefined;
+    const queuedNotifications: Array<string | null> = [];
+
+    if (record.purpose === 'stay_extension_fee' && record.extension_request_id) {
+      // Extension settlement runs in THIS transaction: the payment row, the
+      // booking and the inventory commit together or not at all.
+      const settled = await settleExtensionPaymentTx(tx, {
+        extensionId: record.extension_request_id,
+        transactionId: record.id,
+        paidAmountVnd: params.paidAmountVnd,
+      });
+      extension = {
+        outcome: settled.outcome,
+        checkOut: settled.checkOut,
+        nights: settled.nights,
+        refundRequestId: settled.refundRequestId,
+      };
+      queuedNotifications.push(...settled.queuedNotifications);
+    } else if (record.purpose === 'booking_fee' && record.booking_id) {
       await markBookingPaidInTx(tx, record.booking_id, {
         provider: record.provider,
         referenceCode: record.reference_code,
@@ -418,8 +510,26 @@ export async function finalizeTransactionPaid(params: {
       purpose: record.purpose,
       bookingId: record.booking_id,
       referenceCode: record.reference_code,
+      extension,
+      queuedNotifications,
     };
   });
+
+  // Emails go out after the commit, never inside the transaction.
+  if (result.queuedNotifications.length > 0) {
+    await dispatchBookingNotifications(result.queuedNotifications);
+  }
+  if (result.extension?.outcome === 'confirmed' && result.bookingId) {
+    // The check-out moved: re-derive journey milestones so reminders, the
+    // check-out nudge and the review request follow the new date (P5B §5).
+    try {
+      await runJourneyNotifications({ bookingId: result.bookingId });
+    } catch {
+      // Never fail a paid webhook because a notification sweep hiccuped; the
+      // daily cron reconciles the same booking again.
+    }
+  }
+  return result;
 }
 
 export async function markTransactionFailedOrExpired(params: {

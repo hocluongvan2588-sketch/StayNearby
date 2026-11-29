@@ -11,6 +11,7 @@ import {
   noteAdminOpsItem,
   resolveAdminOpsItem,
   retryAdminOpsNotification,
+  cancelAdminOpsExtension,
   runAdminOpsIntervention,
   type AdminOpsCategory,
   type AdminOpsFilters,
@@ -93,6 +94,11 @@ const postSchema = z.discriminatedUnion('action', [
     action: z.literal('retry_notification'),
     itemId: idSchema,
   }),
+  z.object({
+    action: z.literal('cancel_extension'),
+    itemId: idSchema,
+    reason: z.string().min(4).max(300),
+  }),
 ]);
 
 /** Permission per intervention, so a role only acts inside its mandate. */
@@ -109,6 +115,8 @@ async function actorForAction(action: string): Promise<AdminActorContext> {
       return requireAdminPermission('bookings', 'edit');
     case 'retry_notification':
       return requireAdminPermission('notifications', 'edit');
+    case 'cancel_extension':
+      return requireAdminPermission('bookings', 'edit');
     default:
       throw new AppError('VALIDATION_ERROR', 'Unknown operation action.');
   }
@@ -159,6 +167,10 @@ export async function POST(req: NextRequest) {
       }
       case 'retry_notification': {
         const out = await retryAdminOpsNotification(actor, payload.itemId);
+        return okJson({ ...out });
+      }
+      case 'cancel_extension': {
+        const out = await cancelAdminOpsExtension(actor, payload.itemId, payload.reason);
         return okJson({ ...out });
       }
       default:

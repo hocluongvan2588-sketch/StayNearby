@@ -380,9 +380,14 @@ async function main() {
   // --- Extension request waiting for a decision.
   await dbQuery('DELETE FROM stay_extension_requests WHERE booking_id = $1', [overstay]);
   await dbQuery(
-    `INSERT INTO stay_extension_requests (id, booking_id, requested_check_out, status, quoted_total_vnd, guest_note, created_at)
-     VALUES ($1,$2,$3::date,'requested',2400000,'Can I stay two more nights?', NOW() - INTERVAL '30 hours')`,
-    [crypto.randomUUID(), overstay, addDaysIso(today, 1)],
+    `INSERT INTO stay_extension_requests (
+       id, booking_id, requested_check_out, status, quoted_total_vnd, fee_vnd,
+       extension_nights, nightly_rate_vnd, rent_vnd, old_check_out, guest_note,
+       host_response_due_at, created_at, updated_at)
+     VALUES ($1,$2,$3::date,'pending_host',2240000,240000,2,1000000,2000000,$4::date,
+             'Can I stay two more nights?', NOW() + INTERVAL '18 hours',
+             NOW() - INTERVAL '30 hours', NOW())`,
+    [crypto.randomUUID(), overstay, addDaysIso(today, 1), addDaysIso(today, -2)],
   );
 
   // --- Dispute raised by the guest.

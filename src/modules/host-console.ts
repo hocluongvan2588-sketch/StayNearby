@@ -587,11 +587,13 @@ export async function updateHostCalendarRange(
         id: string;
         booked_units: number;
         blocked_units: number;
+        held_units: number;
         custom_nightly_vnd: string | number | null;
         min_nights: number | null;
         note: string | null;
       }>(
-        `SELECT id, booked_units, blocked_units, custom_nightly_vnd, min_nights, note
+        `SELECT id, booked_units, blocked_units, COALESCE(held_units, 0) AS held_units,
+                custom_nightly_vnd, min_nights, note
          FROM room_night_locks
          WHERE room_id = $1 AND stay_date = $2::date
          FOR UPDATE`,
@@ -599,16 +601,17 @@ export async function updateHostCalendarRange(
       );
       const lock = lockRes.rows[0];
       const booked = toNum(lock.booked_units, 0);
+      const held = toNum(lock.held_units, 0);
 
       let nextBlocked = toNum(lock.blocked_units, 0);
       if (input.block === true) {
-        if (booked >= unitsTotal) {
+        if (booked + held >= unitsTotal) {
           throw new AppError(
             'CONFLICT',
             `Cannot block ${dt} because all units are already booked by guests.`
           );
         }
-        nextBlocked = Math.max(1, unitsTotal - booked);
+        nextBlocked = Math.max(1, unitsTotal - booked - held);
       } else if (input.block === false) {
         nextBlocked = 0;
       }

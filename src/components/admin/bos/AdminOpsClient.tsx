@@ -53,6 +53,10 @@ function kindLabel(kind: string, isVi: boolean): string {
     guest_no_response: { en: 'Guest has not answered the quote over 48h', vi: 'Khách chưa phản hồi báo giá quá 48h' },
     handover_missed: { en: 'Service handover missed', vi: 'Chưa bàn giao dịch vụ đúng hẹn' },
     extension_pending: { en: 'Extension request waits for a decision', vi: 'Yêu cầu gia hạn chờ quyết định' },
+    extension_refund_required: {
+      en: 'Extension fee paid after expiry — refund required',
+      vi: 'Phí gia hạn trả sau khi hết hạn — cần hoàn tiền',
+    },
   };
   if (map[kind]) return isVi ? map[kind].vi : map[kind].en;
   if (kind.startsWith('ticket:')) {
@@ -116,6 +120,7 @@ export function AdminOpsClient({
   const [noteBody, setNoteBody] = useState('');
   const [resolveSummary, setResolveSummary] = useState('');
   const [noShowNote, setNoShowNote] = useState('');
+  const [extensionReason, setExtensionReason] = useState('');
 
   const query = useMemo(() => {
     const params = new URLSearchParams();
@@ -716,6 +721,42 @@ export function AdminOpsClient({
                   className="rounded-md bg-[#164E3F] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
                 >
                   {isVi ? 'Gửi lại email' : 'Retry email'}
+                </button>
+              </section>
+            )}
+
+            {permissions.canIntervene &&
+              detail.item.extensionId &&
+              detail.item.actions.includes('cancel_extension') && (
+              <section className="mt-5 border-t border-[#E5DFD3] pt-4">
+                <h3 className="text-xs font-semibold text-[#17221E]">
+                  {isVi ? 'Giải phóng yêu cầu gia hạn' : 'Release this extension'}
+                </h3>
+                <p className="mt-1 text-[11px] text-[#53635D]">
+                  {isVi
+                    ? 'Hủy yêu cầu sẽ giải phóng phòng đang giữ, thông báo hai bên và ghi audit.'
+                    : 'Cancelling releases the held room, notifies both sides and writes an audit entry.'}
+                </p>
+                <textarea
+                  value={extensionReason}
+                  onChange={(e) => setExtensionReason(e.target.value)}
+                  rows={2}
+                  placeholder={isVi ? 'Lý do (bắt buộc, tối thiểu 4 ký tự)' : 'Reason (required, 4+ characters)'}
+                  className="mt-2 w-full rounded-md border border-[#E5DFD3] p-2 text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={busy === 'cancel_extension' || extensionReason.trim().length < 4}
+                  onClick={() =>
+                    void run(
+                      'cancel_extension',
+                      { action: 'cancel_extension', itemId: detail.item.id, reason: extensionReason },
+                      isVi ? 'Đã hủy yêu cầu gia hạn.' : 'Extension cancelled.',
+                    )
+                  }
+                  className="mt-2 rounded-md border border-[#E5DFD3] px-3 py-1.5 text-xs font-semibold text-[#8A3B2A] disabled:opacity-50"
+                >
+                  {isVi ? 'Hủy yêu cầu & giải phóng phòng' : 'Cancel & release room'}
                 </button>
               </section>
             )}

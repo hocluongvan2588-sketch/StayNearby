@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { usePreferences } from '@/components/PreferencesProvider';
+import { HostExtensionDecisions } from './HostExtensionDecisions';
 import type {
   HostOpsBooking,
   HostOpsTask,
@@ -338,6 +339,8 @@ export function HostOperationsClient({
           {error}
         </p>
       )}
+
+      <HostExtensionDecisions items={data.extensionRequests ?? []} onDecided={() => void reload(data.activeStayId)} />
 
       <section aria-labelledby="host-tasks">
         <div className="flex items-baseline justify-between gap-3">

@@ -49,7 +49,8 @@ export type AdminOpsAction =
   | 'resolve_safety'
   | 'confirm_checkout'
   | 'report_no_show'
-  | 'retry_notification';
+  | 'retry_notification'
+  | 'cancel_extension';
 
 export interface AdminOpsStaff {
   id: string;
@@ -327,7 +328,8 @@ export async function getAdminOperationsData(
          LIMIT 100`,
       ),
       dbQuery<Record<string, unknown>>(
-        `SELECT e.id, e.booking_id, e.status, e.requested_check_out, e.quoted_total_vnd, e.created_at,
+        `SELECT e.id, e.booking_id, e.status, e.requested_check_out, e.quoted_total_vnd,
+                e.created_at, e.hold_expires_at, e.refund_required, e.fee_vnd,
                 b.booking_code, b.check_out, b.stay_id, s.title_en AS stay_title_en,
                 s.title_vi AS stay_title_vi,
                 g.full_name AS guest_name, h.full_name AS host_name
@@ -336,8 +338,13 @@ export async function getAdminOperationsData(
          JOIN stays s ON s.id = b.stay_id
          JOIN users g ON g.id = b.guest_id
          JOIN users h ON h.id = s.host_id
-         WHERE e.status = 'requested'
-           AND e.created_at < NOW() - INTERVAL '24 hours'
+         WHERE e.refund_required = TRUE
+            OR (e.status = 'pending_host' AND e.created_at < NOW() - INTERVAL '24 hours')
+            OR (
+              e.status = 'awaiting_payment'
+              AND e.hold_expires_at IS NOT NULL
+              AND e.hold_expires_at < NOW() - INTERVAL '2 hours'
+            )
          ORDER BY e.created_at ASC
          LIMIT 100`,
       ),
@@ -667,18 +674,23 @@ export async function getAdminOperationsData(
     items.push(item);
   }
 
-  // ---- Extension requests that nobody decided in time.
+  // ---- Extension requests that need an admin (P5B §6).
+  //   refund_required  : the guest paid after the request expired -> refund queue
+  //   extension_overdue: host never answered / guest never paid past the grace window
   for (const e of extensionsRes.rows) {
     const item = base();
+    const refundRequired = Boolean(e.refund_required);
     Object.assign(item, {
       id: `extension_issue:${String(e.id)}`,
       category: 'extension_issue' as AdminOpsCategory,
-      kind: 'extension_pending',
-      severity: 'high' as AdminOpsSeverity,
+      kind: refundRequired ? 'extension_refund_required' : 'extension_pending',
+      severity: (refundRequired ? 'urgent' : 'high') as AdminOpsSeverity,
       createdAt: iso(e.created_at) ?? nowIso,
       dueAt: new Date(new Date(String(e.created_at)).getTime() + 24 * 3_600_000).toISOString(),
       href: `/admin/operations/bookings?booking=${String(e.booking_id)}`,
-      actions: ['assign', 'note'] as AdminOpsAction[],
+      actions: (refundRequired
+        ? ['assign', 'note']
+        : ['assign', 'note', 'cancel_extension']) as AdminOpsAction[],
       bookingId: String(e.booking_id),
       bookingCode: String(e.booking_code ?? ''),
       checkOut: iso(e.check_out),
@@ -689,6 +701,16 @@ export async function getAdminOperationsData(
       hostName: String(e.host_name ?? ''),
       extensionId: String(e.id),
       requestedCheckOut: iso(e.requested_check_out),
+      subject: refundRequired
+        ? 'Extension fee paid after expiry — refund required'
+        : String(e.status) === 'awaiting_payment'
+          ? 'Extension hold expired without payment'
+          : 'Extension request still unanswered by the host',
+      detail: refundRequired
+        ? `Guest paid ${toNum(e.fee_vnd).toLocaleString('vi-VN')} ₫ after the request was no longer valid.`
+        : String(e.status) === 'awaiting_payment'
+          ? 'The room hold expired. Release it or contact the guest.'
+          : 'The host has not decided within 24 hours.',
     });
     items.push(item);
   }
@@ -1029,6 +1051,39 @@ export async function resolveAdminOpsItem(
     after: { itemId: item.id, summary },
   });
   return { ok: true };
+}
+
+/**
+ * Admin releases a stuck extension request (P5B §6). Cancelling releases the
+ * room hold, notifies both sides and is always audited.
+ */
+export async function cancelAdminOpsExtension(
+  actor: AdminActorContext,
+  itemId: string,
+  reason: string,
+): Promise<{ ok: true; status: string }> {
+  const item = await getAdminOpsItem(actor, itemId);
+  if (!item.extensionId) {
+    throw new AppError('VALIDATION_ERROR', 'This item is not an extension request.');
+  }
+  if (!reason.trim()) throw new AppError('VALIDATION_ERROR', 'A reason is required.');
+  const { cancelStayExtension } = await import('@/modules/stay-extensions');
+  const result = await cancelStayExtension(actor.user, item.extensionId, reason.trim());
+  await ensureTaskForItem(actor, item, {
+    status: 'done',
+    note: `Admin cancelled the extension: ${reason.trim()}`,
+  });
+  await logAdminAudit({
+    actor,
+    module: 'overview',
+    action: 'cancel_extension',
+    entityType: 'stay_extension_request',
+    entityId: item.extensionId,
+    before: { status: 'active' },
+    after: { status: result.extension.status },
+    reason: reason.trim(),
+  });
+  return { ok: true, status: result.extension.status };
 }
 
 export async function runAdminOpsIntervention(

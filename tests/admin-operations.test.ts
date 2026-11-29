@@ -351,7 +351,7 @@ describe('Admin operations: exception queue', () => {
     const extensionId = crypto.randomUUID();
     await dbQuery(
       `INSERT INTO stay_extension_requests (id, booking_id, requested_check_out, status, quoted_total_vnd, created_at)
-       VALUES ($1,$2,$3::date,'requested',1500000, NOW() - INTERVAL '30 hours')`,
+       VALUES ($1,$2,$3::date,'pending_host',1500000, NOW() - INTERVAL '30 hours')`,
       [extensionId, booking.id, addDaysIso(getTodayIsoVietnam(), 7)],
     );
 
