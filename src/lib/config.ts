@@ -9,6 +9,13 @@ export interface AppConfig {
   databaseUrl: string;
   pgliteDataDir: string;
   authSecret: string;
+  /**
+   * `preview` = served from a hosting URL before launch: crawlers are kept out.
+   * `live` = the real domain serves customers: indexing is allowed.
+   */
+  siteEnv: 'preview' | 'live';
+  /** Shorthand for `siteEnv === 'live'`; false keeps robots + X-Robots-Tag off. */
+  siteIndexable: boolean;
   /** Epoch (ms) before which every session token is rejected — secret rotation. */
   authSessionsValidFrom: number;
   /** Cookies must carry Secure outside local development. */
@@ -167,6 +174,86 @@ function resolveSessionsValidFrom(): number {
 }
 
 /**
+ * Hosts that belong to a hosting provider's default URL rather than a domain we
+ * own. They are fine for testing, wrong for a canonical URL in Google.
+ */
+const HOSTING_SUFFIXES = [
+  '.vercel.app',
+  '.now.sh',
+  '.netlify.app',
+  '.onrender.com',
+  '.fly.dev',
+  '.up.railway.app',
+  '.run.app',
+  '.web.app',
+  '.firebaseapp.com',
+  '.herokuapp.com',
+  '.azurewebsites.net',
+  '.trycloudflare.com',
+  '.ngrok-free.app',
+  '.loca.lt',
+];
+
+/** True when the origin is localhost, an IP, or a provider-assigned hostname. */
+export function isHostingPreviewOrigin(appBaseUrl: string): boolean {
+  try {
+    const { hostname } = new URL(appBaseUrl);
+    if (!hostname) return true;
+    if (hostname === 'localhost' || hostname.endsWith('.localhost')) return true;
+    if (hostname.endsWith('.local')) return true;
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.includes(':')) return true;
+    return HOSTING_SUFFIXES.some((suffix) => hostname === suffix.slice(1) || hostname.endsWith(suffix));
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Preview vs live — the launch switch, not a security downgrade.
+ *
+ * Everything P9 added stays on in both modes (fail-closed URL, strong
+ * AUTH_SECRET, quote tokens, snapshot checks). The only difference is whether
+ * crawlers may index the site: a temporary hosting URL must never be indexed,
+ * so `preview` is the default and `live` has to be stated explicitly.
+ *
+ * Misconfiguration never takes the site down — a wrong value (or `live` while
+ * the origin is still a provider URL) logs an error and stays on preview, which
+ * is the safe side of the switch. `/api/health` and the preflight report the
+ * resolved value so a silent downgrade is easy to spot.
+ */
+let lastSiteEnvWarning = '';
+
+/** A config problem must be loud once, not once per request. */
+function warnSiteEnvOnce(key: string, message: string): void {
+  if (lastSiteEnvWarning === key) return;
+  lastSiteEnvWarning = key;
+  console.error(message);
+}
+
+function resolveSiteEnv(appBaseUrl: string): 'preview' | 'live' {
+  // `SITE_ENV` is read at runtime (flip it and restart); `NEXT_PUBLIC_SITE_ENV`
+  // is accepted as a fallback but Next inlines `NEXT_PUBLIC_*` at build time.
+  const raw = (process.env.SITE_ENV ?? process.env.NEXT_PUBLIC_SITE_ENV)?.trim().toLowerCase();
+  if (!raw || raw === 'preview') return 'preview';
+  if (raw !== 'live') {
+    warnSiteEnvOnce(
+      `value:${raw}`,
+      `[config] SITE_ENV must be "preview" or "live" (got "${raw}"); staying on preview (noindex).`,
+    );
+    return 'preview';
+  }
+  if (isHostingPreviewOrigin(appBaseUrl)) {
+    warnSiteEnvOnce(
+      `origin:${appBaseUrl}`,
+      `[config] SITE_ENV=live ignored: NEXT_PUBLIC_APP_URL is still a hosting/local origin ` +
+        `("${appBaseUrl}"). Set the real domain first; staying on preview (noindex).`,
+    );
+    return 'preview';
+  }
+  return 'live';
+}
+
+/**
  * True when the configured public URL is https (or the app runs on Vercel), in
  * which case session cookies must be `Secure`. Local http dev keeps working.
  */
@@ -204,10 +291,13 @@ export function getConfig(): AppConfig {
 
   const isProduction = process.env.NODE_ENV === 'production';
   const appBaseUrl = resolveAppBaseUrl(isProduction);
+  const siteEnv = resolveSiteEnv(appBaseUrl);
 
   const config: AppConfig = {
     brandName: 'VietNomad Stays',
     appBaseUrl,
+    siteEnv,
+    siteIndexable: siteEnv === 'live',
     databaseUrl,
     pgliteDataDir,
     authSecret: '',

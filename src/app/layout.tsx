@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { getConfig } from '@/lib/config';
+import { robotsMetadata } from '@/lib/seo';
 import { getCurrentUser } from '@/lib/auth/session';
 import { getServerPreferences } from '@/lib/preferences';
 import { getDestinations, getLifestyles } from '@/modules/catalog';
@@ -10,11 +11,15 @@ import { PreferencesProvider } from '@/components/PreferencesProvider';
 import { AuthProvider } from '@/components/AuthProvider';
 import { AppShellSwitch } from '@/components/shells/AppShellSwitch';
 
+const config = getConfig();
+
 export const metadata: Metadata = {
-  metadataBase: new URL(getConfig().appBaseUrl),
+  metadataBase: new URL(config.appBaseUrl),
   title: 'VietNomad Stays | Weekly & Monthly Stays in Vietnam',
   description:
     'Book weekly and monthly apartments, villas, and boutique stays across Vietnam. Transparent pricing, local neighborhoods, and workspaces when you need them.',
+  // Pre-launch the site is served from a hosting URL: keep crawlers out.
+  robots: robotsMetadata(config),
 };
 
 export default async function RootLayout({

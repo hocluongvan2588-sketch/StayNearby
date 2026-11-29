@@ -71,6 +71,17 @@ export default function proxy(request: NextRequest) {
   requestHeaders.set('content-security-policy', csp);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set('Content-Security-Policy', csp);
+
+  // — 3. Preview deployments stay out of search results —
+  // Same switch as robots.txt and the page metadata (SITE_ENV, read at runtime
+  // so it can be flipped by restarting the service). Anything but an explicit
+  // `live` refuses indexing.
+  const siteEnv = (process.env.SITE_ENV ?? process.env.NEXT_PUBLIC_SITE_ENV ?? '')
+    .trim()
+    .toLowerCase();
+  if (siteEnv !== 'live') {
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  }
   return response;
 }
 
