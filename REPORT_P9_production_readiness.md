@@ -1,6 +1,7 @@
 # REPORT P9 — Final Production Readiness Audit
 
-**Trạng thái:** **P9A + P9B + P9C xong trên code, trên PostgreSQL thật (local) và trên staging `du_lich`** — xem §4A, §5A, §5B. Feature freeze vẫn giữ: không thêm tính năng kinh doanh, không merge, **không deploy production**. Staging đã migrate 0021→0026 ngày 2026-11-29 (dữ liệu không đổi, 13/13 verify PASS).
+**Trạng thái:** **P9A + P9B + P9C xong trên code và trên PostgreSQL thật (local)** — xem §4A, §5A, §5B. Feature freeze vẫn giữ: không thêm tính năng kinh doanh, không merge, **không deploy production**.
+**Quyết định 2026-11-29:** anh cho **tạm hoãn môi trường thử nghiệm (staging `du_lich`)** — không dùng cho giai đoạn này. Staging đã được migrate 0021→0026 trước đó (27/27, 13/13 verify, dữ liệu không đổi) và **để nguyên trạng, không dùng tiếp**; mọi kết luận dưới đây **không phụ thuộc** vào staging.
 **Ngày:** 2026-11-29 · **Branch:** `arena/4508123b-staynearby` (HEAD `6baff8f`, base `34b9cb7` của `main`) · P9B `9a6a396` · P9A `714a914`
 
 **Kết luận ngắn (sau P9C): code GO, triển khai vẫn NO-GO.** 4 lỗi P0 và 12/12 mục P1 đã đóng; toàn bộ được kiểm lại trên **PostgreSQL thật** (19.0 và 16.2, 37/37 check) và có diễn tập backup/restore thật. Nhưng **staging `du_lich` vẫn đi sau 6 migration (0001→0020)** và 11/11 listing `live` ở đó **chưa khai báo diện tích/chi phí** → deploy bây giờ sẽ hỏng booking/host/admin, và gate P1-12 sẽ chặn mọi booking đầu tiên. Danh sách việc tối thiểu để Soft Launch: **§5B.6 + checklist §14**.
@@ -413,7 +414,9 @@ Ghi chú trung thực: các booking/listing dùng trong script là **fixture t�
 | F-06 | **Bằng chứng P0-03 thật** | Khi tạo `uniq_payment_open_booking_fee`, Postgres báo **23505 duplicate**: booking `37a98c77…` có **2 phiên `pending`** (VietQR + Stripe, cùng 2.868.000 ₫, cách nhau **21 giây**). Lỗi P0-03 **đã xảy ra trong dữ liệu staging**, không chỉ trên lý thuyết | Đã đóng phiên cũ (`status='failed'`, `paid_at IS NULL`, sandbox ⇒ không ảnh hưởng tiền), giữ phiên mới; STEP 5 chạy lại OK. Toàn bộ STEP 5 lần 1 đã tự rollback |
 | F-07 | Ghi chú | `schema_migrations` của staging **lệch với schema thật**: `bookings.policy_snapshot` đã tồn tại từ trước 0022 (nên 0022 chỉ thêm COMMENT). Bài học: `schema_migrations` là nguồn tin **không đáng tin** khi có thay đổi tay — luôn verify bằng `information_schema` | Đã verify cột/bảng thật sau từng STEP, không tin số dòng `schema_migrations` |
 
-### 5B.5 Đã ghi gì vào staging (và vì sao bây giờ được phép)
+### 5B.5 Đã ghi gì vào staging (đã hoãn — giữ làm hồ sơ)
+
+> **Trạng thái 2026-11-29:** staging **tạm hoãn** theo quyết định của anh. Phần dưới giữ lại làm hồ sơ kỹ thuật (và làm bản nháp cho môi trường đích), không phải việc đang làm.
 
 Lần đầu P9C **không** ghi gì vào staging vì thiếu đường lùi. Sau khi anh yêu cầu em chạy SQL, điều kiện "có bản lưu" được đáp ứng bằng cách khác, phù hợp với bản chất additive của migration:
 
@@ -431,7 +434,7 @@ Sau khi so sánh xong, schema snapshot đã được `DROP` để không để l
 | Câu hỏi | Trả lời |
 | --- | --- |
 | Code có sẵn sàng cho dữ liệu thật? | **CÓ.** 4 P0 + 11/12 P1 đã vá và **được kiểm lại trên PostgreSQL thật** (2 major version), 37/37 check, có test hồi quy |
-| Staging đã migrate chưa? | **RỒI** (2026-11-29): 27/27 migration, 13/13 check PASS, dữ liệu không đổi, 82/82 bảng RLS |
+| Staging đã migrate chưa? | **RỒI** (2026-11-29): 27/27 migration, 13/13 check PASS, dữ liệu không đổi, 82/82 bảng RLS — nhưng **anh đã quyết định tạm hoãn, không dùng staging cho giai đoạn này** ⇒ bằng chứng nghiệm thu dựa trên PostgreSQL thật local (§5B.2–5B.3), không dựa vào staging |
 | Có được deploy production ngay? | **CHƯA.** Còn 4 việc: (a) đặt password `app_rw` + chuyển `DATABASE_URL` qua pooler 6543 cho staging; (b) deploy code mới (code cũ vẫn chạy được vì cột mới additive, nhưng chưa có bảo vệ P0/P1); (c) 11/11 listing `live` thiếu khai báo ⇒ gate P1-12 chặn mọi booking; (d) cron backup + 1 lần diễn tập restore trên hạ tầng thật |
 | Điều kiện tối thiểu để **Soft Launch**: | (a)+(b)+(c)+(d) ở trên, rồi `03-verify.sql` + smoke test booking/admin trên staging |
 
@@ -585,12 +588,12 @@ Lưu ý: dữ liệu khai báo chi phí sẽ mất — nên export `stays.id, li
 | `scripts/preflight-check.ts` | **13 pass · 8 warn · 0 fail** |
 | Backup → mã hoá → restore vào DB scratch | md5 dữ liệu trùng tuyệt đối; 3 thao tác sai bị chặn |
 
-**Triển khai: NO-GO cho tới khi xong 4 việc.** Không còn là chuyện schema (staging đã 27/27 migration, verify 13/13, dữ liệu trùng md5):
+**Triển khai: NO-GO cho tới khi xong checklist §14 trên môi trường đích.** Staging đã hoãn theo quyết định của anh, nên khi mở Soft Launch thì **chính môi trường đích phải làm đủ 4 việc**:
 
-1. đặt password `app_rw` + chuyển `DATABASE_URL` của staging qua pooler 6543 (`DB_POOL_MAX=3`);
-2. deploy code mới lên staging rồi smoke test (code cũ vẫn chạy được vì cột mới additive, nhưng chưa có các lớp bảo vệ P0/P1);
-3. **11/11 listing `live` chưa khai báo** diện tích/chi phí ⇒ gate P1-12 chặn mọi booking — phải để host khai báo hoặc chuyển các listing đó về `draft`;
-4. cron backup (`pg_dump 17` + `gnupg`) + **1 lần diễn tập restore trên hạ tầng thật**.
+1. backup lưu ngoài đã kiểm chứng (`pg_dump 17` + `gnupg`) + **1 lần diễn tập restore trên hạ tầng thật**;
+2. apply **0021 → 0026** trên môi trường đích bằng `docs/staging/01-apply-0021-0026.sql` (bộ SQL không phụ thuộc môi trường) + `03-verify.sql` phải 13/13 PASS;
+3. tạo `app_rw`, đặt password, chuyển `DATABASE_URL` qua pooler 6543 (`DB_POOL_MAX=3`), rồi deploy code;
+4. listing `live` phải khai báo diện tích/chi phí (hoặc chuyển về `draft`) trước khi mở booking — gate P1-12.
 
 **Được phép sau launch (feature freeze):** 11 mục P2 (ưu tiên P2-02 booking treo vĩnh viễn, P2-03 seed lệch trạng thái, P2-05 robots/sitemap), 5 mục P3. Sentry/APM và PITR: **Deferred** theo quyết định của anh.
 
@@ -598,7 +601,7 @@ Lưu ý: dữ liệu khai báo chi phí sẽ mất — nên export `stays.id, li
 
 ## 13. Việc cần anh quyết
 
-1. **Staging `du_lich`:** em cần **một bản dump** (hoặc anh bật PITR/backup của Supabase) trước khi apply 0021–0026. Nếu anh đồng ý, em đưa ra đúng câu lệnh để anh chạy trên máy có `pg_dump 17`, rồi em verify bằng `scripts/p9c-verify.ts` qua `P9C_ALLOW_REMOTE=yes`.
+1. ~~**Staging `du_lich`:** ...~~ → **Đã chốt: tạm hoãn staging** (2026-11-29). Không cần dump, không cần verify thêm trên staging.
 2. **Listing thiếu khai báo (11/11):** chọn (a) vận động host khai báo trước ngày launch, hay (b) chuyển các listing đó về `draft` để Soft Launch chỉ chạy với listing đã khai báo. Em **không** đề xuất nới gate.
 3. **Cron backup:** chạy ở đâu (Vercel Cron / GitHub Actions / VPS) và lưu ở đâu (S3/R2/Backblaze hay volume khác)? Cần `postgresql-client-17` + `gnupg` (F-02, F-03).
 4. **P2 ưu tiên sau launch:** chốt thứ tự (em đề xuất P2-02 → P2-03 → P2-05).

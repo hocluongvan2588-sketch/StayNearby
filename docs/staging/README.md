@@ -1,3 +1,7 @@
+> **TẠM HOÃN (2026-11-29):** anh quyết định **chưa dùng môi trường thử nghiệm** cho giai đoạn này.
+> Bộ file dưới đây **giữ nguyên giá trị**: nó không phụ thuộc môi trường và sẽ dùng lại cho **môi trường đích khi mở Soft Launch**
+> (đổi `ON DATABASE postgres` trong `02-app-role.sql` nếu tên DB khác). Không cần chạy thêm gì trên staging.
+
 # Staging `du_lich` — apply 0021 → 0026 thủ công
 
 **Project:** `pcsyxwccylfpbgvmmifp` (PostgreSQL **17.12**) · **Branch:** `arena/4508123b-staynearby` · **Commit:** `6baff8f`
