@@ -147,11 +147,15 @@ Jitter ≠ Ping; missing parameters stay missing (never defaulted, never
 
 ## Booking widget & checkout
 
-- Two steps only. **Step 1 — booking card/sheet:** total stay cost → per-night
-  average → check-in / check-out dates → stay-length package (7/14/21/30
-  "đêm") → guests → extra nights → payment split → "Xem chi tiết giá"
-  (disclosure) → CTA → cancellation + house-rules links + support. Nothing
-  else lives here.
+- The flow has three surfaces, and each one owns exactly one job:
+  **stay card / mobile sheet → checkout page → payment panel.**
+- **Stay page (booking card):** total stay cost → per-night average → check-in /
+  check-out dates → stay-length package (7/14/21/30 "đêm") → guests → extra
+  nights → payment split → "Xem chi tiết giá" (disclosure) → CTA → cancellation
+  + house-rules links + support. Nothing else lives here.
+- The CTA saves the draft and navigates to `/stays/<slug>/checkout`; it never
+  creates a booking. Signed out → the same quick sign-in modal on desktop and
+  mobile, then the same navigation with every value intact.
 - Payment split (`Thanh toán online hôm nay` / `Trả chủ nhà khi nhận phòng`) is
   stated **once per surface**: once on the desktop card, once inside checkout,
   and never again next to the payment panel. Total is always stated before the
@@ -162,14 +166,28 @@ Jitter ≠ Ping; missing parameters stay missing (never defaulted, never
   "Xem chi tiết giá".
 - Cancellation policy and house rules are links that open the shared policy
   dialog; the widget never reprints the rule paragraphs.
-- **Step 2 — checkout:** the 3-step progress bar (Kỳ ở → Thanh toán → Hoàn tất)
-  appears only here. Promo code, host note, member perks (VAT-free, reward
-  credit) and optional stay extras move here too, followed by the per-price
-  consent tick and the booking CTA.
-- Checkout is one responsive surface: bottom sheet on mobile, centred dialog on
-  desktop; Escape and the close button dismiss it, body scroll is locked, and
-  the same quick sign-in modal (`AuthModal`) opens on both breakpoints — no
-  surface sends the guest to `/login`.
+- **Mobile sheet:** selection only — price for the chosen dates, check-in /
+  check-out, stay length, extra nights, guests, and the CTA that opens the
+  checkout page. No promo, note, policy or payment controls.
+- **Checkout page (`/stays/<slug>/checkout`):** the 3-step progress bar
+  (Kỳ ở → Thanh toán → Hoàn tất) appears only here. Two columns on desktop —
+  left: guest details, extras, offers, house rules, payment; right: the stay,
+  the dates and every number, the consent tick and the CTA. On mobile the right
+  column leads, the itemised breakdown is one tap away, and the CTA sits in a
+  fixed bottom bar.
+- The selection travels in the URL (`?in=&n=&x=&g=&room=`); promo, note,
+  extras and member toggles travel in sessionStorage, and an unpaid booking is
+  restored after a refresh. Editing dates on the checkout page rewrites the URL
+  in place, so Back and refresh always restore what the guest last saw.
+- Consent is per price. The server re-prices right before booking; if the price
+  or terms moved (or the quote expired), the page shows the new numbers, clears
+  the tick and asks again. Sold-out or out-of-window dates show the localized
+  server message instead of a dead end.
+- The quick sign-in modal (`AuthModal`) is the only auth surface — bottom sheet
+  on mobile, centred dialog on desktop; no surface sends the guest to `/login`.
+- One implementation only: the stay widget and the checkout page mount the same
+  selection hook (`useBookingSelection`), and the price split, itemised
+  breakdown and selection fields are shared components.
 - CTA copy follows the real flow: Instant Book → "Đặt chỗ"; Request to Book →
   "Gửi yêu cầu đặt chỗ". Never "Đăng nhập để giữ phòng". Auth starts from the
   CTA, saves the in-progress selection to sessionStorage, restores it after
