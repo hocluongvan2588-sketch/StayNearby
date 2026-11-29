@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import { isValidUuid } from '@/lib/dates';
 import { dbQuery, dbTransaction, toNum } from '@/lib/db';
 import { AppError } from '@/lib/errors';
+import { alertPaymentIncident } from '@/lib/error-monitor';
+import { refundGatewayTransactionIfLive } from '@/lib/stripe-refund';
 import {
   logAdminAudit,
   type AdminActorContext,
@@ -374,9 +376,31 @@ export async function processRefundRequest(
   input: {
     decision: 'approved' | 'completed' | 'rejected';
     decisionNote: string;
+    /** Bank/provider reference proving the money left. Required to complete. */
+    refundReference?: string;
+    /** Receipt/screenshot URLs for manual bank refunds. */
+    evidenceUrls?: string[];
   }
 ) {
   if (!isValidUuid(refundId)) throw new AppError('VALIDATION_ERROR', 'Invalid refund ID.');
+
+  const reference = (input.refundReference ?? '').trim();
+  const evidence = (input.evidenceUrls ?? [])
+    .map((url) => url.trim())
+    .filter((url) => url.length > 0)
+    .slice(0, 5);
+
+  if (input.decision === 'completed') {
+    // P9B P1-01 — "completed" is a claim about money, so it needs proof. Either
+    // the provider moved it (Stripe live) or ops typed a bank reference and
+    // attached a receipt.
+    if (reference.length < 6 && evidence.length === 0) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'A refund can only be completed with a provider/bank reference (min 6 characters) or at least one receipt URL.',
+      );
+    }
+  }
 
   return dbTransaction(async (tx) => {
     const curRes = await tx.query<{
@@ -384,11 +408,61 @@ export async function processRefundRequest(
       booking_id: string;
       amount_vnd: string | number;
       status: string;
-    }>('SELECT id, booking_id, amount_vnd, status FROM refund_requests WHERE id = $1 FOR UPDATE', [
-      refundId,
-    ]);
+      provider_refund_id: string | null;
+      refund_reference: string;
+    }>(
+      `SELECT id, booking_id, amount_vnd, status, provider_refund_id, refund_reference
+       FROM refund_requests WHERE id = $1 FOR UPDATE`,
+      [refundId]
+    );
     const cur = curRes.rows[0];
     if (!cur) throw new AppError('NOT_FOUND', 'Refund request not found.');
+
+    let decision: 'approved' | 'completed' | 'rejected' | 'processing' = input.decision;
+    let providerRefundId: string | null = cur.provider_refund_id;
+    let proofNote = '';
+    let refundError: string | null = null;
+
+    if (input.decision === 'completed') {
+      const amt = toNum(cur.amount_vnd);
+      // Try the provider first; manual/bank refunds come back as `manual` and
+      // are accepted only when the operator supplied the proof checked above.
+      const outcome = await refundGatewayTransactionIfLive(tx, {
+        bookingId: cur.booking_id,
+        refundAmountVnd: amt,
+        reason: input.decisionNote.trim(),
+      });
+
+      if (outcome.status === 'refunded' || (outcome.status === 'skipped' && outcome.reason === 'sandbox')) {
+        decision = 'completed';
+        providerRefundId = outcome.status === 'refunded' ? outcome.providerRefundId : null;
+        proofNote = outcome.status === 'refunded' ? 'provider stripe refund succeeded' : 'sandbox refund (no real money)';
+      } else if (outcome.status === 'manual') {
+        decision = 'completed';
+        providerRefundId = null;
+        proofNote = 'manual bank transfer (reference + evidence attached)';
+      } else if (outcome.status === 'pending') {
+        // Provider accepted but has not moved the money yet: stay `processing`
+        // and let ops settle it later. Never claim completion here.
+        decision = 'processing';
+        providerRefundId = outcome.providerRefundId;
+        proofNote = 'provider refund pending';
+      } else if (outcome.status === 'failed') {
+        decision = 'approved';
+        refundError = outcome.error;
+        proofNote = `provider refund failed: ${outcome.error}`;
+        await alertPaymentIncident('refund_failed', {
+          refundId,
+          bookingId: cur.booking_id,
+          error: outcome.error.slice(0, 200),
+        });
+      } else {
+        // Nothing was paid through a provider (e.g. pure credit refund): the
+        // operator's reference is the proof.
+        decision = 'completed';
+        proofNote = 'ledger-only refund (no provider transaction)';
+      }
+    }
 
     await tx.query(
       `UPDATE refund_requests
@@ -396,12 +470,26 @@ export async function processRefundRequest(
            decision_note = $2,
            approved_by = $3,
            processed_at = CASE WHEN $1 IN ('completed', 'rejected') THEN NOW() ELSE processed_at END,
+           refund_reference = CASE WHEN $5 <> '' THEN $5 ELSE refund_reference END,
+           refund_evidence_urls = CASE WHEN $6::jsonb <> '[]'::jsonb THEN $6::jsonb ELSE refund_evidence_urls END,
+           provider_refund_id = COALESCE($7, provider_refund_id),
+           refund_error = $8,
+           completed_by = CASE WHEN $1 = 'completed' THEN $3 ELSE completed_by END,
            updated_at = NOW()
        WHERE id = $4`,
-      [input.decision, input.decisionNote.trim(), actor.user.id, refundId]
+      [
+        decision,
+        input.decisionNote.trim(),
+        actor.user.id,
+        refundId,
+        reference,
+        JSON.stringify(evidence),
+        providerRefundId,
+        refundError,
+      ]
     );
 
-    if (input.decision === 'completed') {
+    if (decision === 'completed') {
       const amt = toNum(cur.amount_vnd);
       await tx.query(
         `UPDATE bookings
@@ -418,11 +506,15 @@ export async function processRefundRequest(
           crypto.randomUUID(),
           cur.booking_id,
           -Math.abs(amt),
-          `Refund completed: ${input.decisionNote.trim()}`,
+          `Refund completed (${proofNote}${reference ? `, ref ${reference}` : ''}): ${input.decisionNote.trim()}`,
           actor.user.id,
         ]
       );
-    } else if (input.decision === 'rejected') {
+    } else if (decision === 'processing') {
+      await tx.query(`UPDATE bookings SET refund_status = 'processing' WHERE id = $1`, [
+        cur.booking_id,
+      ]);
+    } else if (decision === 'rejected') {
       await tx.query(`UPDATE bookings SET refund_status = 'rejected' WHERE id = $1`, [
         cur.booking_id,
       ]);
@@ -432,22 +524,226 @@ export async function processRefundRequest(
       ]);
     }
 
+    if (refundError) {
+      await alertPaymentIncident('refund_failed', {
+        refundId,
+        bookingId: cur.booking_id,
+        error: refundError.slice(0, 200),
+      });
+    }
+
     await logAdminAudit(
       {
         actor,
         module: 'finance_refunds',
-        action: 'approve',
+        action: input.decision === 'completed' ? 'refund_completed' : 'approve',
         entityType: 'refund_request',
         entityId: refundId,
         before: { status: cur.status },
-        after: input,
+        after: {
+          decision,
+          decisionNote: input.decisionNote,
+          refundReference: reference || null,
+          evidenceCount: evidence.length,
+          providerRefundId,
+        },
         reason: input.decisionNote,
       },
       tx
     );
 
-    return { ok: true };
+    return {
+      ok: true,
+      status: decision,
+      providerRefundId,
+      refundReference: reference || cur.refund_reference || null,
+      requiresManualProof: decision === 'completed' && !providerRefundId,
+      error: refundError,
+    };
   });
+}
+
+/**
+ * P9B P1-04 — "Payments needing review".
+ *
+ * Everything where money moved but the business state did not follow, or where
+ * a refund is stuck. Built as three narrow queries on purpose: each one is a
+ * sentence an operator can act on.
+ */
+export interface PaymentsReviewQueue {
+  payments: Array<{
+    transactionId: string;
+    referenceCode: string;
+    provider: string;
+    mode: string;
+    amountVnd: number;
+    paidAt: string | null;
+    bookingId: string | null;
+    bookingCode: string | null;
+    bookingStatus: string | null;
+    paymentStatus: string | null;
+    issue: 'no_booking' | 'booking_not_confirmed' | 'booking_cancelled' | 'refund_flagged';
+    refundRequired: string | null;
+    refundError: string | null;
+  }>;
+  refunds: Array<{
+    refundId: string;
+    bookingId: string;
+    bookingCode: string | null;
+    amountVnd: number;
+    status: string;
+    reason: string;
+    ageHours: number;
+    hasProof: boolean;
+    refundError: string | null;
+  }>;
+  incidents: Array<{
+    id: string;
+    occurredAt: string;
+    source: string;
+    message: string;
+    code: string | null;
+    alerted: boolean;
+  }>;
+  counts: { payments: number; refunds: number; incidents: number; total: number };
+}
+
+export async function listPaymentsNeedingReview(): Promise<PaymentsReviewQueue> {
+  const payRes = await dbQuery<{
+    id: string;
+    reference_code: string;
+    provider: string;
+    mode: string;
+    amount_vnd: string | number;
+    paid_at: string | null;
+    booking_id: string | null;
+    booking_code: string | null;
+    booking_status: string | null;
+    payment_status: string | null;
+    status: string | null;
+    metadata: Record<string, unknown> | string | null;
+  }>(
+    `SELECT pt.id, pt.reference_code, pt.provider, pt.mode, pt.amount_vnd, pt.paid_at,
+            pt.booking_id, b.booking_code, b.booking_status, b.payment_status, b.status,
+            pt.metadata
+     FROM payment_transactions pt
+     LEFT JOIN bookings b ON b.id = pt.booking_id
+     WHERE pt.status = 'paid'
+       AND (
+         pt.booking_id IS NULL
+         OR b.id IS NULL
+         OR b.payment_status IS DISTINCT FROM 'paid'
+         OR b.status IN ('PENDING_PAYMENT', 'cancelled')
+         OR (pt.metadata ? 'refundRequired')
+         OR (pt.metadata ? 'duplicatePayment')
+         OR (pt.metadata ? 'refundError')
+       )
+     ORDER BY pt.paid_at DESC NULLS LAST
+     LIMIT 100`,
+  );
+
+  const payments = payRes.rows.map((row) => {
+    const meta =
+      typeof row.metadata === 'string'
+        ? (JSON.parse(row.metadata) as Record<string, unknown>)
+        : row.metadata || {};
+    const issue: PaymentsReviewQueue['payments'][number]['issue'] = !row.booking_id || !row.booking_code
+      ? 'no_booking'
+      : row.booking_status === 'cancelled' || row.status === 'cancelled'
+        ? 'booking_cancelled'
+        : typeof meta.refundRequired === 'string' || meta.duplicatePayment === true
+          ? 'refund_flagged'
+          : 'booking_not_confirmed';
+    return {
+      transactionId: row.id,
+      referenceCode: row.reference_code,
+      provider: row.provider,
+      mode: row.mode,
+      amountVnd: toNum(row.amount_vnd),
+      paidAt: row.paid_at ? new Date(row.paid_at).toISOString() : null,
+      bookingId: row.booking_id,
+      bookingCode: row.booking_code,
+      bookingStatus: row.booking_status,
+      paymentStatus: row.payment_status,
+      issue,
+      refundRequired: typeof meta.refundRequired === 'string' ? meta.refundRequired : null,
+      refundError: typeof meta.refundError === 'string' ? meta.refundError : null,
+    };
+  });
+
+  const refundRes = await dbQuery<{
+    id: string;
+    booking_id: string;
+    booking_code: string | null;
+    amount_vnd: string | number;
+    status: string;
+    reason: string;
+    created_at: string;
+    refund_reference: string;
+    refund_evidence_urls: unknown;
+    refund_error: string | null;
+  }>(
+    `SELECT r.id, r.booking_id, b.booking_code, r.amount_vnd, r.status, r.reason,
+            r.created_at, r.refund_reference, r.refund_evidence_urls, r.refund_error
+     FROM refund_requests r
+     LEFT JOIN bookings b ON b.id = r.booking_id
+     WHERE r.status IN ('requested', 'approved', 'processing')
+        OR (r.status = 'completed' AND COALESCE(r.refund_reference, '') = ''
+            AND COALESCE(jsonb_array_length(r.refund_evidence_urls), 0) = 0)
+     ORDER BY r.created_at ASC
+     LIMIT 100`,
+  );
+
+  const refunds = refundRes.rows.map((row) => {
+    const evidence = Array.isArray(row.refund_evidence_urls) ? row.refund_evidence_urls : [];
+    return {
+      refundId: row.id,
+      bookingId: row.booking_id,
+      bookingCode: row.booking_code,
+      amountVnd: toNum(row.amount_vnd),
+      status: row.status,
+      reason: row.reason,
+      ageHours: Math.max(0, Math.round((Date.now() - new Date(row.created_at).getTime()) / 3_600_000)),
+      hasProof: Boolean(row.refund_reference) || evidence.length > 0,
+      refundError: row.refund_error,
+    };
+  });
+
+  const incidentRes = await dbQuery<{
+    id: string;
+    occurred_at: string;
+    source: string;
+    message: string;
+    code: string | null;
+    alerted_at: string | null;
+  }>(
+    `SELECT id, occurred_at, source, message, code, alerted_at
+     FROM error_events
+     WHERE source LIKE 'payment.%'
+     ORDER BY occurred_at DESC
+     LIMIT 50`,
+  );
+
+  const incidents = incidentRes.rows.map((row) => ({
+    id: row.id,
+    occurredAt: new Date(row.occurred_at).toISOString(),
+    source: row.source,
+    message: row.message,
+    code: row.code,
+    alerted: Boolean(row.alerted_at),
+  }));
+
+  return {
+    payments,
+    refunds,
+    incidents,
+    counts: {
+      payments: payments.length,
+      refunds: refunds.length,
+      incidents: incidents.length,
+      total: payments.length + refunds.length + incidents.length,
+    },
+  };
 }
 
 export async function listReconciliationRecords() {

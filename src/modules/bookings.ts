@@ -7,6 +7,7 @@ import {
   isValidIsoDate,
   isValidUuid,
 } from '@/lib/dates';
+import { getConfig } from '@/lib/config';
 import { dbQuery, dbTransaction, toNum, type DbClient } from '@/lib/db';
 import {
   assertStayNightsBounds,
@@ -844,8 +845,42 @@ export async function loadBookingQuoteContext(
 /**
  * Read-only pricing for the checkout review step (no writes, no locks).
  */
+/**
+ * P9B P1-12 — listings that never declared their area/living costs must not keep
+ * taking bookings past the date ops committed to. The switch is a date
+ * (`LISTING_COMPLETENESS_ENFORCED_FROM`), not a flag, so it can be announced to
+ * hosts in advance and flips on its own.
+ */
+export async function assertListingDeclarationsComplete(stayId: string): Promise<void> {
+  const enforcedFrom = getConfig().listingCompletenessEnforcedFrom;
+  if (!enforcedFrom) return;
+  const startMs = Date.parse(`${enforcedFrom}T00:00:00Z`);
+  if (!Number.isFinite(startMs) || Date.now() < startMs) return;
+
+  const res = await dbQuery<{ area_sqm: string | number | null; living_costs: unknown }>(
+    'SELECT area_sqm, living_costs FROM stays WHERE id = $1',
+    [stayId],
+  );
+  const row = res.rows[0];
+  const hasArea = row?.area_sqm !== null && row?.area_sqm !== undefined;
+  const costs = row?.living_costs;
+  const hasCosts =
+    costs !== null &&
+    costs !== undefined &&
+    typeof costs === 'object' &&
+    Object.keys(costs as Record<string, unknown>).length > 0;
+  if (hasArea && hasCosts) return;
+
+  throw new AppError(
+    'UNAVAILABLE',
+    'This stay is finalising its declared area and living costs and cannot take new bookings yet. Please check back or pick another stay.',
+    409,
+  );
+}
+
 export async function priceStayBooking(user: SessionUser, input: CreateBookingInput) {
   assertBookingSelection(input);
+  await assertListingDeclarationsComplete(input.stayId);
   await releaseExpiredExtensionHolds([input.roomId]);
   return loadBookingQuoteContext({ query: dbQuery }, user, input, {
     lockUser: false,
@@ -872,6 +907,8 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
 
   const checkoutMode = input.checkoutMode ?? 'intent';
 
+  // P9B P1-12 — declared area/costs gate (also enforced on the quote route).
+  await assertListingDeclarationsComplete(input.stayId);
   // P6 §6: a hold whose window already passed must not block this booking.
   await releaseExpiredExtensionHolds([input.roomId]);
   // P9A — same for abandoned checkout sessions (they hold the same counter).
@@ -1185,11 +1222,6 @@ export async function markBookingPaidInTx(
     b.check_in instanceof Date
       ? b.check_in.toISOString().slice(0, 10)
       : String(b.check_in).slice(0, 10);
-  const checkOutIso =
-    b.check_out instanceof Date
-      ? b.check_out.toISOString().slice(0, 10)
-      : String(b.check_out).slice(0, 10);
-
   // P9A — the session already holds these nights; convert the hold into a
   // booking instead of double-counting capacity.
   await consumeBookingHoldTx(tx, b.id);
@@ -1535,19 +1567,62 @@ export async function refundWifiMismatch(
     const cleanReason =
       reason.trim() || 'Administrative booking fee refund approved';
 
+    // P9B P1-02 — this path used to declare the refund `completed` without ever
+    // moving money. Ask the provider first and only claim completion when the
+    // money is actually back (Stripe succeeded, or sandbox with no real money).
+    const refundOutcome =
+      feePaid > 0
+        ? await refundGatewayTransactionIfLive(tx, {
+            bookingId: b.id,
+            refundAmountVnd: feePaid,
+            reason: cleanReason,
+          })
+        : ({ status: 'skipped', reason: 'no_paid_transaction' } as const);
+    const moneyReturned =
+      refundOutcome.status === 'refunded' ||
+      (refundOutcome.status === 'skipped' && refundOutcome.reason === 'sandbox');
+
     await tx.query(
       `UPDATE bookings
        SET status = 'REFUNDED_WIFI_MISMATCH',
            booking_status = 'cancelled',
-           payment_status = 'refunded',
+           payment_status = $4,
            payout_status = 'not_applicable',
-           refund_status = 'completed',
+           refund_status = $5,
            refund_amount_vnd = $1,
            mismatch_reason = $2,
            cancelled_at = NOW()
        WHERE id = $3`,
-      [feePaid, cleanReason, b.id]
+      [feePaid, cleanReason, b.id, moneyReturned ? 'refunded' : 'paid',
+       moneyReturned ? 'completed' : 'processing']
     );
+
+    if (!moneyReturned && feePaid > 0) {
+      // A human has to send the money (bank transfer) and attach proof; the
+      // request lands in Admin Finance with the reason already filled in.
+      const refundId = crypto.randomUUID();
+      await tx.query(
+        `INSERT INTO refund_requests
+           (id, booking_id, requested_by, refund_type, amount_vnd, reason, status, decision_note)
+         VALUES ($1,$2,$3,'wifi_mismatch',$4,$5,'approved',$6)`,
+        [
+          refundId,
+          b.id,
+          actor.id,
+          feePaid,
+          cleanReason,
+          refundOutcome.status === 'manual'
+            ? 'Provider refund requires a manual bank transfer: attach the transfer reference and receipt before completing.'
+            : `Provider refund did not complete (${refundOutcome.status === 'failed' ? refundOutcome.error : refundOutcome.status}). Retry or refund manually with proof.`,
+        ]
+      );
+      await tx.query(
+        `UPDATE payment_transactions
+         SET metadata = COALESCE(metadata, '{}'::jsonb) || $2::jsonb
+         WHERE booking_id = $1 AND status = 'paid'`,
+        [b.id, JSON.stringify({ refundPending: refundOutcome.status, refundRequestId: refundId })]
+      );
+    }
 
     await handleBookingCancelledForExtrasTx(tx, b.id);
 
@@ -2029,7 +2104,7 @@ export async function getMemberDashboard(userId: string) {
         speedtestProofUrl: b.speedtest_proof_url ? String(b.speedtest_proof_url) : null,
         workspaceVideoUrl: b.workspace_video_url ? String(b.workspace_video_url) : null,
         extensions: extensionsByBooking.get(String(b.id)) ?? [],
-        hostWhatsapp: String(b.host_whatsapp ?? '+84901234567'),
+        hostWhatsapp: b.host_whatsapp ? String(b.host_whatsapp) : '',
         exactAddress: unlockAddress ? String(b.exact_address) : null,
         checkinInstructionsEn: unlockAddress ? String(b.checkin_instructions_en) : null,
         checkinInstructionsVi: unlockAddress ? String(b.checkin_instructions_vi) : null,

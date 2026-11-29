@@ -358,6 +358,8 @@ describe('Phase 1 Sync: Platform Settings, FX, Promotions & 5-Axis Member Dashbo
     await processRefundRequest(actor, refundReq.id, {
       decision: 'completed',
       decisionNote: 'Approved for 3-5 day card settlement',
+      // P9B P1-01 — proof of transfer is mandatory to complete a refund.
+      refundReference: 'BANK-TEST-0002',
     });
 
     const dash = await getMemberDashboard(guest.id);

@@ -1,6 +1,6 @@
 # REPORT P9 — Final Production Readiness Audit
 
-**Trạng thái:** audit read-only đã xong (gốc). **P9A đã vá toàn bộ P0 trong code** — xem §4A. Feature freeze vẫn giữ: không thêm tính năng kinh doanh, không merge, không deploy production, migration production chưa apply.
+**Trạng thái:** audit read-only đã xong (gốc). **P9A đã vá toàn bộ P0, P9B đã vá 11/12 mục P1** — xem §4A và §5A. Feature freeze vẫn giữ: không thêm tính năng kinh doanh, không merge, không deploy production, migration production chưa apply.
 **Ngày:** 2026-11-29 · **Branch:** `arena/4508123b-staynearby` (HEAD `2ea0e6b`, base `34b9cb7` của `main`)
 
 **Kết luận ngắn: NO-GO.** Có **4 lỗi P0** chặn launch, trong đó **3 lỗi đã tái hiện được bằng probe** trên chính code hiện tại (tiền bị giữ lại không hoàn, thu tiền hai lần, khách bị tính giá khác mức đã đồng ý). Không lỗi P0 nào nằm ở phần giao diện P7–P8; tất cả nằm ở **đường tiền** (price/quote lock + hoàn tiền) và **cấu hình bí mật**.
@@ -262,18 +262,90 @@ POST /api/webhooks/vietqr   #2 (cùng id) → 200 duplicate:true, không settle 
 
 | # | Vấn đề | Bằng chứng | Hướng xử lý | Effort |
 | --- | --- | --- | --- | --- |
-| P1-01 | **Hoàn tiền "hoàn thành" mà không có chuyển tiền.** `processRefundRequest(decision='completed')` chỉ set `refund_status='completed'`, `payment_status='refunded'`, ghi ledger — **không gọi cổng**, không lưu mã giao dịch hoàn | `src/modules/admin-bos/finance.ts:371-433` | Bắt buộc nhập `refund_reference` + thời điểm; nếu provider = stripe → gọi Refund API; nếu VietQR → bắt buộc upload chứng từ; chỉ cho `completed` khi có một trong hai | M |
-| P1-02 | **`refundWifiMismatch` cũng không hoàn qua cổng** nhưng đánh dấu `refund_status='completed'` | `src/modules/bookings.ts:1087-1205` | Gọi `refundGatewayTransactionIfLive` như 2 luồng còn lại, hoặc chuyển sang trạng thái `approved` + chờ ops | S |
-| P1-03 | **Lỗi hoàn tiền bị nuốt.** `refundGatewayTransactionIfLive`: `fetch(...).catch(() => null)` rồi **luôn** `UPDATE ... status='refunded'`; không idempotency key; không kiểm HTTP status | `src/lib/stripe-refund.ts:33-60` | Kiểm `res.ok`, lưu `refund_error`, chỉ đánh dấu `refunded` khi provider trả `succeeded`; gửi `Idempotency-Key: refund:<txId>`; retry có kiểm soát | S–M |
-| P1-04 | **Không có hàng đợi/cảnh báo cho "đã trả tiền nhưng không xác nhận được"** (chính là P0-02/P0-03 khi xảy ra) | preflight không có check này; Admin Finance không có mục này | Thêm mục "Payments needing review" (paid/provider-confirmed vs booking chưa paid) + ngưỡng cảnh báo | M |
-| P1-05 | **Cookie phiên thiếu `Secure`** (login/register/logout/preferences) | `src/app/api/auth/login/route.ts:48-53` (và 3 chỗ khác) | Thêm `secure: process.env.NODE_ENV === 'production'` | S |
-| P1-06 | **Admin không có MFA/lockout**; rate limit login là in-memory theo instance | `src/lib/rate-limit.ts` (Map trong RAM) | Trước launch: bắt buộc 2FA cho role admin (TOTP) **hoặc** chấp nhận rủi ro bằng văn bản; rate limit chuyển sang store chia sẻ (Upstash/KV — **phát sinh chi phí, cần anh duyệt**) | M |
-| P1-07 | **Không có error monitoring / alerting.** Không Sentry; chỉ 1 `console.error`; 3 notification `failed` không ai biết | `preflight`; repo | Bật Sentry (hoặc tương đương) + alert webhook 5xx, `failed` notification, preflight FAIL, `QUOTE_CHANGED` bất thường | S–M (có thể phát sinh chi phí) |
-| P1-08 | **Không có backup/PITR đã kiểm chứng.** Chưa rõ project có backup; chưa có `pg_dump` định kỳ; chưa diễn tập restore | `PRODUCTION_READINESS.md` O3 | Chốt phương án: PITR của Supabase (Pro) **hoặc** `pg_dump` hằng ngày ra storage ngoài + diễn tập restore 1 lần trước launch | S (nếu dùng dump) |
-| P1-09 | **Fallback số WhatsApp giả** `84901234567` ở 7 chỗ (config + 3 mapper server + 2 component). Listing không có `host_whatsapp` → nút "Nhắn chủ nhà" mở chat với **số không tồn tại/người lạ** | `src/lib/config.ts:71`, `modules/bookings.ts:1647`, `modules/catalog.ts:1115`, `modules/host.ts:314`, `MemberDashboardClient.tsx:694`, `StayBookingWidget.tsx:57` | Không có số → **ẩn nút**, không bịa số; config production bắt buộc | S |
-| P1-10 | **`NEXT_PUBLIC_APP_URL` fallback `http://localhost:3000`** → sitemap 34 URL localhost, URL quay về của Stripe cũng localhost nếu quên biến | `src/lib/config.ts:63`, `src/app/sitemap.ts`; crawl: `<loc>http://localhost:3000</loc>` | Fail-closed khi production; thêm vào preflight | S |
-| P1-11 | **Pool DB 10 connection/lambda + kết nối bằng role `postgres` (superuser, bypassrls)** | `src/lib/db/index.ts:43`; preflight: `application role postgres (superuser=true)` | Dùng transaction pooler của Supabase (port 6543) + `max` 3–5; tạo role riêng `app_rw` (không superuser) và chuyển `DATABASE_URL` sang role đó | S (cấu hình) + M (verify quyền) |
-| P1-12 | **Chưa có mốc chuyển tiếp cho listing cũ thiếu khai báo** (đúng điểm anh yêu cầu chốt trước launch). Trên Supabase thật: **14/14 listing `area_sqm` NULL** | query `du_lich`; Admin badge đã có từ chốt P8 | Anh chốt deadline (ví dụ "từ D+30: tạm dừng nhận booking mới"); em thêm cờ + job nhắc + màn hình cho Admin | S (sau khi có ngày) |
+| P1-01 | **Hoàn tiền "hoàn thành" mà không có chuyển tiền.** `processRefundRequest(decision='completed')` chỉ set `refund_status='completed'`, `payment_status='refunded'`, ghi ledger — **không gọi cổng**, không lưu mã giao dịch hoàn | `src/modules/admin-bos/finance.ts:371-433` · **P9B Fixed** | Bắt buộc nhập `refund_reference` + thời điểm; nếu provider = stripe → gọi Refund API; nếu VietQR → bắt buộc upload chứng từ; chỉ cho `completed` khi có một trong hai | M |
+| P1-02 | **`refundWifiMismatch` cũng không hoàn qua cổng** nhưng đánh dấu `refund_status='completed'` | `src/modules/bookings.ts:1087-1205` · **P9B Fixed** | Gọi `refundGatewayTransactionIfLive` như 2 luồng còn lại, hoặc chuyển sang trạng thái `approved` + chờ ops | S |
+| P1-03 | **Lỗi hoàn tiền bị nuốt.** `refundGatewayTransactionIfLive`: `fetch(...).catch(() => null)` rồi **luôn** `UPDATE ... status='refunded'`; không idempotency key; không kiểm HTTP status | `src/lib/stripe-refund.ts:33-60` · **P9B Fixed** | Kiểm `res.ok`, lưu `refund_error`, chỉ đánh dấu `refunded` khi provider trả `succeeded`; gửi `Idempotency-Key: refund:<txId>`; retry có kiểm soát | S–M |
+| P1-04 | **Không có hàng đợi/cảnh báo cho "đã trả tiền nhưng không xác nhận được"** (chính là P0-02/P0-03 khi xảy ra) | preflight không có check này; Admin Finance không có mục này · **P9B Fixed** (Admin → Finance → Payments needing review) | Thêm mục "Payments needing review" (paid/provider-confirmed vs booking chưa paid) + ngưỡng cảnh báo | M |
+| P1-05 | **Cookie phiên thiếu `Secure`** (login/register/logout/preferences) | `src/app/api/auth/login/route.ts:48-53` (và 3 chỗ khác) · **Fixed** (P9A dùng chung `sessionCookieOptions()`) | Thêm `secure: process.env.NODE_ENV === 'production'` | S |
+| P1-06 | **Admin không có MFA/lockout**; rate limit login là in-memory theo instance | `src/lib/rate-limit.ts` (Map trong RAM) · **P9B Fixed** (TOTP + limiter trong Postgres, không phát sinh chi phí) | Trước launch: bắt buộc 2FA cho role admin (TOTP) **hoặc** chấp nhận rủi ro bằng văn bản; rate limit chuyển sang store chia sẻ (Upstash/KV — **phát sinh chi phí, cần anh duyệt**) | M |
+| P1-07 | **Không có error monitoring / alerting.** Không Sentry; chỉ 1 `console.error`; 3 notification `failed` không ai biết | `preflight`; repo · **P9B Fixed** (error_events + alert webhook + mục Admin) | Bật Sentry (hoặc tương đương) + alert webhook 5xx, `failed` notification, preflight FAIL, `QUOTE_CHANGED` bất thường | S–M (có thể phát sinh chi phí) |
+| P1-08 | **Không có backup/PITR đã kiểm chứng.** Chưa rõ project có backup; chưa có `pg_dump` định kỳ; chưa diễn tập restore | `PRODUCTION_READINESS.md` O3 · **P9B Fixed** (script + docs; diễn tập restore ở P9C) | Chốt phương án: PITR của Supabase (Pro) **hoặc** `pg_dump` hằng ngày ra storage ngoài + diễn tập restore 1 lần trước launch | S (nếu dùng dump) |
+| P1-09 | **Fallback số WhatsApp giả** `84901234567` ở 7 chỗ (config + 3 mapper server + 2 component). Listing không có `host_whatsapp` → nút "Nhắn chủ nhà" mở chat với **số không tồn tại/người lạ** | 6 chỗ nêu trên · **P9B Fixed** | Không có số → **ẩn nút**, không bịa số; config production bắt buộc | S |
+| P1-10 | **`NEXT_PUBLIC_APP_URL` fallback `http://localhost:3000`** → sitemap 34 URL localhost, URL quay về của Stripe cũng localhost nếu quên biến | `src/lib/config.ts:63`, `src/app/sitemap.ts` · **P9B Fixed** | Fail-closed khi production; thêm vào preflight | S |
+| P1-11 | **Pool DB 10 connection/lambda + kết nối bằng role `postgres` (superuser, bypassrls)** | `src/lib/db/index.ts:43`; preflight `application role` · **P9B Fixed** (code + role SQL); chuyển role ở môi trường thật thuộc P9C | Dùng transaction pooler của Supabase (port 6543) + `max` 3–5; tạo role riêng `app_rw` (không superuser) và chuyển `DATABASE_URL` sang role đó | S (cấu hình) + M (verify quyền) |
+| P1-12 | **Chưa có mốc chuyển tiếp cho listing cũ thiếu khai báo** (đúng điểm anh yêu cầu chốt trước launch). Trên Supabase thật: **14/14 listing `area_sqm` NULL** | query `du_lich`; Admin badge có từ P8 · **P9B: gate đã code, chờ anh chốt ngày** | Anh chốt deadline (ví dụ "từ D+30: tạm dừng nhận booking mới"); em thêm cờ + job nhắc + màn hình cho Admin | S (sau khi có ngày) |
+
+---
+
+## 5A. P9B — 12 mục P1 (trạng thái sau khi sửa)
+
+**Commit:** `7f2c6dd` · **Migration:** `supabase/migrations/0026_p9_hardening.sql` (additive, apply **local**; staging/production chờ P9C) · **Không phát sinh chi phí hạ tầng mới.**
+
+### 5A.1 Gate sau P9B
+
+| Gate | Kết quả |
+| --- | --- |
+| `npx tsc --noEmit` | 0 lỗi |
+| `npx eslint src tests scripts` | **0 error**, 18 warning (đều là warning cũ, không có warning mới) |
+| `npx vitest run` | **43 file / 389 test pass** — 12 test mới của P9B, 6 test cũ cập nhật theo hợp đồng mới |
+| `npm run build` | OK |
+| `scripts/preflight-check.ts` | 12 PASS · 9 WARN · **0 FAIL** (thêm 6 check: payment incidents, payments needing review, refunds without proof, admin MFA, backup age, listing declarations) |
+| Smoke HTTP | admin login 200 · `/admin/finance/review` 200 · `/admin/security` 200 · enrol MFA → login đòi mã → mã đúng 200 · refund không bằng chứng 400, có reference 200 |
+
+### 5A.2 Từng mục
+
+**P1-01 · Hoàn tiền "completed" không có bằng chứng — Fixed.** `processRefundRequest` giờ:
+- từ chối `completed` nếu không có `refundReference` (≥6 ký tự) và không có `evidenceUrls`;
+- gọi provider thật (`refundGatewayTransactionIfLive`) trước khi tuyên bố hoàn tất: Stripe `succeeded` → `completed`; Stripe `pending` → **`processing`** (không tuyên bố); Stripe lỗi → **`approved`** + `refund_error` + alert; bank transfer → chỉ `completed` khi có reference/receipt;
+- lưu `refund_reference`, `refund_evidence_urls`, `provider_refund_id`, `completed_by`, `refund_error` (migration 0026) và audit log có reference + số bằng chứng.
+- Chứng cứ HTTP: `PATCH` completed **không** reference → `400 "A refund can only be completed with a provider/bank reference (min 6 characters) or at least one receipt URL."`; có `VCB-P9B-000123` → `200 {status:"completed", refundReference:"VCB-P9B-000123"}`.
+- Test: `p9b-hardening` (2 ca) + `admin-bos`/`phase1-sync` cập nhật để luôn kèm reference.
+
+**P1-02 · `refundWifiMismatch` không gọi cổng — Fixed.** Gọi helper refund trước, rồi:
+- sandbox/Stripe succeeded → booking `refunded` + `refund_status=completed`;
+- bank transfer live / Stripe pending / Stripe lỗi → booking giữ `payment_status=paid`, `refund_status=processing`, tạo `refund_requests` (`wifi_mismatch`, `approved`) với ghi chú yêu cầu chứng từ, đẩy vào hàng đợi review.
+- Test: "leaves a live bank refund in processing with a request for ops".
+
+**P1-03 · Lỗi hoàn tiền bị nuốt — Fixed.** `refundGatewayTransactionIfLive` viết lại: kiểm HTTP status + `status` của refund object; `Idempotency-Key: refund:<txId>`; chỉ ghi `refunded` khi `succeeded`; lưu `metadata.refundError` + `refundAttempts`; xoá bản copy chết trong `payments.ts` (trước đây có **hai** định nghĩa, bản dùng thật nằm ở `lib`).
+- Test: Stripe 400 → tx **vẫn `paid`** + `metadata.refundError`; Stripe succeeded → `refunded` + header idempotency đúng.
+
+**P1-04 · Không có hàng đợi "đã trả tiền nhưng chưa xác nhận" — Fixed.** `listPaymentsNeedingReview()` + trang **Admin → Finance → Payments needing review** (tiếng Anh, icon outline) + scope API `?scope=review` + preflight:
+- payments: paid nhưng booking không `paid`, hoặc booking `PENDING_PAYMENT`/`cancelled`, hoặc có cờ `refundRequired/duplicatePayment`;
+- refunds: `requested/approved/processing` hoặc `completed` thiếu bằng chứng;
+- incidents: `error_events` nguồn `payment.*`.
+
+**P1-05 · Cookie thiếu Secure — Fixed (từ P9A).** 3 route auth đều dùng `sessionCookieOptions()` (`httpOnly`, `sameSite=lax`, `secure` khi https/Vercel). Test `p9a-auth-secret` giữ bất biến này.
+
+**P1-06 · Admin không có MFA, rate limit in-memory — Fixed, không tốn phí.**
+- TOTP tự viết (`src/lib/totp.ts`, HMAC-SHA1 6 số/30s, ±1 step, chống replay bằng `mfa_last_step`), không thêm dependency.
+- Enrol: `/admin/security` + `POST/PATCH /api/admin/security/mfa` (secret hiện **một lần**, kèm `otpauth://`). Login: tài khoản đã bật → **bắt buộc** mã; chưa bật + `ADMIN_MFA_REQUIRED` (mặc định **bật ở production**) → session hạn chế, chỉ vào được trang enrol, mọi API admin trả 403 "Two-factor authentication is required".
+- Rate limit chia sẻ: bảng `rate_limit_buckets` + `consumeSharedRateLimit()` cho login (10/phút), MFA (8/phút), register (5/giờ theo IP); cron dọn bucket cũ. In-memory giữ nguyên cho proxy.
+- Test: TOTP đúng/sai/lệch ±1/replay; limiter DB chặn sau `max`; admin thiếu MFA bị 403.
+- Bằng chứng HTTP: enrol → confirm 200 → login không mã `401 MFA_REQUIRED` → có mã 200.
+
+**P1-07 · Không có monitoring/alerting — Fixed theo hướng miễn phí.** `error_events` + `recordErrorEvent()` (redact email/SĐT, dedupe cảnh báo 15 phút theo fingerprint) gọi từ `errJson()` (mọi 5xx + `PAYMENT_GATEWAY_ERROR`/`QUOTE_CHANGED`/`SOLD_OUT`), `alertPaymentIncident()` cho refund failed / payment without booking / duplicate / late. Cảnh báo đẩy ra `ADMIN_ALERT_WEBHOOK_URL` (Slack/Discord/Zalo, không cần tài khoản trả phí) và hiện trong Admin. Sentry vẫn là **Deferred** (phát sinh chi phí — chờ anh duyệt).
+
+**P1-08 · Backup/PITR chưa kiểm chứng — Fixed (script + quy trình), diễn tập ở P9C.** `npm run db:backup` (pg_dump custom format → gpg AES-256 → manifest sha256 → retention 14 ngày, verify artefact trước khi ghi manifest) và `npm run db:restore` (bắt buộc `RESTORE_CONFIRM=yes`, từ chối restore đè `DATABASE_URL`, in số dòng làm bằng chứng). Preflight **FAIL** khi manifest cũ hơn 26h ở target production. Quy trình + mẫu nhật ký diễn tập: `docs/backup-restore.md`. PITR Supabase Pro vẫn deferred (chi phí).
+
+**P1-09 · Số WhatsApp giả — Fixed.** Bỏ toàn bộ fallback `84901234567` (config + 3 mapper + 2 component). Không có số → **không render nút**, không bịa số. Test: builder trả `''`, có số → `wa.me/...`.
+
+**P1-10 · URL localhost trong production — Fixed.** `NEXT_PUBLIC_APP_URL` bắt buộc và phải `https://` ở production (ngoại lệ: phase build, vì máy build không có URL công khai); `getConfig()` ném lỗi rõ ràng, preflight kiểm tra; sitemap/Stripe redirect không còn rơi về localhost. Test: thiếu URL → throw; `http://` → throw; `https://` → OK.
+
+**P1-11 · Pool 10/lambda + role `postgres` — Fixed phần code, chuyển role ở deploy.**
+- `DB_POOL_MAX` (mặc định 10, tối đa 20; tự giảm còn **3** khi URL trỏ pooler `:6543`), thêm `idleTimeoutMillis`/`connectionTimeoutMillis`.
+- `scripts/create-app-role.sql`: tạo `app_rw` **không** SUPERUSER/CREATEDB/CREATEROLE/BYPASSRLS, cấp SELECT/INSERT/UPDATE/DELETE + sequence + default privileges, verify bằng query.
+- Preflight đổi logic: superuser/BYPASSRLS giờ là **FAIL** ở production (trước đây ngược lại — chính là lý do audit bỏ sót).
+
+**P1-12 · Listing cũ thiếu khai báo — Chờ anh chốt ngày.** Đã code: `LISTING_COMPLETENESS_ENFORCED_FROM` (ngày, không phải cờ) — từ ngày đó, listing `live` thiếu `area_sqm`/`living_costs` **không nhận booking mới** (chặn ở cả quote và create, thông điệp rõ ràng cho khách); preflight hiện `WARN` "10 live listings missing area/living costs · no enforcement date set". Cần anh quyết mốc ngày (gợi ý: D+30 sau Soft Launch) để em đặt biến và thông báo cho host.
+
+### 5A.3 Còn lại sau P9B
+
+| Việc | Giai đoạn |
+| --- | --- |
+| Apply 0023/0024/0025/0026 lên staging + diễn tập restore + chuyển `DATABASE_URL` sang `app_rw`/pooler | **P9C** (cần anh duyệt) |
+| Đặt `LISTING_COMPLETENESS_ENFORCED_FROM` + thông báo host | chờ anh chốt ngày |
+| Sentry/APM trả phí, PITR Supabase | **Deferred** (chi phí) |
+| 11 mục P2, 5 mục P3 | sau khi P0/P1 verified |
 
 ---
 

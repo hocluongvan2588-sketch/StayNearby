@@ -300,6 +300,8 @@ describe('VietNomad Stays PRD End-to-End PostgreSQL Workflows', () => {
     expect(parsedIcal.blockedDates).toEqual(['2027-06-01', '2027-06-02', '2027-06-03']);
     expect(parsedIcal.ranges[0]?.summary).toBe('Reserved');
 
+    // P9B P1-09 — an unset number now yields no link, so the test provides one.
+    process.env.NEXT_PUBLIC_CONCIERGE_WHATSAPP = '+84905112233';
     const waUrl = buildConciergeWhatsappUrl({
       stayTitle: 'An Thuong Coastal Atelier',
       checkIn: '2027-06-01',

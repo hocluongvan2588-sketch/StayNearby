@@ -91,9 +91,11 @@ describe('P6 production readiness', () => {
     const previousAuthSecret = process.env.AUTH_SECRET;
     try {
       env.NODE_ENV = 'production';
-      // P9A: production now refuses to boot without AUTH_SECRET, so set a
-      // strong one to reach the cron-specific check.
+      // P9A/P9B: production refuses to boot without a strong AUTH_SECRET and an
+      // https public URL, so provide both to reach the cron-specific check.
       process.env.AUTH_SECRET = 'F'.repeat(48);
+      process.env.NEXT_PUBLIC_APP_URL = 'https://vietnomad.com';
+      delete process.env.NEXT_PHASE;
       delete process.env.CRON_SECRET;
       expect(() => assertCronAuthorized(req())).toThrow(/CRON_SECRET is not configured/i);
     } finally {
@@ -102,6 +104,7 @@ describe('P6 production readiness', () => {
       else process.env.CRON_SECRET = previousSecret;
       if (previousAuthSecret === undefined) delete process.env.AUTH_SECRET;
       else process.env.AUTH_SECRET = previousAuthSecret;
+      if (!env.NEXT_PUBLIC_APP_URL) delete process.env.NEXT_PUBLIC_APP_URL;
     }
   });
 

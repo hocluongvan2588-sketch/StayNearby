@@ -8,7 +8,7 @@
  * It never writes to the database and never prints PII (only counts/samples of
  * demo markers, which are seed values, not real users).
  */
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { getConfig } from '@/lib/config';
 import { dbQuery, closeDb } from '@/lib/db';
@@ -100,12 +100,14 @@ async function checkRls() {
      FROM pg_roles r WHERE r.rolname = current_user`,
   );
   const row = role.rows[0];
+  const privileged = Boolean(row && (row.superuser || row.bypassrls));
   add(
     'db: application role',
-    row && (row.superuser || row.bypassrls) ? 'PASS' : isProdTarget ? 'FAIL' : 'WARN',
+    privileged ? (isProdTarget ? 'FAIL' : 'WARN') : 'PASS',
     row
-      ? `${row.current_user} (superuser=${row.superuser}, bypassrls=${row.bypassrls})`
-      : 'role unknown — verify DATABASE_URL user can bypass RLS',
+      ? `${row.current_user} (superuser=${row.superuser}, bypassrls=${row.bypassrls})` +
+        (privileged ? ' · use the least-privilege app_rw role, not postgres' : '')
+      : 'role unknown — verify the DATABASE_URL user',
   );
 }
 
@@ -240,6 +242,89 @@ async function checkNotifications() {
   );
 }
 
+/**
+ * P9B — the four checks the audit said were missing: payment incidents, refunds
+ * without proof, admin accounts without a second factor, and the age of the
+ * last verified backup.
+ */
+async function checkP9bHardening() {
+  const incidents = await dbQuery<{ count: number }>(
+    `SELECT COUNT(*)::int AS count FROM error_events
+     WHERE source LIKE 'payment.%' AND occurred_at > NOW() - INTERVAL '24 hours'`,
+  );
+  add(
+    'monitoring: payment incidents (24h)',
+    (incidents.rows[0]?.count ?? 0) === 0 ? 'PASS' : isProdTarget ? 'FAIL' : 'WARN',
+    `${incidents.rows[0]?.count ?? 0} payment errors captured in the last 24h (Admin → Payments needing review)`,
+  );
+
+  const stuck = await dbQuery<{ count: number }>(
+    `SELECT COUNT(*)::int AS count FROM payment_transactions pt
+     LEFT JOIN bookings b ON b.id = pt.booking_id
+     WHERE pt.status = 'paid'
+       AND (b.id IS NULL OR b.payment_status IS DISTINCT FROM 'paid'
+            OR (pt.metadata ? 'refundRequired') OR (pt.metadata ? 'duplicatePayment'))`,
+  );
+  add(
+    'money: payments needing review',
+    (stuck.rows[0]?.count ?? 0) === 0 ? 'PASS' : isProdTarget ? 'FAIL' : 'WARN',
+    `${stuck.rows[0]?.count ?? 0} received payments without a settled booking`,
+  );
+
+  const unproven = await dbQuery<{ count: number }>(
+    `SELECT COUNT(*)::int AS count FROM refund_requests
+     WHERE status = 'completed'
+       AND COALESCE(refund_reference, '') = ''
+       AND COALESCE(jsonb_array_length(refund_evidence_urls), 0) = 0
+       AND provider_refund_id IS NULL`,
+  );
+  add(
+    'money: refunds without proof',
+    (unproven.rows[0]?.count ?? 0) === 0 ? 'PASS' : 'FAIL',
+    `${unproven.rows[0]?.count ?? 0} refunds marked completed with no reference or receipt`,
+  );
+
+  const adminsNoMfa = await dbQuery<{ count: number }>(
+    `SELECT COUNT(*)::int AS count FROM users
+     WHERE role = 'admin' AND mfa_enabled_at IS NULL`,
+  );
+  const mfaRequired = getConfig().adminMfaRequired;
+  add(
+    'security: admin MFA',
+    (adminsNoMfa.rows[0]?.count ?? 0) === 0 ? 'PASS' : mfaRequired && isProdTarget ? 'FAIL' : 'WARN',
+    `${adminsNoMfa.rows[0]?.count ?? 0} admin account(s) without an authenticator app`,
+  );
+
+  // Backup manifest is written by scripts/backup-db.sh; missing means "never run".
+  const manifest = path.join(process.cwd(), 'backups', 'manifest.json');
+  if (!existsSync(manifest)) {
+    add(
+      'ops: last database backup',
+      isProdTarget ? 'FAIL' : 'WARN',
+      'no backups/manifest.json — run npm run db:backup and verify the restore drill',
+    );
+  } else {
+    const ageHours = (Date.now() - statSync(manifest).mtimeMs) / 3_600_000;
+    add(
+      'ops: last database backup',
+      ageHours <= 26 ? 'PASS' : isProdTarget ? 'FAIL' : 'WARN',
+      `manifest is ${ageHours.toFixed(1)}h old (target: < 26h)`,
+    );
+  }
+
+  const incomplete = await dbQuery<{ count: number }>(
+    `SELECT COUNT(*)::int AS count FROM stays
+     WHERE status = 'live' AND (area_sqm IS NULL OR living_costs IS NULL)`,
+  );
+  const enforcedFrom = getConfig().listingCompletenessEnforcedFrom;
+  add(
+    'listings: declared costs & area',
+    (incomplete.rows[0]?.count ?? 0) === 0 ? 'PASS' : 'WARN',
+    `${incomplete.rows[0]?.count ?? 0} live listings missing area/living costs` +
+      (enforcedFrom ? ` · bookings blocked from ${enforcedFrom}` : ' · no enforcement date set'),
+  );
+}
+
 async function main() {
   console.log(`Preflight · target=${target} · ${new Date().toISOString()}`);
   checkEnv();
@@ -250,6 +335,7 @@ async function main() {
     await checkInventoryIntegrity();
     await checkMoneyIntegrity();
     await checkNotifications();
+    await checkP9bHardening();
   } catch (err) {
     add('db: connection', 'FAIL', err instanceof Error ? err.message.slice(0, 160) : 'unknown error');
   } finally {

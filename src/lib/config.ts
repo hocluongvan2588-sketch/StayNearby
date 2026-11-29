@@ -37,6 +37,10 @@ export interface AppConfig {
   appleKeyId: string;
   appleTeamId: string;
   applePrivateKey: string;
+  /** Admin accounts must enrol TOTP before touching the BOS (P9B P1-06). */
+  adminMfaRequired: boolean;
+  /** ISO date from which listings missing declared costs/area stop taking bookings. */
+  listingCompletenessEnforcedFrom: string;
 }
 
 /**
@@ -98,6 +102,41 @@ function resolveAuthSecret(isProduction: boolean): string {
   return cachedDevSecret;
 }
 
+/**
+ * Public base URL — P9B P1-10.
+ *
+ * Production has no localhost fallback: a missing/wrong value would emit
+ * `http://localhost:3000` in the sitemap and send Stripe redirects to a machine
+ * that does not exist. `next build` is exempt because it prerenders in
+ * production mode on a machine that legitimately has no public URL.
+ */
+function resolveAppBaseUrl(isProduction: boolean): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const isBuildPhase = process.env.NEXT_PHASE === 'phase-production-build';
+  if (!configured) {
+    if (isProduction && !isBuildPhase) {
+      throw new Error(
+        'NEXT_PUBLIC_APP_URL is required in production (e.g. https://vietnomad.com). Refusing to serve pages with localhost links.',
+      );
+    }
+    return 'http://localhost:3000';
+  }
+  if (isProduction && !isBuildPhase && !/^https:\/\//i.test(configured)) {
+    throw new Error(
+      `NEXT_PUBLIC_APP_URL must be an https URL in production (got "${configured.slice(0, 60)}").`,
+    );
+  }
+  return configured.replace(/\/+$/, '');
+}
+
+/** Admin MFA is on by default in production; `ADMIN_MFA_REQUIRED=0` is a documented opt-out. */
+function resolveAdminMfaRequired(isProduction: boolean): boolean {
+  const raw = process.env.ADMIN_MFA_REQUIRED?.trim().toLowerCase();
+  if (raw === '0' || raw === 'false' || raw === 'off') return false;
+  if (raw === '1' || raw === 'true' || raw === 'on') return true;
+  return isProduction;
+}
+
 /** `AUTH_SESSIONS_VALID_FROM` (ISO date or epoch seconds) invalidates older sessions. */
 function resolveSessionsValidFrom(): number {
   const raw = process.env.AUTH_SESSIONS_VALID_FROM?.trim();
@@ -147,8 +186,8 @@ export function getConfig(): AppConfig {
       ? '/tmp/vietnomad-uploads'
       : path.join(process.cwd(), '.data', 'uploads');
 
-  const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || 'http://localhost:3000';
   const isProduction = process.env.NODE_ENV === 'production';
+  const appBaseUrl = resolveAppBaseUrl(isProduction);
 
   const config: AppConfig = {
     brandName: 'VietNomad Stays',
@@ -160,8 +199,9 @@ export function getConfig(): AppConfig {
     secureCookies: resolveSecureCookies(appBaseUrl, isVercel),
     defaultLocale: process.env.NEXT_PUBLIC_DEFAULT_LOCALE === 'vi' ? 'vi' : 'en',
     isVercel,
-    conciergeWhatsapp:
-      process.env.NEXT_PUBLIC_CONCIERGE_WHATSAPP?.trim() || '84901234567',
+    // P1-09 — no invented number: an empty value hides the contact button
+    // instead of sending guests to a stranger's WhatsApp.
+    conciergeWhatsapp: process.env.NEXT_PUBLIC_CONCIERGE_WHATSAPP?.trim() || '',
     resendApiKey: process.env.RESEND_API_KEY?.trim() || '',
     resendFromEmail:
       process.env.RESEND_FROM_EMAIL?.trim() || 'VietNomad Stays <bookings@vietnomad.stays>',
@@ -186,6 +226,9 @@ export function getConfig(): AppConfig {
     appleKeyId: process.env.APPLE_KEY_ID?.trim() || '',
     appleTeamId: process.env.APPLE_TEAM_ID?.trim() || '',
     applePrivateKey: process.env.APPLE_PRIVATE_KEY?.trim() || '',
+    adminMfaRequired: resolveAdminMfaRequired(isProduction),
+    listingCompletenessEnforcedFrom:
+      process.env.LISTING_COMPLETENESS_ENFORCED_FROM?.trim() || '',
   };
 
   // Resolved on first use, not on import: `next build` prerenders pages in

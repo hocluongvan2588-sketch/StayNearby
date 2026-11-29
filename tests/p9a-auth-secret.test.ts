@@ -50,12 +50,16 @@ beforeEach(() => {
   delete process.env.AUTH_SECRET;
   delete process.env.AUTH_SESSIONS_VALID_FROM;
   delete process.env.VERCEL;
+  // P9B P1-10 — production also refuses to boot without an https public URL.
+  process.env.NEXT_PUBLIC_APP_URL = 'https://vietnomad.com';
+  delete process.env.NEXT_PHASE;
 });
 
 describe('P9A — AUTH_SECRET fails closed in production', () => {
   it('refuses to boot in production without AUTH_SECRET', () => {
     setNodeEnv('production');
     // Importing config is fine (the build machine needs no secret)…
+
     expect(getConfig().appBaseUrl).toBeTruthy();
     // …but the health probe / any signing attempt fails closed.
     expect(() => assertAuthSecretReady()).toThrow(/AUTH_SECRET is required in production/i);
@@ -64,6 +68,7 @@ describe('P9A — AUTH_SECRET fails closed in production', () => {
 
   it('refuses a placeholder or short secret in production', () => {
     setNodeEnv('production');
+    delete process.env.AUTH_SECRET;
     process.env.AUTH_SECRET = 'changeme';
     expect(() => assertAuthSecretReady()).toThrow(/too weak for production/i);
     process.env.AUTH_SECRET = 'dev-secret';

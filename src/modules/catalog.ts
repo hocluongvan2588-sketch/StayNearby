@@ -1112,7 +1112,7 @@ export async function getStayDetailBySlug(slug: string): Promise<StayDetail | nu
     hostId: String(row.host_user_id ?? row.host_id),
     hostName: String(row.host_name),
     hostNationality: String(row.host_nationality),
-    hostWhatsapp: String(row.host_whatsapp ?? '+84901234567'),
+    hostWhatsapp: row.host_whatsapp ? String(row.host_whatsapp) : '',
     hostBioEn: String(row.host_bio_en || row.user_bio_en || ''),
     hostBioVi: String(row.host_bio_vi || row.user_bio_vi || ''),
     hostAvatarUrl: String(row.host_avatar_url || row.user_avatar_url || ''),

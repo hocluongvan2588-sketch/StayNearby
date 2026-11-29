@@ -6,6 +6,7 @@ import { createSessionCookieValue, SESSION_COOKIE_NAME, sessionCookieOptions } f
 import { dbQuery } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { errJson } from '@/lib/http';
+import { consumeSharedRateLimit } from '@/lib/rate-limit-store';
 
 const schema = z.object({
   fullName: z.string().min(2).max(80),
@@ -17,6 +18,19 @@ const schema = z.object({
 
 export async function POST(req: Request) {
   try {
+    // P9B P1-06 — shared counter so registration spam is throttled across
+    // instances, not per lambda.
+    const ip =
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      req.headers.get('x-real-ip') ||
+      'unknown';
+    const limit = await consumeSharedRateLimit({
+      bucket: `register:${ip}`,
+      rule: { prefix: 'register', windowSec: 3600, max: 5 },
+    });
+    if (!limit.ok) {
+      throw new AppError('RATE_LIMITED', 'Too many sign-up attempts. Try again later.', 429);
+    }
     const body = await req.json();
     const parsed = schema.safeParse(body);
     if (!parsed.success) {

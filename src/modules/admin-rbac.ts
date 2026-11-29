@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { SessionUser } from '@/lib/auth/session';
 import { requireRole } from '@/lib/auth/session';
+import { getConfig } from '@/lib/config';
 import { dbQuery, type DbClient } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 
@@ -438,11 +439,22 @@ export function canPerform(
   return grant.actions.includes(action);
 }
 
+function assertAdminMfa(user: SessionUser): void {
+  if (!getConfig().adminMfaRequired) return;
+  if (user.mfaVerified === true) return;
+  throw new AppError(
+    'FORBIDDEN',
+    'Two-factor authentication is required for admin access. Enrol an authenticator app at /admin/security.',
+    403
+  );
+}
+
 export async function requireAdminPermission(
   moduleKey: AdminModuleKey,
   action: AdminAction = 'view'
 ): Promise<AdminActorContext> {
   const user = await requireRole('admin');
+  assertAdminMfa(user);
   const ctx = await getAdminActorContext(user);
   if (!canPerform(ctx, moduleKey, action)) {
     throw new AppError(
@@ -458,6 +470,8 @@ export async function assertAdminActorHasPermission(
   moduleKey: AdminModuleKey,
   action: AdminAction = 'view'
 ): Promise<AdminActorContext> {
+  const subject = 'user' in userOrActor ? userOrActor.user : userOrActor;
+  assertAdminMfa(subject);
   const ctx = 'user' in userOrActor
     ? userOrActor
     : await (() => {

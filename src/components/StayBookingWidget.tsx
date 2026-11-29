@@ -54,7 +54,9 @@ function buildClientWhatsappHref(
   nights: number,
   isVi: boolean
 ) {
-  const digits = whatsappDigits.replace(/\D/g, '') || '84901234567';
+  const digits = whatsappDigits.replace(/\D/g, '');
+  // P9B P1-09 — unset number => caller hides the button (no invented contact).
+  if (!digits) return '';
   const msg = isVi
     ? `Chào đội hỗ trợ VietNomad, mình muốn hỏi thêm về căn "${stayName}", nhận phòng ${checkIn} (${nights} đêm). Nhờ bạn kiểm tra giúp tình trạng phòng nhé.`
     : `Hi VietNomad Support, I have a question about "${stayName}" starting ${checkIn} for ${nights} nights. Could you confirm availability and booking terms?`;
@@ -64,7 +66,7 @@ function buildClientWhatsappHref(
 export function StayBookingWidget({
   stay,
   user,
-  conciergeWhatsapp = '84901234567',
+  conciergeWhatsapp = '',
 }: {
   stay: StayDetail;
   user: SessionUser | null;
@@ -1267,15 +1269,17 @@ export function StayBookingWidget({
           </div>
         </div>
 
-        <a
-          href={conciergeHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 font-semibold text-[#164E3F] hover:underline"
-        >
-          <MessageCircle className="h-3.5 w-3.5" />
-          {isVi ? 'Cần tư vấn nhanh? Nhắn hỗ trợ qua WhatsApp' : 'Questions? Chat with booking support on WhatsApp'}
-        </a>
+        {conciergeHref && (
+          <a
+            href={conciergeHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 font-semibold text-[#164E3F] hover:underline"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            {isVi ? 'Cần tư vấn nhanh? Nhắn hỗ trợ qua WhatsApp' : 'Questions? Chat with booking support on WhatsApp'}
+          </a>
+        )}
       </div>
     </aside>
   );

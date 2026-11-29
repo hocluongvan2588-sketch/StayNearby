@@ -329,6 +329,13 @@ export function AdminShell({
           icon: RefreshCcw,
         },
         {
+          moduleKey: 'finance_refunds',
+          href: '/admin/finance/review',
+          labelEn: 'Payments needing review',
+          labelVi: 'Thanh toán cần xử lý',
+          icon: ShieldAlert,
+        },
+        {
           moduleKey: 'finance_reconciliation',
           href: '/admin/finance/reconciliation',
           labelEn: 'Reconciliation & Invoices',

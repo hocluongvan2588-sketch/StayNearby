@@ -311,7 +311,7 @@ export async function getHostConsoleData(user: SessionUser) {
         galleryImages: parseJsonArray<string>(s.gallery_images),
         amenities: parseJsonArray<string>(s.amenities),
         nearbyCoworking: parseJsonArray<HostCoworkingSpot>(s.nearby_coworking),
-        hostWhatsapp: String(s.host_whatsapp ?? '+84901234567'),
+        hostWhatsapp: s.host_whatsapp ? String(s.host_whatsapp) : '',
         roomId: s.room_id ? String(s.room_id) : null,
         roomNameEn: s.room_name_en ? String(s.room_name_en) : '',
         unitsTotal: toNum(s.units_total, 1),

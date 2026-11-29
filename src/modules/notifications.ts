@@ -15,6 +15,9 @@ export function buildConciergeWhatsappUrl(params: {
 }): string {
   const { conciergeWhatsapp } = getConfig();
   const digits = (params.phoneOverride || conciergeWhatsapp).replace(/[^0-9]/g, '');
+  // P9B P1-09 — no configured number means no link. We never invent a phone
+  // number: that used to send guests to a stranger's WhatsApp.
+  if (!digits) return '';
   const isVi = params.locale === 'vi';
 
   const parts = isVi

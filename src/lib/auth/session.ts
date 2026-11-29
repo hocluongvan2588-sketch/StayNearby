@@ -23,6 +23,11 @@ export interface SessionUser {
   rewardCreditVnd: number;
   vatTaxId: string | null;
   phone: string | null;
+  /**
+   * P9B P1-06 — true only when this session passed the second factor (or the
+   * account has no MFA requirement). Admin surfaces refuse sessions without it.
+   */
+  mfaVerified?: boolean;
 }
 
 interface TokenPayload {
@@ -30,6 +35,8 @@ interface TokenPayload {
   /** Issued at (ms). Used to invalidate sessions after a secret rotation. */
   iat: number;
   exp: number;
+  /** Second factor satisfied for this session (absent = not verified). */
+  mfa?: boolean;
 }
 
 function signToken(payload: TokenPayload): string {
@@ -76,12 +83,13 @@ function verifyToken(token: string): TokenPayload | null {
 
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
 
-export function createSessionCookieValue(userId: string): string {
+export function createSessionCookieValue(userId: string, options?: { mfa?: boolean }): string {
   const now = Date.now();
   return signToken({
     uid: userId,
     iat: now,
     exp: now + 1000 * SESSION_TTL_SECONDS,
+    ...(options?.mfa ? { mfa: true } : {}),
   });
 }
 
@@ -141,6 +149,7 @@ export async function loadUserById(userId: string): Promise<SessionUser | null> 
     rewardCreditVnd: toNum(row.reward_credit_vnd, 0),
     vatTaxId: row.vat_tax_id,
     phone: row.phone,
+    mfaVerified: false,
   };
 }
 
@@ -158,7 +167,11 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   if (!raw) return null;
   const payload = verifyToken(raw);
   if (!payload) return null;
-  return loadUserById(payload.uid);
+  const user = await loadUserById(payload.uid);
+  if (!user) return null;
+  // Session claims are authoritative for MFA: a stolen cookie cannot upgrade
+  // itself, and enrolment hands out a fresh cookie with the flag set.
+  return { ...user, mfaVerified: payload.mfa === true };
 }
 
 export async function requireUser(): Promise<SessionUser> {
