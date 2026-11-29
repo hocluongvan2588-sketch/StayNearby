@@ -838,6 +838,17 @@ export async function getHostReservationsData(
       guestPhone: unlocked && b.guest_phone ? String(b.guest_phone) : '',
       nationality: String(b.nationality),
       status,
+      stayStatus: String(b.stay_status ?? 'upcoming'),
+      guestCheckinConfirmedAt: b.guest_checkin_confirmed_at
+        ? toIsoTimestamp(b.guest_checkin_confirmed_at)
+        : null,
+      hostCheckinConfirmedAt: b.host_checkin_confirmed_at
+        ? toIsoTimestamp(b.host_checkin_confirmed_at)
+        : null,
+      checkoutConfirmedAt: b.checkout_confirmed_at
+        ? toIsoTimestamp(b.checkout_confirmed_at)
+        : null,
+      expectedArrivalTime: b.expected_arrival_time ? String(b.expected_arrival_time).slice(0, 5) : null,
       checkIn,
       checkOut,
       nights: toNum(b.nights),

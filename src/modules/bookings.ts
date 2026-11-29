@@ -877,52 +877,6 @@ export async function confirmBookingFeePayment(user: SessionUser, bookingId: str
   });
 }
 
-export async function confirmCheckInCompleted(actor: SessionUser, bookingId: string) {
-  if (!isValidUuid(bookingId)) throw new AppError('VALIDATION_ERROR', 'Invalid booking id.');
-
-  return dbTransaction(async (tx) => {
-    const res = await tx.query<{ id: string; host_id: string; status: string }>(
-      `SELECT b.id, s.host_id, b.status
-       FROM bookings b
-       JOIN stays s ON s.id = b.stay_id
-       WHERE b.id = $1 FOR UPDATE`,
-      [bookingId]
-    );
-    const b = res.rows[0];
-    if (!b) throw new AppError('NOT_FOUND', 'Booking not found.');
-    if (actor.role !== 'admin' && b.host_id !== actor.id) {
-      throw new AppError('FORBIDDEN', 'Only the property host or admin can mark check-in completed.');
-    }
-    if (b.status !== 'RESERVED_LOCKED' && b.status !== 'confirmed') {
-      throw new AppError('CONFLICT', 'Only locked bookings can be marked checked-in & paid.');
-    }
-
-    await tx.query(
-      `UPDATE bookings
-       SET status = 'CHECKED_IN_COMPLETED',
-           booking_status = 'confirmed',
-           stay_status = 'checked_out',
-           payout_status = 'paid'
-       WHERE id = $1`,
-      [b.id]
-    );
-    await tx.query(
-      `UPDATE host_payouts
-       SET status = 'paid', paid_at = NOW(), updated_at = NOW()
-       WHERE booking_id = $1`,
-      [b.id]
-    );
-    await logBookingEventTx(tx, {
-      bookingId: b.id,
-      actorUserId: actor.id,
-      actorRole: actor.role === 'admin' ? 'admin' : 'host',
-      eventType: 'checked_in_completed',
-      summary: 'Host confirmed guest check-in and direct rent settlement.',
-    });
-    return { bookingId: b.id, status: 'CHECKED_IN_COMPLETED' as const };
-  });
-}
-
 export async function respondToPendingBooking(
   actor: SessionUser,
   bookingId: string,

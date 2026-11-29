@@ -9,10 +9,10 @@ import { getStayDetailBySlug, searchStays } from '@/modules/catalog';
 import {
   cancelBookingByMember,
   confirmBookingFeePayment,
-  confirmCheckInCompleted,
   createStayBooking,
   refundWifiMismatch,
 } from '@/modules/bookings';
+import { confirmStayCheckIn, confirmStayCheckOut } from '@/modules/booking-lifecycle';
 import { submitHostApplication } from '@/modules/host';
 import { reviewHostApplication, updateAdminStayVerification } from '@/modules/admin';
 import { buildConciergeWhatsappUrl } from '@/modules/notifications';
@@ -112,9 +112,19 @@ describe('VietNomad Stays PRD End-to-End PostgreSQL Workflows', () => {
     );
     expect(notifRes.rows.map((r) => r.recipient_role)).toEqual(['admin', 'guest', 'host']);
 
-    // Host marks check-in & direct host net payment (P_host) completed
-    const checkedIn = await confirmCheckInCompleted(hostUser, intent.bookingId);
-    expect(checkedIn.status).toBe('CHECKED_IN_COMPLETED');
+    // Split journey: host handover → guest arrival → in-house → checkout
+    const hostCheckin = await confirmStayCheckIn(hostUser, intent.bookingId, 'host');
+    expect(hostCheckin.stayStatus).toBe('checked_in');
+    const guestCheckin = await confirmStayCheckIn(member, intent.bookingId, 'guest');
+    expect(guestCheckin.stayStatus).toBe('in_house');
+    const checkedOut = await confirmStayCheckOut(hostUser, intent.bookingId);
+    expect(checkedOut.stayStatus).toBe('checked_out');
+    const legacy = await dbQuery<{ status: string; stay_status: string }>(
+      'SELECT status, stay_status FROM bookings WHERE id = $1',
+      [intent.bookingId]
+    );
+    expect(legacy.rows[0]!.status).toBe('CHECKED_IN_COMPLETED');
+    expect(legacy.rows[0]!.stay_status).toBe('checked_out');
   });
 
   it('allows only admins to issue a verified booking fee refund and unlocks room nights', async () => {
