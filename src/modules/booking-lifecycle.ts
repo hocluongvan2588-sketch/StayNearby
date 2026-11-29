@@ -1,10 +1,12 @@
-import crypto from 'node:crypto';
 import { dbTransaction, type DbClient } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import type { SessionUser } from '@/lib/auth/session';
 import { getTodayIsoVietnam } from '@/lib/dates';
 import { logBookingEventTx } from '@/modules/bookings';
-import { maybeSendResendEmail } from '@/modules/notifications';
+import {
+  dispatchBookingNotifications,
+  queueBookingNotificationTx,
+} from '@/modules/notification-outbox';
 
 /**
  * Stay journey state machine (Guest Journey & Host Operations P1).
@@ -112,7 +114,11 @@ function localeOf(raw: unknown): 'vi' | 'en' {
   return raw === 'vi' ? 'vi' : 'en';
 }
 
-/** Immediate (action-driven) notification — never waits for a cron run. */
+/**
+ * Queues an action-driven notification inside the business transaction.
+ * The email itself is sent AFTER commit by the outbox, so a provider failure
+ * can never roll back a check-in / check-out / no-show. Returns the outbox id.
+ */
 async function recordImmediateNotification(
   tx: DbClient,
   params: {
@@ -126,27 +132,19 @@ async function recordImmediateNotification(
     html: string;
     payload: Record<string, unknown>;
   },
-): Promise<void> {
-  const status = await maybeSendResendEmail(params.contact, params.subject, params.html);
-  await tx.query(
-    `INSERT INTO booking_notifications (
-       id, booking_id, recipient_role, channel, recipient_contact, subject,
-       payload_json, status, kind, dedupe_key, attempts, locale, scheduled_for
-     ) VALUES ($1,$2,$3,'email',$4,$5,$6,$7,$8,$9,1,$10, NOW())
-     ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
-    [
-      crypto.randomUUID(),
-      params.bookingId,
-      params.recipientRole,
-      params.contact,
-      params.subject,
-      JSON.stringify(params.payload),
-      status,
-      params.kind,
-      params.dedupeKey,
-      params.locale,
-    ],
-  );
+): Promise<string | null> {
+  return queueBookingNotificationTx(tx, {
+    bookingId: params.bookingId,
+    recipientRole: params.recipientRole,
+    contact: params.contact,
+    locale: params.locale,
+    kind: params.kind,
+    dedupeKey: params.dedupeKey,
+    subject: params.subject,
+    html: params.html,
+    // The outbox stores the rendered email body so retries are byte-identical.
+    payload: { ...params.payload, html: params.html },
+  });
 }
 
 function journeyEmail(title: string, lines: string[], ctaNote?: string): string {
@@ -186,7 +184,8 @@ export async function confirmStayCheckIn(
           ? 'guest'
           : 'host';
 
-  return dbTransaction(async (tx) => {
+  const queuedNotifications: Array<string | null> = [];
+  const result = await dbTransaction(async (tx) => {
     const b = await loadBooking(tx, bookingId);
     if (b.stay_status === 'no_show' || b.stay_status === 'checked_out') {
       throw new AppError('CONFLICT', `Stay is already ${b.stay_status}.`);
@@ -262,7 +261,7 @@ export async function confirmStayCheckIn(
 
     // Immediate notification to the OTHER party (not cron-driven).
     if (resolvedSide === 'guest') {
-      await recordImmediateNotification(tx, {
+      queuedNotifications.push(await recordImmediateNotification(tx, {
         bookingId: b.id,
         recipientRole: 'host',
         contact: b.host_email,
@@ -284,9 +283,9 @@ export async function confirmStayCheckIn(
                 `The guest has confirmed arrival. Please assist if anything is needed.`,
               ]),
         payload: { bookingCode: b.booking_code, stayStatus: nextStatus },
-      });
+      }));
     } else {
-      await recordImmediateNotification(tx, {
+      queuedNotifications.push(await recordImmediateNotification(tx, {
         bookingId: b.id,
         recipientRole: 'guest',
         contact: b.guest_email,
@@ -310,7 +309,7 @@ export async function confirmStayCheckIn(
                 `Please confirm your side (if not yet) to complete check-in.`,
               ]),
         payload: { bookingCode: b.booking_code, stayStatus: nextStatus },
-      });
+      }));
     }
 
     return {
@@ -321,6 +320,8 @@ export async function confirmStayCheckIn(
       hostConfirmedAt: hostAt,
     };
   });
+  await dispatchBookingNotifications(queuedNotifications);
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -334,7 +335,8 @@ export async function confirmStayCheckOut(actor: SessionUser, bookingId: string)
 }> {
   if (!isValidUuid(bookingId)) throw new AppError('VALIDATION_ERROR', 'Invalid booking id.');
 
-  return dbTransaction(async (tx) => {
+  const queuedNotifications: Array<string | null> = [];
+  const result = await dbTransaction(async (tx) => {
     const b = await loadBooking(tx, bookingId);
     assertHost(b, actor);
     if (b.stay_status === 'checked_out') {
@@ -389,7 +391,7 @@ export async function confirmStayCheckOut(actor: SessionUser, bookingId: string)
       metadata: { stayStatus: 'checked_out' },
     });
 
-    await recordImmediateNotification(tx, {
+    queuedNotifications.push(await recordImmediateNotification(tx, {
       bookingId: b.id,
       recipientRole: 'guest',
       contact: b.guest_email,
@@ -411,10 +413,12 @@ export async function confirmStayCheckOut(actor: SessionUser, bookingId: string)
               `The host has received the property back. Your stay is recorded as completed.`,
             ], 'Please consider reviewing the stay to help the VietNomad community.'),
       payload: { bookingCode: b.booking_code, stayStatus: 'checked_out' },
-    });
+    }));
 
     return { bookingId: b.id, stayStatus: 'checked_out' as const, checkoutConfirmedAt: nowIso };
   });
+  await dispatchBookingNotifications(queuedNotifications);
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -432,7 +436,8 @@ export async function reportNoShow(
     throw new AppError('VALIDATION_ERROR', 'A short note is required to report a no-show.');
   }
 
-  return dbTransaction(async (tx) => {
+  const queuedNotifications: Array<string | null> = [];
+  const result = await dbTransaction(async (tx) => {
     const b = await loadBooking(tx, bookingId);
     assertActionable(b);
     assertHost(b, actor);
@@ -468,7 +473,7 @@ export async function reportNoShow(
       metadata: { stayStatus: 'no_show' },
     });
 
-    await recordImmediateNotification(tx, {
+    queuedNotifications.push(await recordImmediateNotification(tx, {
       bookingId: b.id,
       recipientRole: 'guest',
       contact: b.guest_email,
@@ -492,10 +497,12 @@ export async function reportNoShow(
               `If this is a misunderstanding or you need help, contact VietNomad right away.`,
             ]),
       payload: { bookingCode: b.booking_code, stayStatus: 'no_show' },
-    });
+    }));
 
     return { bookingId: b.id, stayStatus: 'no_show' as const };
   });
+  await dispatchBookingNotifications(queuedNotifications);
+  return result;
 }
 
 // ---------------------------------------------------------------------------

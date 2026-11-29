@@ -84,6 +84,11 @@ export function ReservationSideDrawer({
   const [note, setNote] = useState(reservation?.hostInternalNote ?? '');
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState('');
+  // In-drawer no-show form (no browser prompt): a reason is mandatory and the
+  // consequences are spelled out before confirming.
+  const [noShowOpen, setNoShowOpen] = useState(false);
+  const [noShowNote, setNoShowNote] = useState('');
+  const [noShowError, setNoShowError] = useState('');
 
   if (!reservation) return null;
 
@@ -175,20 +180,26 @@ export function ReservationSideDrawer({
     );
   }
 
-  function handleNoShow() {
+  function openNoShowForm() {
+    setNoShowOpen(true);
+    setNoShowError('');
+  }
+
+  async function submitNoShow() {
     if (!reservation) return;
-    const note =
-      typeof window !== 'undefined'
-        ? window.prompt(
-            isVi
-              ? 'Khách không nhận phòng? Ghi chú ngắn (bắt buộc):'
-              : 'Guest did not arrive? Short note (required):',
-          )
-        : null;
-    if (note === null) return;
-    void postJourneyAction(
+    const reason = noShowNote.trim();
+    if (reason.length < 4) {
+      setNoShowError(
+        isVi
+          ? 'Vui lòng ghi lý do cụ thể (ít nhất 4 ký tự) để đội ngũ đối soát khi cần.'
+          : 'Please add a concrete reason (at least 4 characters) so the team can verify it later.',
+      );
+      return;
+    }
+    setNoShowError('');
+    await postJourneyAction(
       'no-show',
-      { note },
+      { note: reason },
       isVi
         ? `Đã ghi nhận không nhận phòng ${reservation.bookingCode}.`
         : `No-show recorded for ${reservation.bookingCode}.`,
@@ -376,12 +387,77 @@ export function ReservationSideDrawer({
               <button
                 type="button"
                 disabled={busy}
-                onClick={handleNoShow}
+                onClick={openNoShowForm}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#C25E28]/40 px-3.5 py-2 text-xs font-semibold text-[#C25E28] hover:bg-[#FAEDE5] disabled:opacity-60"
               >
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5" />}
                 {isVi ? 'Báo không nhận phòng' : 'Report no-show'}
               </button>
+            )}
+
+            {noShowOpen && canNoShow && (
+              <div className="w-full space-y-2.5 rounded-xl border border-[#C25E28]/40 bg-[#FAEDE5]/70 p-3.5 text-xs">
+                <div className="font-semibold text-[#C25E28]">
+                  {isVi ? 'Ghi nhận khách không nhận phòng' : 'Record a guest no-show'}
+                </div>
+                <ul className="list-disc space-y-1 pl-4 text-[11px] text-[#7A3D1B]">
+                  <li>
+                    {isVi
+                      ? 'Kỳ lưu trú sẽ đóng ở trạng thái "Không nhận phòng", không tính là đã lưu trú.'
+                      : 'The stay closes as "no show" and is not counted as a completed stay.'}
+                  </li>
+                  <li>
+                    {isVi
+                      ? 'Khách nhận email thông báo ngay; đội ngũ vận hành nhận được bản ghi để đối soát tranh chấp.'
+                      : 'The guest is emailed immediately and operations get an audit record for dispute handling.'}
+                  </li>
+                  <li>
+                    {isVi
+                      ? 'Chỉ báo khi thực tế khách không đến. Không dùng thay cho việc xác nhận nhận phòng muộn.'
+                      : 'Only report when the guest really did not arrive. Do not use this instead of a late check-in.'}
+                  </li>
+                </ul>
+                <label className="block">
+                  <span className="mb-1 block font-semibold text-[#17221E]">
+                    {isVi ? 'Lý do (bắt buộc)' : 'Reason (required)'}
+                  </span>
+                  <textarea
+                    value={noShowNote}
+                    onChange={(e) => setNoShowNote(e.target.value)}
+                    rows={3}
+                    maxLength={500}
+                    placeholder={
+                      isVi
+                        ? 'VD: khách không đến, không phản hồi tin nhắn, chìa khóa vẫn nguyên'
+                        : 'e.g. guest never arrived, no reply to messages, keys untouched'
+                    }
+                    className="w-full rounded-lg border border-[#E5DFD3] bg-white px-2.5 py-2 text-xs"
+                  />
+                </label>
+                {noShowError && <div className="font-medium text-[#C25E28]">{noShowError}</div>}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void submitNoShow()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#C25E28] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#ad5020] disabled:opacity-60"
+                  >
+                    {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5" />}
+                    {isVi ? 'Xác nhận không nhận phòng' : 'Confirm no-show'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setNoShowOpen(false);
+                      setNoShowError('');
+                    }}
+                    className="rounded-lg border border-[#E5DFD3] bg-white px-3.5 py-2 text-xs font-semibold text-[#53635D]"
+                  >
+                    {isVi ? 'Quay lại' : 'Cancel'}
+                  </button>
+                </div>
+              </div>
             )}
 
             <button

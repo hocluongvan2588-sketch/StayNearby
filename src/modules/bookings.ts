@@ -1547,6 +1547,20 @@ export async function getMemberDashboard(userId: string) {
         status,
         bookingStatus: String(b.booking_status ?? 'pending_payment'),
         stayStatus: String(b.stay_status ?? 'upcoming'),
+        guestCheckinConfirmedAt: b.guest_checkin_confirmed_at
+          ? new Date(String(b.guest_checkin_confirmed_at)).toISOString()
+          : null,
+        hostCheckinConfirmedAt: b.host_checkin_confirmed_at
+          ? new Date(String(b.host_checkin_confirmed_at)).toISOString()
+          : null,
+        checkoutConfirmedAt: b.checkout_confirmed_at
+          ? new Date(String(b.checkout_confirmed_at)).toISOString()
+          : null,
+        expectedArrivalTime: b.expected_arrival_time
+          ? String(b.expected_arrival_time).slice(0, 5)
+          : null,
+        arrivalNote: b.arrival_note ? String(b.arrival_note) : '',
+        flightInfo: b.flight_info ? String(b.flight_info) : '',
         paymentStatus: String(b.payment_status ?? 'pending'),
         payoutStatus: String(b.payout_status ?? 'pending'),
         refundStatus: String(b.refund_status ?? 'none'),

@@ -367,6 +367,7 @@ export default async function StayDetailPage({
         {/* Full-width Bottom Open Sections (Sections 8, 10, 11) */}
         <div className="mt-4 divide-y divide-[#E5DFD3] border-t border-[#E5DFD3]">
           {/* Section 8: Explore the Neighborhood */}
+          <div id="neighborhood">
           <StayNeighborhoodExplore
             destinationSlug={stay.destinationSlug}
             destinationName={destinationName}
@@ -375,6 +376,7 @@ export default async function StayDetailPage({
             nearbyCoworking={stay.nearbyCoworking}
             locale={prefs.locale}
           />
+          </div>
 
           {/* Community: upcoming events in this destination */}
           {destinationEvents.length > 0 && (

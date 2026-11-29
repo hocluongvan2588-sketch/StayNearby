@@ -187,7 +187,7 @@ export function StayGuestReviewsSection({
   return (
     <div className="divide-y divide-[#E5DFD3]">
       {/* Section 11A: Guest Reviews (Open Section Layout) */}
-      <section className="py-10">
+      <section id="guest-reviews" className="py-10">
         <h2 className="text-[22px] font-semibold tracking-tight text-[#17221E] sm:text-[24px]">
           {initialAvg !== null
             ? `${initialAvg.toFixed(1)} · ${formatCountNoun(

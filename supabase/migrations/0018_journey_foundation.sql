@@ -9,7 +9,13 @@ ALTER TABLE booking_notifications
   ADD COLUMN IF NOT EXISTS dedupe_key TEXT,
   ADD COLUMN IF NOT EXISTS attempts INT NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS last_error TEXT,
-  ADD COLUMN IF NOT EXISTS locale TEXT NOT NULL DEFAULT 'en';
+  ADD COLUMN IF NOT EXISTS locale TEXT NOT NULL DEFAULT 'en',
+  ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+CREATE INDEX IF NOT EXISTS booking_notifications_pending_idx
+  ON booking_notifications (scheduled_for)
+  WHERE status = 'pending';
 
 CREATE UNIQUE INDEX IF NOT EXISTS booking_notifications_dedupe_uq
   ON booking_notifications (dedupe_key)
