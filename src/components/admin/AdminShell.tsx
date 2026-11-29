@@ -150,8 +150,8 @@ export function AdminShell({
         {
           moduleKey: 'overview',
           href: '/admin',
-          labelEn: 'Overview',
-          labelVi: 'Tổng quan điều hành',
+          labelEn: 'Operations',
+          labelVi: 'Vận hành hôm nay',
           icon: LayoutDashboard,
           badge: badges.attentionCount,
         },

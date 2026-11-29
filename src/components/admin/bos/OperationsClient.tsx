@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   CheckCircle2,
   Plus,
@@ -508,8 +509,12 @@ export function ListingsModerationView({
 }
 
 export function BookingsOperationsView({ initialBookings }: { initialBookings: BookingsList }) {
+  const searchParams = useSearchParams();
+  const deepLinkBooking = searchParams.get('booking');
   const [bookings, setBookings] = useState(initialBookings);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(
+    () => initialBookings.find((b) => b.id === deepLinkBooking)?.bookingCode ?? '',
+  );
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
   // Stay Extras (§14): a dedicated tab inside the bookings module — no new
@@ -527,6 +532,16 @@ export function BookingsOperationsView({ initialBookings }: { initialBookings: B
   const [dispute, setDispute] = useState(false);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Deep link from the operations queue: open the exact booking record.
+  useEffect(() => {
+    if (!deepLinkBooking) return;
+    const handle = window.setTimeout(() => {
+      void openBooking360(deepLinkBooking);
+    }, 0);
+    return () => window.clearTimeout(handle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLinkBooking]);
 
   async function openBooking360(bookingId: string) {
     setDrawerOpen(true);
@@ -991,9 +1006,13 @@ export function ReviewsModerationView({ initialReviews }: { initialReviews: Revi
 }
 
 export function SupportTicketsView({ initialTickets }: { initialTickets: TicketsList }) {
+  const searchParams = useSearchParams();
+  const deepLinkTicket = searchParams.get('ticket');
   const [tickets, setTickets] = useState(initialTickets);
   const [createOpen, setCreateOpen] = useState(false);
-  const [selected, setSelected] = useState<TicketsList[number] | null>(null);
+  const [selected, setSelected] = useState<TicketsList[number] | null>(
+    () => initialTickets.find((t) => t.ticketCode === deepLinkTicket || t.id === deepLinkTicket) ?? null,
+  );
 
   const [category, setCategory] = useState('booking_issue');
   const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('high');
