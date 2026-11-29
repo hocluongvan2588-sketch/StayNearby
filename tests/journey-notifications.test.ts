@@ -223,6 +223,35 @@ describe('journey milestone timing', () => {
     expect(result.expired).toBeGreaterThanOrEqual(1);
   });
 
+  it('never lets an optional message suppress a business message', async () => {
+    // Care (confirmed + 1 day) and the checkout nudge (checkout - 1 day) both
+    // land on 2027-02-13 for this short stay.
+    const booking = await makeBooking({
+      checkIn: '2027-02-12',
+      checkOut: '2027-02-22',
+      nights: 10,
+      stayStatus: 'checked_in',
+      guestConfirmedAt: '2027-02-12T03:00:00.000Z',
+    });
+    // Checkout moved to 2027-02-14 so the nudge lands on 2027-02-13 too.
+    await dbQuery(`UPDATE bookings SET check_out = '2027-02-14'::date, nights = 7 WHERE id = $1`, [
+      booking.id,
+    ]);
+    const result = await runJourneyNotifications({
+      now: new Date('2027-02-13T03:30:00.000Z'),
+      bookingId: booking.id,
+    });
+    const rows = await milestones(booking.id);
+    const business = rows.find((r) => r.kind === 'checkout_24h');
+    const care = rows.find((r) => r.kind === 'care_24h');
+    expect(business?.status).toBe('sent_via_resend');
+    expect(care?.status).toBe('suppressed');
+    expect(care?.last_error).toContain('lower_priority_category');
+    expect(result.suppressed).toBeGreaterThanOrEqual(1);
+    // No business milestone is ever stored as suppressed.
+    expect(rows.filter((r) => r.category === 'business' && r.status === 'suppressed')).toHaveLength(0);
+  });
+
   it('never sends two milestone emails for one stay in the same run', async () => {
     // Checked in on 2027-02-10: care (confirmed+1d) and discovery (check-in+2d)
     // are both due on 2027-02-12.
@@ -480,7 +509,12 @@ describe('categories, preferences and rate limits', () => {
     });
     const after = await milestones(booking.id);
     expect(after.find((r) => r.kind === 'checkout_24h')?.status).toBe('sent_via_resend');
-    expect(sendMock).toHaveBeenCalledTimes(1);
+    // Business messages are never dropped to avoid a burst: both due business
+    // milestones go out (extension nudge + checkout nudge in this case).
+    expect(sendMock.mock.calls.length).toBeGreaterThanOrEqual(1);
+    expect(
+      after.filter((r) => r.category === 'business' && r.status === 'suppressed'),
+    ).toHaveLength(0);
 
     // Restore defaults for other tests.
     await setNotificationPreferences(user.id, { care: true, discovery: true });

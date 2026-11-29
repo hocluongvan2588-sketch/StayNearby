@@ -166,6 +166,13 @@ export const MILESTONE_ORDER: MilestoneKind[] = [
 
 const DEFAULT_TZ = 'Asia/Ho_Chi_Minh';
 
+/** Delivery priority between categories when a run has to choose. */
+const CATEGORY_RANK: Record<NotificationCategory, number> = {
+  business: 3,
+  care: 2,
+  discovery: 1,
+};
+
 // ---------------------------------------------------------------------------
 // Time helpers (no date library dependency)
 // ---------------------------------------------------------------------------
@@ -1283,32 +1290,48 @@ export async function runJourneyNotifications(
 
     if (live.length === 0) continue;
 
-    // Only one message per booking per run: highest priority wins, the rest
-    // are merged and recorded as suppressed (no duplicate pile-up).
-    live.sort((a, b) => priorityOf(String(b.kind)) - priorityOf(String(a.kind)));
-    const [winner, ...merged] = live;
-    for (const row of merged) {
-      await suppress(row.id, `merged_into:${winner.id}`);
+    // Anti-burst rule with an information-loss guard:
+    // - Business notifications are mandatory: they are NEVER suppressed by
+    //   another milestone of the same booking.
+    // - Optional categories (care, discovery) only fill a run when no business
+    //   message is due, and lose against each other by rank then priority.
+    //   Every suppression is stored with a reason so Admin can audit it.
+    live.sort((a, b) => {
+      const rank = CATEGORY_RANK[String(b.category) as NotificationCategory] -
+        CATEGORY_RANK[String(a.category) as NotificationCategory];
+      if (rank !== 0) return rank;
+      return priorityOf(String(b.kind)) - priorityOf(String(a.kind));
+    });
+    const businessRows = live.filter((r) => r.category === 'business');
+    const toSend =
+      businessRows.length > 0
+        ? businessRows
+        : live.slice(0, 1);
+    const suppressedRows = live.filter((r) => !toSend.includes(r));
+    for (const row of suppressedRows) {
+      await suppress(row.id, `lower_priority_category:${toSend[0]!.id}`);
       result.suppressed += 1;
     }
 
-    const outcome = await dispatchBookingNotification(String(winner.id));
-    if (outcome === 'sent') {
-      result.sent += 1;
-      result.details.push({
-        bookingCode:
-          String(bookings.rows.find((b) => String(b.id) === bookingId)?.booking_code ?? ''),
-        kind: String(winner.kind),
-        status: 'sent',
-      });
-    } else {
-      result.failed += 1;
-      result.details.push({
-        bookingCode:
-          String(bookings.rows.find((b) => String(b.id) === bookingId)?.booking_code ?? ''),
-        kind: String(winner.kind),
-        status: outcome === 'skipped' ? 'skipped' : 'failed',
-      });
+    for (const row of toSend) {
+      const outcome = await dispatchBookingNotification(String(row.id));
+      if (outcome === 'sent') {
+        result.sent += 1;
+        result.details.push({
+          bookingCode:
+            String(bookings.rows.find((b) => String(b.id) === bookingId)?.booking_code ?? ''),
+          kind: String(row.kind),
+          status: 'sent',
+        });
+      } else {
+        result.failed += 1;
+        result.details.push({
+          bookingCode:
+            String(bookings.rows.find((b) => String(b.id) === bookingId)?.booking_code ?? ''),
+          kind: String(row.kind),
+          status: outcome === 'skipped' ? 'skipped' : 'failed',
+        });
+      }
     }
   }
 
