@@ -533,7 +533,7 @@ export function StayBookingWidget({
                 key={tier}
                 type="button"
                 onClick={() => setBaseTier(tier)}
-                className={`min-h-[50px] rounded-xl border px-1.5 py-2 text-center transition ${
+                className={`min-h-[50px] rounded-xl border px-1 py-2 text-center transition ${
                   active
                     ? 'border-[#164E3F] bg-[#164E3F] text-white'
                     : 'border-[#E5DFD3] bg-[#FAF8F3] text-[#17221E] hover:border-[#164E3F]/50'
@@ -542,7 +542,13 @@ export function StayBookingWidget({
                 <div className="text-[11px] font-semibold leading-tight">
                   {isVi ? `${tier} đêm` : `${tier} nights`}
                 </div>
-                <div className={`mt-0.5 text-[11px] ${active ? 'text-[#DCECE5]' : 'text-[#53635D]'}`}>
+                {/* Amount stays on one line (10px + nowrap) so "đ" never
+                    wraps inside the4-up tier chip. */}
+                <div
+                  className={`mt-0.5 whitespace-nowrap text-[10px] leading-tight tracking-tighter tabular-nums ${
+                    active ? 'text-[#DCECE5]' : 'text-[#53635D]'
+                  }`}
+                >
                   {formatMoney(tierQ.totalStayVnd)}
                 </div>
               </button>

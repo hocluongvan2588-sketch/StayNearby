@@ -5,6 +5,7 @@ import { getDestinations, listPublishedEvents } from '@/modules/catalog';
 import { getEventTaxonomy } from '@/modules/platform-settings';
 import { CommunityFilters } from '@/components/events/CommunityFilters';
 import { EventCard } from '@/components/events/EventCard';
+import { SectionHeader } from '@/components/SectionHeader';
 
 export const dynamic = 'force-dynamic';
 
@@ -110,7 +111,7 @@ export default async function CommunityPage({
                   ? 'Không có sự kiện khớp với bộ lọc này.'
                   : 'No events match these filters.'
                 : isVi
-                  ? 'Chưa có sự kiện sắp tới. quay lại sau hoặc gửi sự kiện của bạn.'
+                  ? 'Chưa có sự kiện sắp tới. Quay lại sau hoặc gửi sự kiện của bạn.'
                   : 'No upcoming events yet. Check back later or submit your own.'}
             </p>
             {hasFilters ? (
@@ -134,10 +135,10 @@ export default async function CommunityPage({
 
       {taxonomy.categories.some((c) => (categoryCounts.get(c.slug) ?? 0) > 0) && (
         <section className="mt-14">
-          <h2 className="text-xl font-semibold tracking-tight text-[#17221E] sm:text-2xl">
-            {isVi ? 'Khám phá theo danh mục' : 'Explore by category'}
-          </h2>
-          <div className="mt-4 flex flex-wrap gap-2">
+          <SectionHeader
+            title={isVi ? 'Khám phá theo danh mục' : 'Explore by category'}
+          />
+          <div className="flex flex-wrap gap-2">
             {taxonomy.categories
               .filter((c) => (categoryCounts.get(c.slug) ?? 0) > 0)
               .map((c) => {
@@ -166,10 +167,10 @@ export default async function CommunityPage({
 
       {destinations.some((d) => (cityCounts.get(d.id) ?? 0) > 0) && (
         <section className="mt-14">
-          <h2 className="text-xl font-semibold tracking-tight text-[#17221E] sm:text-2xl">
-            {isVi ? 'Khám phá theo thành phố' : 'Explore by city'}
-          </h2>
-          <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <SectionHeader
+            title={isVi ? 'Khám phá theo thành phố' : 'Explore by city'}
+          />
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {destinations
               .filter((d) => (cityCounts.get(d.id) ?? 0) > 0)
               .map((d) => {

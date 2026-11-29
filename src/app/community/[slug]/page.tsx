@@ -17,6 +17,7 @@ import {
 } from '@/modules/catalog';
 import { getEventTaxonomy } from '@/modules/platform-settings';
 import { EventCard, formatEventPriceLabel } from '@/components/events/EventCard';
+import { SectionHeader } from '@/components/SectionHeader';
 import { EventRegistration } from '@/components/events/EventRegistration';
 import { ShareButton } from '@/components/events/ShareButton';
 import { StayCard } from '@/components/StayCard';
@@ -283,12 +284,14 @@ export default async function EventDetailPage({
 
       {stays.length > 0 ? (
         <section className="mt-16">
-          <h2 className="text-xl font-semibold tracking-tight text-[#17221E] sm:text-2xl">
-            {isVi
-              ? `Chỗ ở tại ${cityName}`
-              : `Places to stay in ${cityName || event.cityEn}`}
-          </h2>
-          <div className="mt-6 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+          <SectionHeader
+            title={
+              isVi
+                ? `Chỗ ở tại ${cityName}`
+                : `Places to stay in ${cityName || event.cityEn}`
+            }
+          />
+          <div className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
             {stays.map((s) => (
               <StayCard
                 key={s.id}
