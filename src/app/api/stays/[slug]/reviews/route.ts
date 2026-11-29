@@ -62,8 +62,8 @@ export async function POST(
     if (!stay) throw new AppError('NOT_FOUND', 'Stay not found.');
 
     // Verify guest has an eligible booking for this stay (checked-in/locked)
-    const eligibleRes = await dbQuery<{ id: string; status: string }>(
-      `SELECT id, status FROM bookings
+    const eligibleRes = await dbQuery<{ id: string; status: string; stay_status: string }>(
+      `SELECT id, status, stay_status FROM bookings
        WHERE stay_id = $1 AND guest_id = $2
          AND status IN ('RESERVED_LOCKED', 'CHECKED_IN_COMPLETED', 'confirmed', 'completed')
        ORDER BY created_at DESC LIMIT 1`,
@@ -71,12 +71,24 @@ export async function POST(
     );
     const bookingId = parsed.data.bookingId ?? eligibleRes.rows[0]?.id ?? null;
     let bookingStatus: string | null = eligibleRes.rows[0]?.status ?? null;
+    let stayStatus: string | null = eligibleRes.rows[0]?.stay_status ?? null;
     if (bookingId && bookingId !== eligibleRes.rows[0]?.id) {
-      const explicit = await dbQuery<{ status: string }>(
-        `SELECT status FROM bookings WHERE id = $1 AND stay_id = $2 AND guest_id = $3`,
+      const explicit = await dbQuery<{ status: string; stay_status: string }>(
+        `SELECT status, stay_status FROM bookings WHERE id = $1 AND stay_id = $2 AND guest_id = $3`,
         [bookingId, stay.id, user.id]
       );
       bookingStatus = explicit.rows[0]?.status ?? null;
+      stayStatus = explicit.rows[0]?.stay_status ?? null;
+    }
+    // A no-show or cancelled stay never counts as a completed stay (P3 review
+    // eligibility rule): it cannot produce a review, even if the row still
+    // carries a completed legacy status.
+    if (stayStatus === 'no_show' || stayStatus === 'cancelled') {
+      throw new AppError(
+        'FORBIDDEN',
+        'This stay did not take place, so it cannot be reviewed.',
+        403
+      );
     }
     if (!bookingId && user.role !== 'admin') {
       throw new AppError(
@@ -91,7 +103,11 @@ export async function POST(
         400
       );
     }
-    if (bookingId && !['CHECKED_IN_COMPLETED', 'completed'].includes(String(bookingStatus))) {
+    if (
+      bookingId &&
+      (!['CHECKED_IN_COMPLETED', 'completed'].includes(String(bookingStatus)) ||
+        stayStatus !== 'checked_out')
+    ) {
       throw new AppError(
         'VALIDATION_ERROR',
         'You can review a stay after it has been completed.',

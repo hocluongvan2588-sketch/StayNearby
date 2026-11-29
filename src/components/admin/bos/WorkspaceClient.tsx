@@ -381,7 +381,35 @@ export function TasksCenterView({ initialData }: { initialData: TasksData }) {
 }
 
 export function NotificationsCenterView({ initialData }: { initialData: NotificationsData }) {
-  const [tab, setTab] = useState<'tasks' | 'bookings' | 'audit'>('tasks');
+  const [tab, setTab] = useState<'tasks' | 'bookings' | 'issues' | 'audit'>('tasks');
+  const [issues, setIssues] = useState(initialData.deliveryIssues);
+  const [retrying, setRetrying] = useState<string | null>(null);
+  const [retryNote, setRetryNote] = useState('');
+
+  async function retryDelivery(id: string) {
+    setRetrying(id);
+    setRetryNote('');
+    try {
+      const res = await fetch(`/api/admin/notifications/${id}/retry`, { method: 'POST' });
+      const body = (await res.json()) as { ok?: boolean; outcome?: string; error?: { message?: string } };
+      if (!res.ok || !body.ok) {
+        setRetryNote(body.error?.message ?? 'Retry failed.');
+      } else {
+        setRetryNote(body.outcome === 'sent' ? 'Sent again.' : 'Queued, provider still failing.');
+        setIssues((prev) =>
+          prev.map((issue) =>
+            issue.id === id
+              ? { ...issue, status: body.outcome === 'sent' ? 'sent_via_resend' : 'failed' }
+              : issue,
+          ),
+        );
+      }
+    } catch {
+      setRetryNote('Network error.');
+    } finally {
+      setRetrying(null);
+    }
+  }
 
   return (
     <div>
@@ -412,6 +440,17 @@ export function NotificationsCenterView({ initialData }: { initialData: Notifica
           }`}
         >
           Booking & Zalo Alerts ({initialData.bookingNotifications.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('issues')}
+          className={`border-b-2 px-3 py-2 text-xs font-semibold ${
+            tab === 'issues'
+              ? 'border-[#164E3F] text-[#164E3F]'
+              : 'border-transparent text-[#53635D]'
+          }`}
+        >
+          Delivery Issues ({issues.length})
         </button>
         <button
           type="button"
@@ -469,6 +508,52 @@ export function NotificationsCenterView({ initialData }: { initialData: Notifica
                 </div>
               ))
             )}
+          </div>
+        )}
+
+        {tab === 'issues' && (
+          <div>
+            {retryNote && (
+              <div className="border-b border-[#E5DFD3] bg-[#F7F4EC] px-4 py-2 text-[11px] text-[#53635D]">
+                {retryNote}
+              </div>
+            )}
+            <div className="divide-y divide-[#E5DFD3]">
+              {issues.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#53635D]">
+                  No delivery problems. Journey and action emails are all delivered.
+                </div>
+              ) : (
+                issues.map((issue) => (
+                  <div key={issue.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#17221E]">
+                        [{issue.bookingCode}] {issue.kind.replace(/_/g, ' ')} · {issue.category}
+                      </div>
+                      <div className="text-[11px] text-[#53635D]">
+                        {issue.status} · attempts {issue.attempts}
+                        {issue.dueAt
+                          ? ` · due ${issue.dueAt.slice(0, 16).replace('T', ' ')}`
+                          : issue.scheduledFor
+                            ? ` · next try ${issue.scheduledFor.slice(0, 16).replace('T', ' ')}`
+                            : ''}
+                      </div>
+                      {issue.lastError && (
+                        <div className="mt-1 text-[11px] text-[#8A3B2A]">Error: {issue.lastError}</div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={retrying === issue.id || issue.status === 'sent_via_resend'}
+                      onClick={() => retryDelivery(issue.id)}
+                      className="shrink-0 rounded-md border border-[#164E3F] px-3 py-1.5 text-[11px] font-semibold text-[#164E3F] disabled:opacity-40"
+                    >
+                      {retrying === issue.id ? 'Retrying...' : issue.status === 'sent_via_resend' ? 'Sent' : 'Retry'}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         )}
 

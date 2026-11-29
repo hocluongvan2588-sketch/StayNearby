@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { NotificationPreferencesCard } from '@/components/NotificationPreferencesCard';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
@@ -526,6 +527,9 @@ export function MemberDashboardClient({
         booking.status === 'cancelled' ||
         booking.status === 'REFUNDED_WIFI_MISMATCH' ||
         booking.bookingStatus === 'cancelled',
+      noShow: booking.stayStatus === 'no_show',
+      // Review only for stays that were actually checked out and completed.
+      completedStay: booking.stayStatus === 'checked_out',
     });
 
   return (
@@ -654,6 +658,8 @@ export function MemberDashboardClient({
 
         <p className="text-xs text-[#53635D]">{TRIP_STAGE_HINT[tripTab][locale]}</p>
 
+        <NotificationPreferencesCard locale={locale} />
+
         {journeyError && (
           <div className="rounded-xl border border-[#C25E28]/40 bg-[#FAEDE5] px-3.5 py-2.5 text-xs font-medium text-[#C25E28]">
             {journeyError}
@@ -747,6 +753,21 @@ export function MemberDashboardClient({
                         </div>
                       </div>
                     </div>
+
+                    {stage === 'in_stay' && (
+                      <Link
+                        href={`/care/${b.id}`}
+                        data-care-entry={b.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[#D5E3DC] bg-[#F4F8F5] px-3.5 py-2.5 text-xs text-[#164E3F] hover:border-[#164E3F]"
+                      >
+                        <span className="font-semibold">
+                          {isVi ? 'Hỏi thăm sau khi nhận phòng' : 'Post check-in check'}
+                        </span>
+                        <span className="shrink-0 font-medium underline">
+                          {isVi ? 'Mọi thứ ổn chưa?' : 'How is it going?'}
+                        </span>
+                      </Link>
+                    )}
 
                     {/* Journey actions: only what this stage needs */}
                     <div className="space-y-3 border-t border-[#E5DFD3] pt-3">

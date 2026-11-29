@@ -479,7 +479,7 @@ export async function globalAdminSearch(actor: AdminActorContext, rawQuery: stri
 }
 
 export async function getWorkspaceNotifications(actor: AdminActorContext) {
-  const [bookingNotifsRes, taskAlertsRes, auditRecentRes] = await Promise.all([
+  const [bookingNotifsRes, taskAlertsRes, auditRecentRes, deliveryIssuesRes] = await Promise.all([
     dbQuery<{
       id: string;
       booking_code: string;
@@ -489,9 +489,11 @@ export async function getWorkspaceNotifications(actor: AdminActorContext) {
       subject: string;
       status: string;
       created_at: string;
+      kind: string | null;
+      category: string | null;
     }>(
       `SELECT bn.id, b.booking_code, bn.recipient_role, bn.channel, bn.recipient_contact,
-              bn.subject, bn.status, bn.created_at
+              bn.subject, bn.status, bn.created_at, bn.kind, bn.category
        FROM booking_notifications bn
        JOIN bookings b ON b.id = bn.booking_id
        ORDER BY bn.created_at DESC
@@ -527,6 +529,30 @@ export async function getWorkspaceNotifications(actor: AdminActorContext) {
        ORDER BY created_at DESC
        LIMIT 20`
     ),
+    // Journey delivery problems an admin can act on: failed sends, milestones
+    // whose window was missed by the daily cron, and suppressed merges.
+    dbQuery<{
+      id: string;
+      booking_code: string;
+      kind: string | null;
+      category: string | null;
+      status: string;
+      attempts: number;
+      last_error: string | null;
+      scheduled_for: string | null;
+      milestone_due_at: string | null;
+      sent_at: string | null;
+      created_at: string;
+    }>(
+      `SELECT bn.id, b.booking_code, bn.kind, bn.category, bn.status, bn.attempts,
+              bn.last_error, bn.scheduled_for, bn.milestone_due_at, bn.sent_at, bn.created_at
+       FROM booking_notifications bn
+       JOIN bookings b ON b.id = bn.booking_id
+       WHERE bn.status IN ('failed', 'expired')
+          OR (bn.status = 'pending' AND bn.attempts > 0)
+       ORDER BY bn.updated_at DESC
+       LIMIT 20`
+    ),
   ]);
 
   return {
@@ -540,6 +566,8 @@ export async function getWorkspaceNotifications(actor: AdminActorContext) {
         : maskEmail(String(n.recipient_contact)),
       subject: String(n.subject),
       status: String(n.status),
+      kind: n.kind ? String(n.kind) : null,
+      category: n.category ? String(n.category) : null,
       createdAt: new Date(String(n.created_at)).toISOString(),
     })),
     taskAlerts: taskAlertsRes.rows.map((t) => ({
@@ -549,6 +577,18 @@ export async function getWorkspaceNotifications(actor: AdminActorContext) {
       priority: String(t.priority),
       dueAt: t.due_at ? new Date(String(t.due_at)).toISOString() : null,
       entityType: String(t.entity_type),
+    })),
+    deliveryIssues: deliveryIssuesRes.rows.map((n) => ({
+      id: String(n.id),
+      bookingCode: String(n.booking_code),
+      kind: n.kind ? String(n.kind) : 'action',
+      category: n.category ? String(n.category) : 'business',
+      status: String(n.status),
+      attempts: Number(n.attempts ?? 0),
+      lastError: n.last_error ? String(n.last_error) : '',
+      scheduledFor: n.scheduled_for ? new Date(String(n.scheduled_for)).toISOString() : null,
+      dueAt: n.milestone_due_at ? new Date(String(n.milestone_due_at)).toISOString() : null,
+      createdAt: new Date(String(n.created_at)).toISOString(),
     })),
     recentAuditEvents: auditRecentRes.rows.map((a) => ({
       id: String(a.id),

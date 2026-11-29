@@ -60,6 +60,21 @@ describe('My Trips stage classification', () => {
     expect(completed).not.toContain('cancel');
   });
 
+  it('never offers a review for a cancelled or no-show trip', () => {
+    const cancelled = tripActionsFor('completed', { cancelled: true });
+    expect(cancelled).not.toContain('review');
+    expect(cancelled).toEqual(expect.arrayContaining(['support', 'book_again']));
+
+    const noShow = tripActionsFor('completed', { noShow: true, completedStay: false });
+    expect(noShow).not.toContain('review');
+
+    const checkedOut = tripActionsFor('completed', { completedStay: true });
+    expect(checkedOut).toContain('review');
+
+    const notCompleted = tripActionsFor('completed', { completedStay: false });
+    expect(notCompleted).not.toContain('review');
+  });
+
   it('keeps a pending-payment trip to payment + support only', () => {
     const actions = tripActionsFor('upcoming', { pendingPayment: true });
     expect(actions).toContain('pay_fee');

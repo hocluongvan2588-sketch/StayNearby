@@ -77,10 +77,21 @@ async function createBooking(
   await dbQuery(
     `INSERT INTO bookings (
        id, booking_code, stay_id, room_id, package_id, guest_id, business_model, status,
-       check_in, check_out, nights, wholesale_total_vnd, guest_total_vnd, cancellation_policy
-     ) VALUES ($1, $2, $3, $4, $5, $6, 'booking_flow', $7,
+       stay_status, check_in, check_out, nights, wholesale_total_vnd, guest_total_vnd,
+       cancellation_policy
+     ) VALUES ($1, $2, $3, $4, $5, $6, 'booking_flow', $7, $8,
                '2026-11-01', '2026-11-08', 7, 1000000, 1120000, 'flexible')`,
-    [id, `WIFI-GR-${id.slice(0, 8)}`, stayId, roomId, packageId, guestId, status]
+    [
+      id,
+      `WIFI-GR-${id.slice(0, 8)}`,
+      stayId,
+      roomId,
+      packageId,
+      guestId,
+      status,
+      // P3: only a checked-out stay counts as completed for reviews.
+      status === 'CHECKED_IN_COMPLETED' || status === 'completed' ? 'checked_out' : 'upcoming',
+    ]
   );
   return id;
 }

@@ -66,12 +66,27 @@ export function classifyTripStage(booking: TripStageInput): TripStage {
 
 export function tripActionsFor(
   stage: TripStage,
-  flags: { guestConfirmed?: boolean; pendingPayment?: boolean; cancelled?: boolean } = {}
+  flags: {
+    guestConfirmed?: boolean;
+    pendingPayment?: boolean;
+    cancelled?: boolean;
+    noShow?: boolean;
+    /** True when the stay was checked out (legacy completed rows included). */
+    completedStay?: boolean;
+  } = {}
 ): TripAction[] {
-  const { guestConfirmed = false, pendingPayment = false, cancelled = false } = flags;
+  const {
+    guestConfirmed = false,
+    pendingPayment = false,
+    cancelled = false,
+    noShow = false,
+    completedStay,
+  } = flags;
 
-  if (cancelled) {
-    return stage === 'completed' ? ['support', 'book_again'] : ['support', 'book_again'];
+  // A cancelled or no-show booking never counts as a completed stay, so it can
+  // never offer a review: only support and a new booking.
+  if (cancelled || noShow) {
+    return ['support', 'book_again'];
   }
 
   if (stage === 'upcoming') {
@@ -99,6 +114,8 @@ export function tripActionsFor(
     ];
   }
 
+  // Review invitations require an actually completed stay (checkout confirmed).
+  if (completedStay === false) return ['support', 'book_again'];
   return ['review', 'support', 'book_again'];
 }
 
