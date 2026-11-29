@@ -10,6 +10,7 @@ import {
   updateHostStayConfiguration,
   updateHostStayRoom,
 } from '@/modules/host';
+import { makeListingReadyForReview } from './helpers/listing-ready';
 import { updateAdminStayStatus } from '@/modules/admin';
 import { moderateListing } from '@/modules/admin-bos';
 import { getAdminActorContext } from '@/modules/admin-rbac';
@@ -55,6 +56,7 @@ async function createUser(role: 'host' | 'admin'): Promise<SessionUser> {
 
 async function makeLiveStay(host: SessionUser, admin: SessionUser, titleEn: string) {
   const stay = await createDraftStay(host, { titleEn });
+  await makeListingReadyForReview(host, stay.id);
   await submitHostStayForReview(host, stay.id);
   await updateAdminStayStatus(admin, stay.id, 'live');
   return stay;

@@ -14,6 +14,7 @@ import {
 import { updateAdminStayVerification } from '@/modules/admin';
 import { moderateListing } from '@/modules/admin-bos';
 import { getAdminActorContext } from '@/modules/admin-rbac';
+import { makeListingReadyForReview } from './helpers/listing-ready';
 
 let tempDir: string;
 
@@ -224,7 +225,9 @@ describe('Wi-Fi data integrity (Phase A): NULL = chưa cập nhật, no defaults
     const noWifi = await createDraftStay(host, { titleEn: 'Search No Wifi' });
     const withWifi = await createDraftStay(host, { titleEn: 'Search With Wifi' });
     await updateHostStayConfiguration(host, withWifi.id, { wifiDownloadMbps: 150 });
+    await makeListingReadyForReview(host, noWifi.id);
     await submitHostStayForReview(host, noWifi.id);
+    await makeListingReadyForReview(host, withWifi.id);
     await submitHostStayForReview(host, withWifi.id);
     await moderateListing(actor, noWifi.id, { status: 'live' });
     await moderateListing(actor, withWifi.id, { status: 'live' });

@@ -10,6 +10,7 @@ import {
   USAGE_UNITS,
   depositMethodLabel,
   hasDeclaredCosts,
+  essentialLabel,
   livingCostLabel,
   livingCostUnitLabel,
   missingEssentialCosts,
@@ -298,8 +299,8 @@ export function LivingCostsEditor({
             <span className="inline-flex items-center gap-1 text-[#A3552B]">
               <AlertCircle className="h-3.5 w-3.5" aria-hidden />
               {isVi
-                ? `Còn thiếu: ${missing.map((k) => livingCostLabel(k, locale)).join(', ')}`
-                : `Still missing: ${missing.map((k) => livingCostLabel(k, locale)).join(', ')}`}
+                ? `Còn thiếu: ${missing.map((k) => essentialLabel(k, locale)).join(', ')}`
+                : `Still missing: ${missing.map((k) => essentialLabel(k, locale)).join(', ')}`}
             </span>
           )}
           {!declared ? (

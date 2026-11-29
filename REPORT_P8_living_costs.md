@@ -102,11 +102,26 @@ PREVIEW_BASE=http://localhost:3000 LD_LIBRARY_PATH=/tmp/al2023libs/lib \
 
 ---
 
-## 8. Điểm cần anh quyết trước khi merge
+## 8. Bốn chốt của anh sau nghiệm thu — đã hiện thực
 
-1. **Ngưỡng chặn**: hiện chặn khi **mở đặt phòng** (`status → live`), không chặn khi gửi duyệt (`submitHostStayForReview`) để không phá luồng duyệt hiện tại. Nếu anh muốn chặn ngay ở bước "Gửi duyệt", chỉ cần bật lại 1 dòng trong `submitHostStayForReview`.
-2. **Essentials** đang là 4 khoản: điện, nước, internet, vệ sinh khi trả phòng (`ESSENTIAL_LIVING_COST_KEYS`). Muốn thêm/bớt thì sửa đúng một mảng.
-3. **Hiển thị diện tích**: EN dùng ft² (VI dùng m²). Nếu anh muốn EN thấy cả hai (`34 m² (366 ft²)`), gọi `formatArea(..., { both: true })` ở card/overview.
-4. **Migration 0023/0024 chưa apply** — cần anh đồng ý mới chạy trên staging/production.
+**8.1 Gửi duyệt cũng phải đủ thông tin (không chỉ lúc mở đặt phòng).**
+`submitHostStayForReview` giờ chạy **cả hai** gate: `assertLivingCostsReadyForBooking` (4 khoản thiết yếu + `deposit.required`) và `assertStayAreaReadyForReviewTx` (mọi phòng phải có `area_sqm`, thông điệp nêu tên phòng thiếu). Nháp vẫn lưu tự do — gate chỉ ở thời điểm gửi duyệt và lúc chuyển live. **Admin nhận biết được listing chưa hoàn thiện**: `/admin/operations/listings` trả thêm `missingDeclarations` và `roomsMissingArea`, hiện 2 badge cam *Costs incomplete (n)* / *Area missing (n)* trên cột Property.
+
+**8.2 Bốn khoản thiết yếu gồm cả tiền đặt cọc tài sản.** `ESSENTIAL_LIVING_COST_KEYS = [electricity, water, internet]` + `deposit` kiểm tra riêng qua `ESSENTIAL_DECLARATIONS`: `deposit.required` phải là `true` hoặc `false`. **Khai báo ≠ thu**: `required: false` là khai báo hợp lệ (chủ nhà nói rõ không thu cọc), chỉ `undefined` mới bị coi là thiếu. Không gán `false` mặc định, không backfill.
+
+**8.3 Không làm tròn bất lợi chưa thỏa thuận — quy tắc tháng nay nói rõ tại chỗ.** Dòng chi tiết phí tháng có thêm `ruleNote`: `prorate_days` → "(31/30 đêm, làm tròn tới đồng)", `per_full_month` → "(khối 30 ngày, N đêm còn lại không thu)". Khách thấy đúng công thức ngay cạnh con số, không phải suy ra.
+
+**8.4 Diện tích: m² là đơn vị chính cho cả hai ngôn ngữ.** `formatArea(sqm, locale)` → VI `34 m²`, EN `34 m² (366 sq ft)`. Stay Card luôn dùng `formatAreaPrimary` (chỉ m²) ở cả VI và EN. Phần diện tích dùng chung cũng chỉ m².
+
+**Kiểm chứng sau 4 chốt:** `tsc` 0 lỗi · `eslint` 0 error/28 warning · `vitest run` **39 file / 355 test pass** · `next build` OK · screenshot **27/27 check**. Thêm `tests/helpers/listing-ready.ts` để fixture test khai đủ 4 khoản + diện tích phòng trước khi gọi gửi duyệt (4 file test cũ đã cập nhật theo gate mới).
+
+Một nhiễu dev đã tách riêng trong script chụp: React profiler của `next dev` đôi khi báo `'HostListingsPage' cannot have a negative time stamp` (đồng hồ trình duyệt lệch mốc render của server component) — chỉ có ở dev, script ghi log `DEV NOISE (ignored)` thay vì tính là page error.
+
+---
+
+## 9. Còn chờ anh quyết
+
+1. **Thời hạn chuyển tiếp** cho listing cũ chưa khai đủ 4 khoản/diện tích: đang giữ trạng thái hoạt động + badge cảnh báo cho Admin, **chưa đặt deadline**. Anh chốt mốc (ví dụ 30/60 ngày sau launch, hoặc "khoá nhận booking mới kể từ ngày X") thì em thêm cờ + job nhắc.
+2. **Migration 0023/0024 chưa apply** ở bất kỳ đâu ngoài PGlite local — chờ anh duyệt kế hoạch triển khai (sẽ nằm trong báo cáo P9).
 
 Không merge, không deploy, không apply migration cho tới khi anh duyệt.

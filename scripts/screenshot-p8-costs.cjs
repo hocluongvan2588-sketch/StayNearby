@@ -90,10 +90,20 @@ async function shotNear(page, name, needle) {
     headless: 'shell',
   });
 
+  const DEV_NOISE = /cannot have a negative time stamp/;
+
   const pageErrors = [];
   try {
     const page = await browser.newPage();
     page.on('pageerror', (err) => {
+      // React's dev-only server-component profiler occasionally computes a
+      // negative duration (browser clock behind the render timestamp) and
+      // throws "… cannot have a negative time stamp". It is a next-dev
+      // instrumentation artefact, not app behaviour, so it is tracked apart.
+      if (DEV_NOISE.test(String(err.message))) {
+        console.log('DEV NOISE (ignored)', String(err.message).slice(0, 120));
+        return;
+      }
       pageErrors.push(err.message);
       console.log('PAGE ERROR', String(err.message).slice(0, 200));
     });
@@ -110,7 +120,10 @@ async function shotNear(page, name, needle) {
       'deposit is explicitly outside the totals',
       /not part of the rental total/i.test(detailText),
     );
-    check('area is shown in ft² for English readers', /ft²/.test(detailText));
+    check(
+      'English detail shows m² with the sq ft conversion',
+      /\d+ m² \(\d+ sq ft\)/.test(detailText),
+    );
     check('shared area is labelled', /shared/i.test(detailText));
 
     const policy = await page.evaluate(() => {
@@ -193,6 +206,7 @@ async function shotNear(page, name, needle) {
     const viText = await bodyText(page);
     check('VI detail shows m²', /m²/.test(viText));
     check('VI deposit copy explains it is excluded', /không nằm trong tổng/i.test(viText));
+    check('VI detail never mixes in square feet', !/sq ft/.test(viText));
     await shotNear(page, 'p8-04-detail-costs-desktop-vi.png', 'Vệ sinh khi trả phòng');
 
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
@@ -270,7 +284,7 @@ async function shotNear(page, name, needle) {
     await page.goto(`${BASE}/stays`, { waitUntil: 'networkidle0' });
     await sleep(900);
     const cardText = await bodyText(page);
-    check('stay cards show an area figure', /m²|ft²/.test(cardText));
+    check('stay cards show m² only', /\d+ m²/.test(cardText) && !/sq ft/.test(cardText));
     await shot(page, 'p8-09-stay-cards-area.png');
 
     // ------------------- Thin declaration (honest emptiness) -------------------

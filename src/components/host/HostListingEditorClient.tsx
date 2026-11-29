@@ -31,7 +31,7 @@ import { LivingCostsEditor } from '@/components/host/LivingCostsEditor';
 import {
   EMPTY_LIVING_COSTS,
   missingEssentialCosts,
-  livingCostLabel,
+  essentialLabel,
   type LivingCosts,
 } from '@/lib/living-costs';
 import {
@@ -607,12 +607,12 @@ export function HostListingEditorClient({
                     ? `Chỗ ở đang mở đặt phòng nhưng còn thiếu: ${missingEssentialCosts(
                         livingCosts
                       )
-                        .map((k) => livingCostLabel(k, locale))
+                        .map((k) => essentialLabel(k, locale))
                         .join(', ')}. Danh sách vẫn chạy bình thường — vui lòng cập nhật để khách thấy đủ chi phí.`
                     : `This listing is live but still missing: ${missingEssentialCosts(
                         livingCosts
                       )
-                        .map((k) => livingCostLabel(k, locale))
+                        .map((k) => essentialLabel(k, locale))
                         .join(', ')}. It keeps running as-is — please update it so guests see the full costs.`
                   : isVi
                     ? 'Bạn có thể lưu nháp, nhưng phải khai báo đủ các khoản thiết yếu trước khi mở đặt phòng.'

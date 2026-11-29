@@ -13,6 +13,7 @@ import {
 import { updateAdminStayStatus } from '@/modules/admin';
 import { moderateListing } from '@/modules/admin-bos';
 import { getAdminActorContext } from '@/modules/admin-rbac';
+import { makeListingReadyForReview } from './helpers/listing-ready';
 
 let tempDir: string;
 
@@ -101,6 +102,8 @@ describe('Listing lifecycle: draft → pending_review → live (one data archite
     const before = await searchStays({ sort: 'featured' });
     expect(before.some((s) => s.id === stay.id)).toBe(false);
 
+    await makeListingReadyForReview(host, stay.id);
+
     await submitHostStayForReview(host, stay.id);
     const admin = await createUser('lifecycle-admin-1@test.local', 'admin');
     await updateAdminStayStatus(admin, stay.id, 'live');
@@ -117,6 +120,9 @@ describe('Listing lifecycle: draft → pending_review → live (one data archite
     // Non-owner cannot submit
     await expect(submitHostStayForReview(hostB, stay.id)).rejects.toThrow(/own this property/i);
 
+    // P8 — a new listing needs the four mandatory declarations + room area
+    // before review; the guard below tests the submit rules, not the gate.
+    await makeListingReadyForReview(hostA, stay.id);
     const out = await submitHostStayForReview(hostA, stay.id);
     expect(out.status).toBe('pending_review');
     expect(await getStatus(stay.id)).toBe('pending_review');
@@ -133,6 +139,7 @@ describe('Listing lifecycle: draft → pending_review → live (one data archite
       '',
       stay2.id,
     ]);
+    await makeListingReadyForReview(hostA, stay2.id);
     await expect(submitHostStayForReview(hostA, stay2.id)).rejects.toThrow(/titles/i);
   });
 
@@ -154,6 +161,7 @@ describe('Listing lifecycle: draft → pending_review → live (one data archite
     expect(await getStatus(stay.id)).toBe('draft');
 
     // Host submits, then admin moderation publishes the SAME stay
+    await makeListingReadyForReview(host, stay.id);
     await submitHostStayForReview(host, stay.id);
     const out = await moderateListing(actor, stay.id, { status: 'live' });
     expect(out).toBeTruthy();

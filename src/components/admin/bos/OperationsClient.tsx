@@ -303,6 +303,23 @@ export function ListingsModerationView({
                     <td className="px-4 py-2.5">
                       <div className="font-medium text-[#17221E]">{s.titleEn}</div>
                       <div className="text-[11px] text-[#53635D]">{s.slug}</div>
+                      {/* P8 — which listings still owe mandatory declarations. */}
+                      {s.missingDeclarations.length > 0 && (
+                        <div
+                          className="mt-1 inline-flex items-center gap-1 rounded bg-[#FDF4EE] px-1.5 py-0.5 text-[10px] font-semibold text-[#8A4A22]"
+                          title={`Missing: ${s.missingDeclarations.join(', ')}`}
+                        >
+                          Costs incomplete ({s.missingDeclarations.length})
+                        </div>
+                      )}
+                      {s.roomsMissingArea > 0 && (
+                        <div
+                          className="mt-1 inline-flex items-center gap-1 rounded bg-[#FDF4EE] px-1.5 py-0.5 text-[10px] font-semibold text-[#8A4A22]"
+                          title="Rooms without a declared private area (m²)"
+                        >
+                          Area missing ({s.roomsMissingArea})
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 text-xs text-[#53635D]">
                       <div>{s.hostName}</div>

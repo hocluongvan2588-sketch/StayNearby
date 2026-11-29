@@ -29,12 +29,28 @@ export const LIVING_COST_KEYS = [
 
 export type LivingCostKey = (typeof LIVING_COST_KEYS)[number];
 
-/** Keys that make a listing bookable ("essential" declarations). */
+/**
+ * Declarations that must be decided before a listing is submitted for review
+ * and again before it goes live: electricity, water, internet, and whether a
+ * refundable security deposit is required.
+ *
+ * "Must be declared" never means "must be charged": included/free are valid
+ * answers for the utilities, and `deposit.required = false` is a valid answer
+ * for the deposit. Other mandatory fees, when the host charges any, still have
+ * to be published (amount + unit + pay-when) before a guest can book.
+ */
 export const ESSENTIAL_LIVING_COST_KEYS: LivingCostKey[] = [
   'electricity',
   'water',
   'internet',
-  'cleaningCheckout',
+];
+
+/** The deposit is its own block, not one of the eight per-service lines. */
+export type EssentialLivingKey = LivingCostKey | 'deposit';
+
+export const ESSENTIAL_DECLARATIONS: EssentialLivingKey[] = [
+  ...ESSENTIAL_LIVING_COST_KEYS,
+  'deposit',
 ];
 
 export type LivingCostMode =
@@ -538,12 +554,29 @@ export function validateLivingCosts(costs: LivingCosts): CostValidationIssue[] {
   return issues;
 }
 
-/** Essentials must be decided before a listing can start taking bookings. */
-export function missingEssentialCosts(costs: LivingCosts): LivingCostKey[] {
-  return ESSENTIAL_LIVING_COST_KEYS.filter((key) => {
+/**
+ * Essentials still undecided. A line counts as declared as soon as the host
+ * picked any mode (including `included` / `free`); the deposit counts as
+ * declared only when the host answered yes or no — never by default.
+ */
+export function missingEssentialCosts(costs: LivingCosts): EssentialLivingKey[] {
+  const missing: EssentialLivingKey[] = ESSENTIAL_LIVING_COST_KEYS.filter((key) => {
     const item = costs.items[key];
     return !item || item.mode === 'undeclared';
   });
+  if (costs.deposit.required !== true && costs.deposit.required !== false) {
+    missing.push('deposit');
+  }
+  return missing;
+}
+
+/** Label for any essential declaration (includes the deposit block). */
+export function essentialLabel(key: EssentialLivingKey, locale: Locale): string {
+  return key === 'deposit'
+    ? locale === 'vi'
+      ? 'Tiền đặt cọc tài sản'
+      : 'Security deposit'
+    : livingCostLabel(key, locale);
 }
 
 export function isLivingCostsComplete(costs: LivingCosts): boolean {
@@ -749,9 +782,27 @@ export function computeLivingCostSummary(
       }
 
       const total = Math.round(amount * qty);
+      // Monthly rules are spelled out so nobody has to guess a rounding:
+      // pro-rata shows the exact nights/30 ratio, per-full-month shows how many
+      // 30-day blocks apply and that leftover nights are not charged.
+      let ruleNote = '';
+      if ((unit === 'per_month' || unit === 'per_vehicle_month') && item.monthRule === 'prorate_days') {
+        ruleNote = isVi
+          ? ` (${nights}/30 đêm, làm tròn tới đồng)`
+          : ` (${nights}/30 nights, rounded to the đồng)`;
+        if (isVi) ruleNote = ` (${nights}/30 đêm, làm tròn tới đồng)`;
+      } else if (
+        (unit === 'per_month' || unit === 'per_vehicle_month') &&
+        item.monthRule === 'per_full_month'
+      ) {
+        const leftover = nights % 30;
+        ruleNote = isVi
+          ? ` (khối 30 ngày${leftover > 0 ? `, ${leftover} đêm còn lại không thu` : ''})`
+          : ` (30-day blocks${leftover > 0 ? `, ${leftover} leftover night(s) not charged` : ''})`;
+      }
       const detailEn = `${vnd(amount, locale)} ${unit ? livingCostUnitLabel(unit, locale) : ''}${
         qty !== 1 ? ` × ${Number(qty.toFixed(2))}` : ''
-      }`;
+      }${ruleNote}`;
       pushLine({
         key,
         labelEn,

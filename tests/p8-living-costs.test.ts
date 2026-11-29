@@ -21,7 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SessionUser } from '@/lib/auth/session';
 import { addDaysIso, getTodayIsoVietnam } from '@/lib/dates';
 import { closeDb, dbQuery, ensureDbReady } from '@/lib/db';
-import { formatArea } from '@/lib/i18n';
+import { formatArea, formatAreaPrimary } from '@/lib/i18n';
 import {
   EMPTY_ITEM,
   EMPTY_LIVING_COSTS,
@@ -41,7 +41,7 @@ import {
   buildPolicySnapshot,
 } from '@/lib/stay-policy';
 import { createStayBooking, getMemberDashboard } from '@/modules/bookings';
-import { updateHostStayConfiguration } from '@/modules/host';
+import { submitHostStayForReview, updateHostStayConfiguration } from '@/modules/host';
 import { createStayExtensionRequest } from '@/modules/stay-extensions';
 import { getBookingDetail360 } from '@/modules/admin-bos/operations';
 import { getStayDetailBySlug, searchStays } from '@/modules/catalog';
@@ -112,16 +112,19 @@ function richCosts(): LivingCosts {
   };
 }
 
+/**
+ * The four mandatory declarations: electricity, water, internet and an explicit
+ * yes/no on the security deposit. "Declared" never means "charged".
+ */
 const essentials = (): LivingCosts => ({
   version: 1,
   items: {
     electricity: { ...EMPTY_ITEM, mode: 'included' },
     water: { ...EMPTY_ITEM, mode: 'included' },
     internet: { ...EMPTY_ITEM, mode: 'included' },
-    cleaningCheckout: { ...EMPTY_ITEM, mode: 'free' },
   },
   other: [],
-  deposit: EMPTY_LIVING_COSTS.deposit,
+  deposit: { ...EMPTY_LIVING_COSTS.deposit, required: false },
 });
 
 beforeAll(async () => {
@@ -181,7 +184,7 @@ describe('P8 living-cost declaration', () => {
       'electricity',
       'water',
       'internet',
-      'cleaningCheckout',
+      'deposit',
     ]);
     expect(isLivingCostsComplete(parsed)).toBe(false);
 
@@ -379,8 +382,10 @@ describe('P8 area', () => {
     // The card presents the selected room's private area.
     expect(card!.areaSqm).toBe(34);
 
+    // m² is the primary unit in both locales; English adds the conversion.
     expect(formatArea(34, 'vi')).toBe('34 m²');
-    expect(formatArea(34, 'en')).toBe('366 ft²');
+    expect(formatArea(34, 'en')).toBe('34 m² (366 sq ft)');
+    expect(formatAreaPrimary(34)).toBe('34 m²');
     expect(formatArea(null, 'en')).toBe('');
   });
 });
@@ -407,13 +412,66 @@ describe('P8 draft vs opening for booking', () => {
 
     await expect(
       updateHostStayConfiguration(host, stayId, { status: 'live' }),
-    ).rejects.toThrow(/living costs/i);
+    ).rejects.toThrow(/Declare these before/i);
 
     // Declaring the essentials lets it open again.
     await updateHostStayConfiguration(host, stayId, { livingCosts: essentials() });
     await expect(
       updateHostStayConfiguration(host, stayId, { status: 'live' }),
     ).resolves.toBeTruthy();
+  });
+
+  it('requires the deposit to be answered (yes or no) before submission', () => {
+    const withoutDepositAnswer: LivingCosts = {
+      version: 1,
+      items: essentials().items,
+      other: [],
+      deposit: EMPTY_LIVING_COSTS.deposit,
+    };
+    expect(missingEssentialCosts(withoutDepositAnswer)).toEqual(['deposit']);
+    // Answering "no deposit" is a complete declaration — declaring is not charging.
+    expect(missingEssentialCosts(essentials())).toEqual([]);
+    // ...and so is a fully specified deposit.
+    expect(missingEssentialCosts(richCosts())).toEqual([]);
+  });
+
+  it('blocks review submission for a listing whose room has no declared area', async () => {
+    const noAreaRoom = crypto.randomUUID();
+    const noAreaStay = crypto.randomUUID();
+    await dbQuery(
+      `INSERT INTO stays (id, host_id, destination_id, slug, registration_code, title_en, title_vi,
+         subtitle_en, subtitle_vi, description_en, description_vi, neighborhood_en, neighborhood_vi,
+         exact_address, checkin_instructions_en, checkin_instructions_vi, property_type,
+         business_model, status, hero_image, gallery_images, amenities, nearby_coworking,
+         is_instant_book, cancellation_policy, kitchen_type, laundry_type, checkin_from,
+         checkout_before, default_min_nights, house_rules, workspace_summary_en,
+         workspace_summary_vi, host_bio_en, host_bio_vi, living_costs, workspace_photo_url,
+         map_x, map_y)
+       SELECT $1::uuid, s.host_id, s.destination_id, $3, 'P8-NOAREA', 'P8 area', 'P8 diện tích',
+              '', '', 'Area draft', 'Nháp diện tích', 'An Thuong', 'An Thượng', '12 Test Street',
+              'Lockbox', 'Hộp khoá', 'apartment', 'booking_flow', 'draft', s.hero_image,
+              s.gallery_images, s.amenities, s.nearby_coworking, TRUE, 'flexible', 'full',
+              'in_unit', '14:00', '12:00', 7, '{}'::jsonb, s.workspace_summary_en,
+              s.workspace_summary_vi, s.host_bio_en, s.host_bio_vi, $4::jsonb,
+              s.workspace_photo_url, s.map_x, s.map_y
+       FROM stays s WHERE s.id = $2::uuid`,
+      [noAreaStay, stayId, `p8-no-area-${noAreaStay.slice(0, 8)}`, JSON.stringify(essentials())],
+    );
+    await dbQuery(
+      `INSERT INTO stay_rooms (id, stay_id, name_en, name_vi, description_en, description_vi,
+         max_guests, beds_count, units_total, room_image, room_features)
+       VALUES ($1::uuid, $2::uuid, 'No-area room', 'Phòng thiếu diện tích', 'Room.', 'Phòng.',
+         2, 1, 1, '/images/rooms/p8-noarea.jpg', '[]'::jsonb)`,
+      [noAreaRoom, noAreaStay],
+    );
+
+    await expect(submitHostStayForReview(host, noAreaStay)).rejects.toThrow(/private area/i);
+
+    // Declaring the area (and nothing else invented) lets it go to review.
+    await dbQuery(`UPDATE stay_rooms SET area_sqm = 27 WHERE id = $1::uuid`, [noAreaRoom]);
+    await expect(submitHostStayForReview(host, noAreaStay)).resolves.toEqual({
+      status: 'pending_review',
+    });
   });
 
   it('rejects an invalid declaration on the write path', async () => {

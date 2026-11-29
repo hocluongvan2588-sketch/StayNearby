@@ -6,6 +6,7 @@ import { getConfig } from '@/lib/config';
 import { dbQuery } from '@/lib/db';
 import {
   formatArea,
+  formatAreaPrimary,
   formatCountNoun,
   formatKitchenTypeLabel,
   formatLaundryTypeLabel,
@@ -132,8 +133,8 @@ export default async function StayDetailPage({
   if (stay.sharedAreaSqm !== null && stay.sharedAreaSqm > 0) {
     overviewStats.push(
       isVi
-        ? `${formatArea(stay.sharedAreaSqm, prefs.locale)} dùng chung`
-        : `${formatArea(stay.sharedAreaSqm, prefs.locale)} shared`
+        ? `${formatAreaPrimary(stay.sharedAreaSqm)} dùng chung`
+        : `${formatAreaPrimary(stay.sharedAreaSqm)} shared`
     );
   }
 

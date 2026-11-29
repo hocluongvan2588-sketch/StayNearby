@@ -10,7 +10,7 @@ import {
 } from '@/modules/admin-rbac';
 import { releaseBookingPromotionTx } from '@/modules/bookings';
 import { buildPolicySnapshot, parseHouseRules, parsePolicySnapshot } from '@/lib/stay-policy';
-import { parseLivingCosts } from '@/lib/living-costs';
+import { missingEssentialCosts, parseLivingCosts } from '@/lib/living-costs';
 import { advanceHostLeadMilestoneTx } from '@/modules/host-lead-sync';
 import { ensureServiceRequestsForBookingTx, handleBookingCancelledForExtrasTx } from '@/modules/stay-extras';
 import { assertAdminStatusTransition } from '@/modules/listing-lifecycle';
@@ -72,6 +72,8 @@ export async function listAdminListings(filters?: {
       is_work_ready: boolean;
       moderation_reason: string;
       bookings_count: string | number;
+      living_costs: unknown;
+      rooms_missing_area: string | number;
       created_at: string;
     }>(
       `SELECT s.id, s.slug, s.title_en, s.title_vi, s.property_type, s.status,
@@ -81,6 +83,9 @@ export async function listAdminListings(filters?: {
               s.wifi_download_mbps, s.verification_tier, s.is_wifi_verified, s.is_work_ready,
               s.moderation_reason,
               COUNT(b.id) FILTER (WHERE b.booking_status = 'confirmed') AS bookings_count,
+              s.living_costs,
+              (SELECT COUNT(*) FROM stay_rooms sr
+                WHERE sr.stay_id = s.id AND COALESCE(sr.area_sqm, 0) <= 0) AS rooms_missing_area,
               s.created_at
        FROM stays s
        JOIN users u ON u.id = s.host_id
@@ -132,6 +137,10 @@ export async function listAdminListings(filters?: {
       isWorkReady: Boolean(s.is_work_ready),
       moderationReason: String(s.moderation_reason ?? ''),
       bookingsCount: toNum(s.bookings_count),
+      // P8 — moderation sees which listings are still incomplete, so a live
+      // legacy listing can be chased without silently locking it.
+      missingDeclarations: missingEssentialCosts(parseLivingCosts(s.living_costs)),
+      roomsMissingArea: toNum(s.rooms_missing_area),
       createdAt: new Date(String(s.created_at)).toISOString(),
     })),
     applications: appsRes.rows.map((a) => ({

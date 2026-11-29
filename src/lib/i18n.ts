@@ -67,20 +67,27 @@ export function formatMoneyFromVnd(
 }
 
 /**
- * P8 — area display. Vietnamese listings speak m²; English readers get ft²
- * (the underlying value is always the host's declared m², never re-measured).
+ * P8 — area display. m² is the primary unit for BOTH locales (the host declares
+ * m²; we never re-measure). Cards show m² only to save space; the English stay
+ * detail adds the ft² conversion in brackets, e.g. "45 m² (484 sq ft)".
  */
 export const SQM_PER_SQFT = 1 / 10.7639;
 
-export function formatArea(
-  sqm: number | null | undefined,
-  locale: Locale,
-  opts: { both?: boolean } = {}
-): string {
+/** Compact, m²-only label for cards and dense rows. */
+export function formatAreaPrimary(sqm: number | null | undefined): string {
   if (sqm === null || sqm === undefined || !Number.isFinite(sqm) || sqm <= 0) return '';
-  const sqft = Math.round(sqm * 10.7639);
-  if (opts.both) return `${Math.round(sqm)} m² (${sqft} ft²)`;
-  return locale === 'vi' ? `${Math.round(sqm)} m²` : `${sqft} ft²`;
+  return `${Math.round(sqm)} m²`;
+}
+
+/**
+ * Stay-detail label: Vietnamese stays in m², English adds the conversion so a
+ * reader who thinks in square feet does not have to do the maths.
+ */
+export function formatArea(sqm: number | null | undefined, locale: Locale): string {
+  const primary = formatAreaPrimary(sqm);
+  if (!primary) return '';
+  if (locale === 'vi') return primary;
+  return `${primary} (${Math.round((sqm as number) * 10.7639)} sq ft)`;
 }
 
 export function formatVndExact(amountVnd: number): string {

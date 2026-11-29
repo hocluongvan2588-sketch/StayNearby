@@ -11,7 +11,7 @@ import {
   stagePendingRevision,
 } from '@/modules/listing-revisions';
 import { clampHostMinNights, POLICY_MIN_NIGHTS } from '@/lib/business-rules';
-import { dbQuery, dbTransaction, toNum } from '@/lib/db';
+import { dbQuery, dbTransaction, toNum, type DbClient } from '@/lib/db';
 import { computeWifiNext, normalizeWifiStatus, toNumOrNull } from '@/lib/wifi-status';
 import { AppError } from '@/lib/errors';
 import { syncRoomIcalFeed } from '@/lib/ical';
@@ -31,7 +31,7 @@ import {
   serializeLivingCosts,
   validateLivingCosts,
   missingEssentialCosts,
-  livingCostLabel,
+  essentialLabel,
   computeLivingCostSummary,
   EMPTY_DEPOSIT,
   type LivingCosts,
@@ -686,6 +686,10 @@ export async function submitHostStayForReview(user: SessionUser, stayId: string)
       throw new AppError('FORBIDDEN', 'You do not own this property.');
     }
     assertHostSubmitForReview(String(stay.status));
+    // P8 — a new listing may be saved as a draft freely, but it cannot be sent
+    // for review until the mandatory facts exist. The live transition re-checks.
+    assertLivingCostsReadyForBooking(parseLivingCosts(stay.living_costs));
+    await assertStayAreaReadyForReviewTx(tx, stayId);
     if (stay.title_en.trim().length < 2 || stay.title_vi.trim().length < 2) {
       throw new AppError(
         'VALIDATION_ERROR',
@@ -935,6 +939,26 @@ function summarizeGuestPolicy(
 }
 
 /**
+ * P8 — every room type must state its own private area (m²) before review. We
+ * never derive it from another room or from the building.
+ */
+async function assertStayAreaReadyForReviewTx(tx: DbClient, stayId: string): Promise<void> {
+  const rooms = await tx.query<{ name_en: string; area_sqm: string | number | null }>(
+    `SELECT name_en, area_sqm FROM stay_rooms WHERE stay_id = $1 ORDER BY name_en ASC`,
+    [stayId]
+  );
+  if (rooms.rows.length === 0) return; // rooms are required by their own step
+  const missing = rooms.rows.filter((room) => toNum(room.area_sqm) <= 0);
+  if (missing.length === 0) return;
+  throw new AppError(
+    'VALIDATION_ERROR',
+    `Add the private area (m²) for: ${missing
+      .map((room) => String(room.name_en))
+      .join(', ')}. We never guess a room size.`
+  );
+}
+
+/**
  * P8 — a listing can be saved as a draft at any time, but it cannot be opened
  * for booking (or submitted for review) while an essential living-cost line is
  * still undeclared. We never invent a value.
@@ -942,10 +966,10 @@ function summarizeGuestPolicy(
 function assertLivingCostsReadyForBooking(costs: LivingCosts): void {
   const missing = missingEssentialCosts(costs);
   if (missing.length === 0) return;
-  const labels = missing.map((key) => livingCostLabel(key, 'en')).join(', ');
+  const labels = missing.map((key) => essentialLabel(key, 'en')).join(', ');
   throw new AppError(
     'VALIDATION_ERROR',
-    `Declare these living costs before opening the listing for booking: ${labels}. You can keep saving it as a draft.`
+    `Declare these before the listing can take bookings: ${labels}. You can keep saving it as a draft.`
   );
 }
 
