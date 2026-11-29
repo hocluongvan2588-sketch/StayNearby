@@ -98,6 +98,7 @@ export interface HostOpsBooking {
   services: HostOpsServiceItem[];
   supportOpen: number;
   extension: { status: string; requestedCheckOut: string; quotedTotalVnd: number } | null;
+  /** Set when the extension already holds the room (host approved, guest paying). */
 }
 
 export interface HostOpsStay {
@@ -127,6 +128,28 @@ export interface HostOperationsData {
   inStay: HostOpsBooking[];
   departing: HostOpsBooking[];
   tasks: HostOpsTask[];
+  /** P5B: extension requests waiting for the host (decision) or the guest (payment). */
+  extensionRequests: HostOpsExtensionRequest[];
+}
+
+export interface HostOpsExtensionRequest {
+  id: string;
+  bookingId: string;
+  bookingCode: string;
+  guestName: string;
+  stayTitleEn: string;
+  stayTitleVi: string;
+  status: 'pending_host' | 'awaiting_payment';
+  oldCheckOut: string;
+  requestedCheckOut: string;
+  nights: number;
+  rentVnd: number;
+  feeVnd: number;
+  totalVnd: number;
+  guestNote: string;
+  holdExpiresAt: string | null;
+  hostResponseDueAt: string | null;
+  createdAt: string;
 }
 
 const ACTIVE_STATUSES = [
@@ -324,7 +347,7 @@ export async function getHostOperationsData(
      FROM stay_extension_requests e
      JOIN bookings b ON b.id = e.booking_id
      JOIN stays s ON s.id = b.stay_id
-     WHERE s.host_id = $1 AND e.status IN ('requested','approved')`,
+     WHERE s.host_id = $1 AND e.status IN ('pending_host','awaiting_payment')`,
     [user.id],
   );
   const extensionByBooking = new Map(
@@ -542,7 +565,7 @@ export async function getHostOperationsData(
   for (const booking of bookings) {
     // A pending request on a stay that is already closed is history, not work.
     if (
-      booking.extension?.status === 'requested' &&
+      booking.extension?.status === 'pending_host' &&
       !booking.checkoutConfirmedAt &&
       (isInHouse(booking) || isUpcoming(booking))
     ) {
@@ -637,6 +660,23 @@ export async function getHostOperationsData(
     return a.createdAt < b.createdAt ? -1 : 1;
   });
 
+  const extensionRequestsRes = await dbQuery<Record<string, unknown>>(
+    `SELECT e.id, e.booking_id, e.status, e.old_check_out, e.requested_check_out,
+            e.extension_nights, e.rent_vnd, e.fee_vnd, e.quoted_total_vnd, e.guest_note,
+            e.hold_expires_at, e.host_response_due_at, e.created_at,
+            b.booking_code, b.check_in, s.title_en AS stay_title_en, s.title_vi AS stay_title_vi,
+            g.full_name AS guest_name
+     FROM stay_extension_requests e
+     JOIN bookings b ON b.id = e.booking_id
+     JOIN stays s ON s.id = b.stay_id
+     JOIN users g ON g.id = b.guest_id
+     WHERE s.host_id = $1
+       AND e.status IN ('pending_host', 'awaiting_payment')
+       AND ($2::uuid IS NULL OR s.id = $2::uuid)
+     ORDER BY CASE e.status WHEN 'pending_host' THEN 0 ELSE 1 END, e.created_at ASC`,
+    [user.id, stayFilter],
+  );
+
   return {
     today,
     activeStayId: stayFilter,
@@ -662,5 +702,24 @@ export async function getHostOperationsData(
     inStay,
     departing,
     tasks,
+    extensionRequests: extensionRequestsRes.rows.map((e) => ({
+      id: String(e.id),
+      bookingId: String(e.booking_id),
+      bookingCode: String(e.booking_code ?? ''),
+      guestName: String(e.guest_name ?? ''),
+      stayTitleEn: String(e.stay_title_en ?? ''),
+      stayTitleVi: String(e.stay_title_vi ?? ''),
+      status: String(e.status) === 'awaiting_payment' ? 'awaiting_payment' : 'pending_host',
+      oldCheckOut: dateOnly(e.old_check_out as string | Date),
+      requestedCheckOut: dateOnly(e.requested_check_out as string | Date),
+      nights: toNum(e.extension_nights),
+      rentVnd: toNum(e.rent_vnd),
+      feeVnd: toNum(e.fee_vnd),
+      totalVnd: toNum(e.quoted_total_vnd),
+      guestNote: String(e.guest_note ?? ''),
+      holdExpiresAt: iso(e.hold_expires_at as string | Date | null),
+      hostResponseDueAt: iso(e.host_response_due_at as string | Date | null),
+      createdAt: iso(e.created_at as string | Date) ?? nowIso,
+    })),
   };
 }

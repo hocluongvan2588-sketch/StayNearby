@@ -594,15 +594,20 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
         units_total: number;
         booked_units: number;
         blocked_units: number;
+        held_units: number;
       }>(
-        `SELECT rnl.room_id, sr.units_total, rnl.booked_units, rnl.blocked_units
+        `SELECT rnl.room_id, sr.units_total, rnl.booked_units, rnl.blocked_units,
+                COALESCE(rnl.held_units, 0) AS held_units
          FROM room_night_locks rnl
          JOIN stay_rooms sr ON sr.id = rnl.room_id
          WHERE rnl.stay_date >= $1::date AND rnl.stay_date < $2::date`,
         [filters.checkIn, checkOut]
       );
       for (const lock of locksRes.rows) {
-        if (toNum(lock.booked_units) + toNum(lock.blocked_units) >= toNum(lock.units_total)) {
+        if (
+          toNum(lock.booked_units) + toNum(lock.blocked_units) + toNum(lock.held_units) >=
+          toNum(lock.units_total)
+        ) {
           unavailableRoomIds.add(lock.room_id);
         }
       }
@@ -761,10 +766,12 @@ export async function getStayDetailBySlug(slug: string): Promise<StayDetail | nu
       stay_date: string | Date;
       booked_units: number;
       blocked_units: number;
+      held_units: number;
       custom_nightly_vnd: string | number | null;
       min_nights: number | null;
     }>(
-      `SELECT room_id, stay_date, booked_units, blocked_units, custom_nightly_vnd, min_nights
+      `SELECT room_id, stay_date, booked_units, blocked_units, COALESCE(held_units, 0) AS held_units,
+              custom_nightly_vnd, min_nights
        FROM room_night_locks
        WHERE room_id = ANY($1::uuid[]) AND stay_date >= $2::date AND stay_date <= $3::date`,
       [roomsRes.rows.map((rm) => String(rm.id)), today, horizon]
@@ -917,7 +924,9 @@ export async function getStayDetailBySlug(slug: string): Promise<StayDetail | nu
     const unitsTotal = toNum(rm.units_total, 1);
     const roomLocks = locksRes.rows.filter((l) => l.room_id === String(rm.id));
     const unavailableDates = roomLocks
-      .filter((l) => toNum(l.booked_units) + toNum(l.blocked_units) >= unitsTotal)
+      .filter(
+        (l) => toNum(l.booked_units) + toNum(l.blocked_units) + toNum(l.held_units) >= unitsTotal,
+      )
       .map((l) =>
         l.stay_date instanceof Date
           ? l.stay_date.toISOString().slice(0, 10)

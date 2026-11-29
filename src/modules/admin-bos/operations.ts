@@ -460,7 +460,7 @@ export async function getBookingDetail360(actor: AdminActorContext, bookingId: s
       [bookingId]
     ),
     dbQuery(
-      `SELECT id, provider, method, amount_vnd, status, external_ref, paid_at, created_at
+      `SELECT id, provider, mode, amount_vnd, status, reference_code, paid_at, created_at
        FROM payment_transactions WHERE booking_id = $1 ORDER BY created_at DESC`,
       [bookingId]
     ),

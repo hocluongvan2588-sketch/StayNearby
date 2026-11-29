@@ -19,6 +19,7 @@ interface GatewayCheckoutPanelProps {
   purpose: PaymentPurpose;
   amountVnd: number;
   bookingId?: string;
+  extensionRequestId?: string;
   vatTaxId?: string;
   title: string;
   subtitle: string;
@@ -29,6 +30,7 @@ export function GatewayCheckoutPanel({
   purpose,
   amountVnd,
   bookingId,
+  extensionRequestId,
   vatTaxId,
   title,
   subtitle,
@@ -76,6 +78,7 @@ export function GatewayCheckoutPanel({
           purpose,
           provider,
           bookingId,
+          extensionRequestId,
           vatTaxId,
         }),
       });

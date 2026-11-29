@@ -446,7 +446,7 @@ describe('Host operations data', () => {
 
     await dbQuery(
       `INSERT INTO stay_extension_requests (id, booking_id, requested_check_out, status, quoted_total_vnd)
-       VALUES ($1,$2,$3::date,'requested',4200000)`,
+       VALUES ($1,$2,$3::date,'pending_host',4200000)`,
       [crypto.randomUUID(), booking.id, addDaysIso(today(), 4)],
     );
     data = await getHostOperationsData(host);

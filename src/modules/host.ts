@@ -1690,20 +1690,27 @@ export async function toggleHostRoomBlock(
       [crypto.randomUUID(), roomId, stayDate]
     );
 
-    const lockRes = await tx.query<{ id: string; booked_units: number; blocked_units: number }>(
-      'SELECT id, booked_units, blocked_units FROM room_night_locks WHERE room_id = $1 AND stay_date = $2::date FOR UPDATE',
+    const lockRes = await tx.query<{
+      id: string;
+      booked_units: number;
+      blocked_units: number;
+      held_units: number;
+    }>(
+      `SELECT id, booked_units, blocked_units, COALESCE(held_units, 0) AS held_units
+       FROM room_night_locks WHERE room_id = $1 AND stay_date = $2::date FOR UPDATE`,
       [roomId, stayDate]
     );
     const lock = lockRes.rows[0];
     const unitsTotal = toNum(rm.units_total, 1);
+    const usedUnits = toNum(lock.booked_units) + toNum(lock.held_units);
 
     if (block) {
-      if (toNum(lock.booked_units) >= unitsTotal) {
+      if (usedUnits >= unitsTotal) {
         throw new AppError('CONFLICT', 'Cannot block date because all units are booked by guests.');
       }
       await tx.query(
         'UPDATE room_night_locks SET blocked_units = $1 WHERE id = $2',
-        [Math.max(1, unitsTotal - toNum(lock.booked_units)), lock.id]
+        [Math.max(1, unitsTotal - usedUnits), lock.id]
       );
     } else {
       await tx.query('UPDATE room_night_locks SET blocked_units = 0 WHERE id = $1', [lock.id]);

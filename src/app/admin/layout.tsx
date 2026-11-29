@@ -1,6 +1,7 @@
 import { getCurrentUser } from '@/lib/auth/session';
 import { getAdminActorContext, type AdminModuleKey } from '@/modules/admin-rbac';
-import { getOverviewDashboardData, listAdminTasks, listSupportTickets } from '@/modules/admin-bos';
+import { listAdminTasks, listSupportTickets } from '@/modules/admin-bos';
+import { getAdminOperationsData } from '@/modules/admin-ops';
 import { AdminShell } from '@/components/admin/AdminShell';
 
 export const dynamic = 'force-dynamic';
@@ -35,9 +36,9 @@ export default async function AdminLayout({
     .filter((p) => p.actions.includes('view'))
     .map((p) => p.moduleKey) as AdminModuleKey[];
 
-  const [overview, tickets, tasksData] = await Promise.all([
+  const [operations, tickets, tasksData] = await Promise.all([
     allowedModules.includes('overview')
-      ? getOverviewDashboardData(actor, 90)
+      ? getAdminOperationsData(actor, { limit: 1 })
       : Promise.resolve(null),
     allowedModules.includes('support')
       ? listSupportTickets(actor, { status: 'open' })
@@ -53,7 +54,7 @@ export default async function AdminLayout({
       roleName={actor.roleName}
       allowedModules={allowedModules}
       badges={{
-        attentionCount: overview?.requiresAttention.length ?? 0,
+        attentionCount: operations?.summary.open ?? 0,
         openTicketsCount: tickets.length,
         pendingTasksCount: tasksData.tasks.length,
       }}
