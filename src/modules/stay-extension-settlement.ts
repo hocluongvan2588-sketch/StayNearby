@@ -277,10 +277,32 @@ export async function settleExtensionPaymentTx(
 
   const feeVnd = toNum(ext.fee_vnd);
   if (typeof params.paidAmountVnd === 'number' && params.paidAmountVnd > 0 && params.paidAmountVnd < feeVnd) {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      `Received payment (${params.paidAmountVnd}) is below the extension fee (${feeVnd}).`,
+    // Partial payment: the extension can never be confirmed. Release the hold,
+    // close the request and refund exactly what arrived (P6 §4 money integrity).
+    if (ext.status === 'awaiting_payment') {
+      await releaseHoldTx(tx, ext, booking);
+      await tx.query(
+        `UPDATE stay_extension_requests
+         SET status = 'expired', cancelled_reason = 'underpaid_on_payment', expired_at = NOW(), updated_at = NOW()
+         WHERE id = $1 AND status = 'awaiting_payment'`,
+        [ext.id],
+      );
+    }
+    const refund = await queueRefundTx(
+      tx,
+      ext,
+      booking,
+      params.transactionId,
+      params.paidAmountVnd,
+      `Partial extension payment received (${params.paidAmountVnd} of ${feeVnd} VND); the extension was not confirmed and the transfer must be refunded.`,
     );
+    return {
+      outcome: 'refund_required',
+      extensionId: ext.id,
+      bookingId: booking.id,
+      refundRequestId: refund.refundRequestId,
+      queuedNotifications: refund.queuedNotifications,
+    };
   }
 
   const holdExpired = !ext.hold_expires_at || new Date(ext.hold_expires_at).getTime() <= Date.now();

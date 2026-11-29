@@ -10,7 +10,7 @@ import {
   clampStayNights,
 } from '@/lib/business-rules';
 import { addDaysIso, getTodayIsoVietnam } from '@/lib/dates';
-import { formatCountNoun, formatNightsLabel } from '@/lib/i18n';
+import { formatCountNoun, formatNightsLabel, formatStayDateLabel } from '@/lib/i18n';
 import type { DestinationSummary, LifestyleItem, StayCardItem } from '@/modules/catalog';
 import { usePreferences } from './PreferencesProvider';
 import { PaginatedStayGrid } from './PaginatedStayGrid';
@@ -102,8 +102,8 @@ export function SearchStaysClient({
           </h1>
           <p className="mt-1.5 text-sm text-[#53635D]">
             {isVi
-              ? `Nhận phòng ${filters.checkIn}. Tùy chỉnh theo thành phố, phong cách, tiện nghi sinh hoạt hoặc không gian làm việc.`
-              : `Check-in ${filters.checkIn}. Refine by city, travel style, home comforts, or optional remote-work setup.`}
+              ? `Nhận phòng ${formatStayDateLabel(filters.checkIn, locale)}. Tùy chỉnh theo thành phố, phong cách, tiện nghi sinh hoạt hoặc không gian làm việc.`
+              : `Check-in ${formatStayDateLabel(filters.checkIn, locale)}. Refine by city, travel style, home comforts, or optional remote-work setup.`}
           </p>
         </div>
 

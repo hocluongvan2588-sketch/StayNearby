@@ -86,12 +86,52 @@ async function rawQuery<T extends DbRow = DbRow>(
   };
 }
 
+/**
+ * Production safety (P6 §5): demo fixtures must never land in production.
+ *
+ * - Migrations run automatically only outside production, or when
+ *   `DB_AUTO_MIGRATE=1` is set explicitly (one-off deploys).
+ * - The demo seed (hosts, stays, bookings, demo logins) runs only outside
+ *   production, or when `DB_SEED_DEMO=1` is set explicitly.
+ * Production/staging must run `npm run db:migrate` and bootstrap the first
+ * admin themselves; an empty database fails loudly instead of self-seeding.
+ */
+export function resolveBootstrapFlags(): { autoMigrate: boolean; allowDemoSeed: boolean; isProduction: boolean } {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const flag = (name: string) => process.env[name]?.trim();
+  const autoMigrate =
+    flag('DB_AUTO_MIGRATE') === '1' || (flag('DB_AUTO_MIGRATE') !== '0' && !isProduction);
+  const allowDemoSeed =
+    flag('DB_SEED_DEMO') === '1' || (flag('DB_SEED_DEMO') !== '0' && !isProduction);
+  return { autoMigrate, allowDemoSeed, isProduction };
+}
+
+async function assertSchemaPresent(): Promise<void> {
+  const res = await rawQuery<{ bookings: string | null }>(
+    "SELECT to_regclass('public.bookings')::text AS bookings"
+  );
+  if (!res.rows[0]?.bookings) {
+    const err = new Error(
+      'Database is not migrated. Run `npm run db:migrate` (and bootstrap the first admin) before starting the app.',
+    );
+    (err as Error & { code?: string }).code = 'DB_NOT_MIGRATED';
+    throw err;
+  }
+}
+
 export async function ensureDbReady(): Promise<void> {
   if (isInDbBootstrap()) return;
   if (!dbState.readyPromise) {
     dbState.readyPromise = runWithDbBootstrap(async () => {
-      const { runMigrations } = await import('./migrate');
-      await runMigrations();
+      const { autoMigrate, allowDemoSeed } = resolveBootstrapFlags();
+
+      if (autoMigrate) {
+        const { runMigrations } = await import('./migrate');
+        await runMigrations();
+      }
+      await assertSchemaPresent();
+
+      if (!allowDemoSeed) return;
 
       const destCount = await rawQuery<{ count: string | number }>(
         'SELECT COUNT(*) AS count FROM destinations'
