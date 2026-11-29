@@ -16,6 +16,7 @@ import {
 import { AppError } from '@/lib/errors';
 import { calculateCancellationOutcome, calculateStayQuote } from '@/lib/pricing';
 import { buildPolicySnapshot, parseHouseRules, parsePolicySnapshot } from '@/lib/stay-policy';
+import { parseLivingCosts } from '@/lib/living-costs';
 import { refundGatewayTransactionIfLive } from '@/lib/stripe-refund';
 import { advanceHostLeadMilestoneTx } from '@/modules/host-lead-sync';
 import { dispatchBookingLockedNotifications } from '@/modules/notifications';
@@ -359,6 +360,7 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
       pet_friendly: boolean;
       checkin_from: string | null;
       checkout_before: string | null;
+      living_costs: unknown;
       room_id: string;
       max_guests: number;
       units_total: number;
@@ -376,7 +378,7 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
       `SELECT s.id AS stay_id, s.host_id, s.status, s.business_model,
               s.is_instant_book, s.default_min_nights,
               s.cancellation_policy, s.house_rules, s.pet_friendly,
-              s.checkin_from, s.checkout_before,
+              s.checkin_from, s.checkout_before, s.living_costs,
               r.id AS room_id, r.max_guests, r.units_total,
               p.id AS pkg_id, p.is_listed, p.valid_from, p.valid_to,
               p.wholesale_7_vnd, p.wholesale_14_vnd, p.wholesale_21_vnd, p.wholesale_30_vnd,
@@ -648,6 +650,11 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
             checkinFrom: meta.checkin_from ?? '',
             checkoutBefore: meta.checkout_before ?? '',
             minNights: toNum(meta.default_min_nights) || input.nights,
+            // P8 — the snapshot freezes the declared costs and the exact
+            // nights/guests used, so a later host edit never rewrites it.
+            livingCosts: parseLivingCosts(meta.living_costs),
+            nights: input.nights,
+            guests: input.guestsCount,
             cancellationPolicy: meta.cancellation_policy,
             payment: {
               onlineVnd: quote.feeOnlineVnd,

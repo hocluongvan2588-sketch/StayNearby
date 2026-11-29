@@ -66,6 +66,23 @@ export function formatMoneyFromVnd(
   return formatted;
 }
 
+/**
+ * P8 — area display. Vietnamese listings speak m²; English readers get ft²
+ * (the underlying value is always the host's declared m², never re-measured).
+ */
+export const SQM_PER_SQFT = 1 / 10.7639;
+
+export function formatArea(
+  sqm: number | null | undefined,
+  locale: Locale,
+  opts: { both?: boolean } = {}
+): string {
+  if (sqm === null || sqm === undefined || !Number.isFinite(sqm) || sqm <= 0) return '';
+  const sqft = Math.round(sqm * 10.7639);
+  if (opts.both) return `${Math.round(sqm)} m² (${sqft} ft²)`;
+  return locale === 'vi' ? `${Math.round(sqm)} m²` : `${sqft} ft²`;
+}
+
 export function formatVndExact(amountVnd: number): string {
   return `${Math.round(amountVnd).toLocaleString('vi-VN')} ₫`;
 }

@@ -10,7 +10,7 @@ import {
   Star,
   Wifi,
 } from 'lucide-react';
-import { formatCountNoun, formatPropertyTypeLabel } from '@/lib/i18n';
+import { formatArea, formatCountNoun, formatPropertyTypeLabel } from '@/lib/i18n';
 import type { StayCardItem } from '@/modules/catalog';
 import { usePreferences } from './PreferencesProvider';
 import { useAuthedAction } from './AuthProvider';
@@ -76,6 +76,10 @@ export function StayCard({
   // Desktop meta line: property type + capacity only. Amenities, badges and
   // cancellation terms are detail-page material, not card noise.
   const metaBits: string[] = [formatPropertyTypeLabel(stay.propertyType, locale)];
+  // P8 — the private area of the room type this card presents. Only a real
+  // declared figure is shown; a missing area stays silent (never "0 m²").
+  const areaLabel = formatArea(stay.areaSqm, locale);
+  if (areaLabel) metaBits.push(areaLabel);
   if (stay.maxGuests > 0) {
     metaBits.push(
       formatCountNoun(stay.maxGuests, 'guest', 'guests', 'khách', locale)

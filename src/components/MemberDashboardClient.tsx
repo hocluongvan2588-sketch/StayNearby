@@ -1162,6 +1162,8 @@ export function MemberDashboardClient({
                           checkOut={b.checkOut}
                           extensions={b.extensions ?? []}
                           canRequest
+                          policy={b.policySnapshot}
+                          guests={b.guestsCount ?? 1}
                           onChanged={() => router.refresh()}
                         />
                       )}

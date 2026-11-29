@@ -34,6 +34,7 @@ import {
 } from '@/components/listing-form';
 import type { DestinationSummary } from '@/modules/catalog';
 import type { HostStayRoomItem, HostStaySummary } from '@/modules/host';
+import { LivingCostsEditor } from '@/components/host/LivingCostsEditor';
 import {
   TOTAL_WIZARD_STEPS,
   WIZARD_STEPS,
@@ -444,6 +445,7 @@ export function HostListingWizardCreateClient({
         maxGuests: 2,
         bedsCount: 1,
         unitsTotal: 1,
+        areaSqm: null,
         roomImage: formRef.current.heroImage,
         roomFeatures: [],
         icalUrl: '',
@@ -1061,47 +1063,28 @@ export function HostListingWizardCreateClient({
 
             <div className="space-y-3 border-t border-[#E5DFD3] pt-4">
               <div className="text-sm font-semibold text-[#17221E]">
-                {isVi ? 'Điều kiện thuê dài ngày' : 'Long-stay rental conditions'}
+                {isVi ? 'Chi phí sinh hoạt, cọc & trực tiếp' : 'Living costs, deposit & fees'}
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <ListingSelect
-                  label={isVi ? 'Điện & nước' : 'Electricity & water'}
-                  value={form.utilitiesIncluded === null ? '' : form.utilitiesIncluded ? 'yes' : 'no'}
-                  onChange={(v) =>
-                    updateForm({ utilitiesIncluded: v === 'yes' ? true : v === 'no' ? false : null })
-                  }
-                  options={[
-                    { value: '', label: isVi ? 'Chưa quy định' : 'Not stated' },
-                    { value: 'yes', label: isVi ? 'Đã bao gồm' : 'Included in the rent' },
-                    { value: 'no', label: isVi ? 'Tính riêng' : 'Billed separately' },
-                  ]}
-                />
-                <ListingInput
-                  label={isVi ? 'Ghi chú điện nước' : 'Utilities note'}
-                  value={form.utilitiesNote}
-                  onChange={(v) => updateForm({ utilitiesNote: v })}
-                  placeholder={isVi ? 'Điện 4.000đ/kWh' : 'Electricity 4,000 VND/kWh'}
-                />
-                <ListingInput
-                  label={isVi ? 'Tiền cọc hoàn lại (VND)' : 'Refundable deposit (VND)'}
-                  value={form.securityDepositVnd ? String(form.securityDepositVnd) : ''}
-                  onChange={(v) => updateForm({ securityDepositVnd: Number(v) || 0 })}
-                  type="number"
-                  min={0}
-                />
-                <ListingInput
-                  label={isVi ? 'Ghi chú tiền cọc' : 'Deposit note'}
-                  value={form.depositNote}
-                  onChange={(v) => updateForm({ depositNote: v })}
-                />
-                <ListingInput
-                  label={isVi ? 'Vệ sinh định kỳ' : 'Regular cleaning'}
-                  value={form.cleaningSchedule}
-                  onChange={(v) => updateForm({ cleaningSchedule: v })}
-                  placeholder={isVi ? 'Hàng tuần, đã gồm trong giá' : 'Weekly, included'}
-                  className="sm:col-span-2"
-                />
-              </div>
+              <LivingCostsEditor
+                value={form.livingCosts}
+                onChange={(next: typeof form.livingCosts) => updateForm({ livingCosts: next })}
+                locale={locale}
+              />
+              <ListingInput
+                label={isVi ? 'Diện tích không gian dùng chung (m²)' : 'Shared space area (m²)'}
+                value={form.sharedAreaSqm === null ? '' : String(form.sharedAreaSqm)}
+                onChange={(v) =>
+                  updateForm({ sharedAreaSqm: v.trim() === '' ? null : Number(v) })
+                }
+                type="number"
+                min={0}
+                max={5000}
+                hint={
+                  isVi
+                    ? 'Chỉ diện tích dùng chung. Diện tích riêng khai ở bước Phòng.'
+                    : 'Shared areas only. Private room area is declared in the Rooms step.'
+                }
+              />
             </div>
           </div>
         )}

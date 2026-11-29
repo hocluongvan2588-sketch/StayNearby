@@ -13,6 +13,11 @@ import type {
   CancellationPolicyValue,
 } from '@/lib/listing-options';
 import type { HostStaySummary } from '@/modules/host';
+import {
+  EMPTY_LIVING_COSTS,
+  validateLivingCosts,
+  type LivingCosts,
+} from '@/lib/living-costs';
 
 /**
  * New listing wizard (Phase 3) — pure step logic shared by the wizard UI and
@@ -101,11 +106,10 @@ export interface WizardFormState {
   visitorsAllowed: boolean | null;
   overnightGuestsAllowed: boolean | null;
   additionalRules: string;
-  utilitiesIncluded: boolean | null;
-  utilitiesNote: string;
-  securityDepositVnd: number;
-  depositNote: string;
-  cleaningSchedule: string;
+  /** P8 — declared living costs, deposit and extras (single source of truth). */
+  livingCosts: LivingCosts;
+  /** P8 — shared space the guest can use (m²), null = chưa khai báo. */
+  sharedAreaSqm: number | null;
   cancellationPolicy: CancellationPolicyValue;
   isInstantBook: boolean;
   defaultMinNights: number;
@@ -149,11 +153,8 @@ export function initialWizardState(stay: HostStaySummary | null): WizardFormStat
       visitorsAllowed: null,
       overnightGuestsAllowed: null,
       additionalRules: '',
-      utilitiesIncluded: null,
-      utilitiesNote: '',
-      securityDepositVnd: 0,
-      depositNote: '',
-      cleaningSchedule: '',
+      livingCosts: EMPTY_LIVING_COSTS,
+      sharedAreaSqm: null,
       smokingAllowed: false,
       partiesAllowed: false,
       petsNote: '',
@@ -202,13 +203,10 @@ export function initialWizardState(stay: HostStaySummary | null): WizardFormStat
     visitorsAllowed: stay.houseRules.visitorsAllowed,
     overnightGuestsAllowed: stay.houseRules.overnightGuestsAllowed,
     additionalRules: stay.houseRules.additionalRules,
-    utilitiesIncluded: stay.houseRules.utilitiesIncluded,
-    utilitiesNote: stay.houseRules.utilitiesNote,
-    securityDepositVnd: stay.houseRules.securityDepositVnd,
-    depositNote: stay.houseRules.depositNote,
-    cleaningSchedule: stay.houseRules.cleaningSchedule,
     cancellationPolicy: stay.cancellationPolicy,
     isInstantBook: stay.isInstantBook,
+    livingCosts: stay.livingCosts ?? EMPTY_LIVING_COSTS,
+    sharedAreaSqm: stay.sharedAreaSqm ?? null,
     defaultMinNights: clampHostMinNights(stay.defaultMinNights || 7),
   };
 }
@@ -386,14 +384,15 @@ export function validateWizardStep(
           visitorsAllowed: state.visitorsAllowed,
           overnightGuestsAllowed: state.overnightGuestsAllowed,
           additionalRules: state.additionalRules.trim() || undefined,
-          utilitiesIncluded: state.utilitiesIncluded,
-          utilitiesNote: state.utilitiesNote.trim() || undefined,
-          securityDepositVnd: state.securityDepositVnd || undefined,
-          depositNote: state.depositNote.trim() || undefined,
-          cleaningSchedule: state.cleaningSchedule.trim() || undefined,
         },
+        livingCosts: state.livingCosts as unknown as Record<string, unknown>,
       });
-      return r.success ? null : firstSchemaError(r.error.issues);
+      if (!r.success) return firstSchemaError(r.error.issues);
+      // Living costs are validated semantically (same module as the server).
+      const issues = validateLivingCosts(state.livingCosts);
+      return issues.length > 0
+        ? { en: issues[0].en, vi: issues[0].vi }
+        : null;
     }
     case 'policies': {
       const r = listingPoliciesStepSchema.safeParse({
@@ -505,12 +504,9 @@ export function wizardStepPatchPayload(
           visitorsAllowed: state.visitorsAllowed,
           overnightGuestsAllowed: state.overnightGuestsAllowed,
           ...(state.additionalRules.trim() ? { additionalRules: state.additionalRules } : {}),
-          utilitiesIncluded: state.utilitiesIncluded,
-          ...(state.utilitiesNote.trim() ? { utilitiesNote: state.utilitiesNote } : {}),
-          ...(state.securityDepositVnd > 0 ? { securityDepositVnd: state.securityDepositVnd } : {}),
-          ...(state.depositNote.trim() ? { depositNote: state.depositNote } : {}),
-          ...(state.cleaningSchedule.trim() ? { cleaningSchedule: state.cleaningSchedule } : {}),
         },
+        livingCosts: state.livingCosts,
+        sharedAreaSqm: state.sharedAreaSqm,
       };
     case 'policies':
       return {

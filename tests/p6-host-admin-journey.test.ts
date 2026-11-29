@@ -175,7 +175,7 @@ describe('P6 host journey', () => {
   it('3. approving an extension creates one task and confirming it clears the task', async () => {
     const row = await bookingRow(bookingId);
     const newCheckOut = addDaysIso(fmt(row.check_out), 2);
-    const created = await createStayExtensionRequest(guest, bookingId, { requestedCheckOut: newCheckOut });
+    const created = await createStayExtensionRequest(guest, bookingId, { acceptedPolicy: true, requestedCheckOut: newCheckOut });
     extensionId = created.extension.id;
 
     let ops = await getHostOperationsData(host);

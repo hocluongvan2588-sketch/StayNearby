@@ -5,6 +5,9 @@ import { CalendarPlus, Loader2 } from 'lucide-react';
 import { localizeGuestError } from '@/lib/error-copy';
 import { addDaysIso } from '@/lib/dates';
 import { formatStayDateLabel } from '@/lib/i18n';
+import { computeLivingCostSummary } from '@/lib/living-costs';
+import type { StayPolicyInput } from '@/lib/stay-policy';
+import { StayPolicyButton } from './StayPolicyGroups';
 import { GatewayCheckoutPanel } from './GatewayCheckoutPanel';
 import { usePreferences } from './PreferencesProvider';
 
@@ -102,6 +105,8 @@ export function StayExtensionPanel({
   checkOut,
   extensions,
   canRequest,
+  policy,
+  guests = 1,
   onChanged,
 }: {
   bookingId: string;
@@ -109,6 +114,9 @@ export function StayExtensionPanel({
   checkOut: string;
   extensions: StayExtensionSummary[];
   canRequest: boolean;
+  /** P8 — the policy agreed on the original booking (from its snapshot). */
+  policy?: StayPolicyInput | null;
+  guests?: number;
   onChanged: () => void;
 }) {
   const { locale, formatMoney } = usePreferences();
@@ -132,6 +140,8 @@ export function StayExtensionPanel({
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<'quote' | 'submit' | 'confirm' | 'cancel' | null>(null);
   const [error, setError] = useState('');
+  // P8 — re-confirmation is explicit and never pre-ticked.
+  const [policyAck, setPolicyAck] = useState(false);
 
   async function loadQuote() {
     setBusy('quote');
@@ -153,13 +163,25 @@ export function StayExtensionPanel({
   }
 
   async function submitRequest() {
+    if (!policyAck) {
+      setError(
+        isVi
+          ? 'Vui lòng đọc và tích xác nhận chi phí, nội quy và điều kiện cho những đêm gia hạn.'
+          : 'Please tick the box confirming the costs, rules and terms for the extra nights.',
+      );
+      return;
+    }
     setBusy('submit');
     setError('');
     try {
       const res = await fetch(`/api/bookings/${bookingId}/extension`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestedCheckOut: newCheckOut, guestNote: note }),
+        body: JSON.stringify({
+          requestedCheckOut: newCheckOut,
+          guestNote: note,
+          acceptedPolicy: true,
+        }),
       });
       const json = await res.json();
       if (!json.ok) {
@@ -411,10 +433,62 @@ export function StayExtensionPanel({
                         placeholder={isVi ? 'Ghi chú cho chủ nhà (không bắt buộc)' : 'Note for the host (optional)'}
                         className="w-full rounded-xl border border-[#E5DFD3] px-3 py-2"
                       />
+                      <div className="rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] p-3 text-[11px] text-[#53635D]">
+                        <div className="font-semibold text-[#17221E]">
+                          {isVi ? 'Chi phí áp dụng cho kỳ lưu trú mới' : 'Costs for the extended stay'}
+                        </div>
+                        <p className="mt-1">
+                          {isVi
+                            ? 'Các khoản bắt buộc và nội quy của đơn gốc vẫn áp dụng, tính lại theo tổng số đêm mới. Kỳ lưu trú đã xác nhận không bị sửa hồi tố.'
+                            : 'The original booking’s mandatory fees and house rules still apply, recalculated on the new total nights. Nothing already confirmed is changed retroactively.'}
+                        </p>
+                        {policy ? (
+                          <>
+                            <ul className="mt-2 space-y-1">
+                              {computeLivingCostSummary(
+                                policy.livingCosts ?? { version: 1, items: {}, other: [], deposit: { required: null, amountVnd: null, payWhen: null, method: null, deductionNoteEn: '', deductionNoteVi: '', refundWithinDays: null } },
+                                { nights: quote?.quote.nights ? quote.quote.nights : 1, guests },
+                                locale,
+                              )
+                                .lines.filter((line) => line.kind !== 'not_applicable')
+                                .map((line) => (
+                                  <li key={line.key}>
+                                    <span className="font-medium text-[#17221E]">
+                                      {isVi ? line.labelVi : line.labelEn}
+                                    </span>
+                                    {' · '}
+                                    {isVi ? line.detailVi : line.detailEn}
+                                  </li>
+                                ))}
+                            </ul>
+                            <div className="mt-1.5">
+                              <StayPolicyButton
+                                policy={policy}
+                                locale={locale}
+                                label={isVi ? 'Xem nội quy & điều kiện đầy đủ' : 'Read the full rules & terms'}
+                              />
+                            </div>
+                          </>
+                        ) : null}
+                        <label className="mt-2 flex items-start gap-2 font-medium text-[#17221E]">
+                          <input
+                            type="checkbox"
+                            checked={policyAck}
+                            onChange={(event) => setPolicyAck(event.target.checked)}
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-[#164E3F]"
+                            data-testid="extension-policy-ack"
+                          />
+                          <span>
+                            {isVi
+                              ? 'Tôi đã đọc và đồng ý với nội quy, điều kiện thuê và các khoản chi phí cho những đêm gia hạn.'
+                              : 'I have read and agree to the house rules, rental terms and costs for the extra nights.'}
+                          </span>
+                        </label>
+                      </div>
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
-                          disabled={busy !== null}
+                          disabled={busy !== null || !policyAck}
                           onClick={submitRequest}
                           className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#C25E28] px-4 py-2 font-bold text-white disabled:opacity-60"
                         >

@@ -39,11 +39,6 @@ const EMPTY_RULES: HostHouseRules = {
   visitorsAllowed: null,
   overnightGuestsAllowed: null,
   additionalRules: '',
-  utilitiesIncluded: null,
-  utilitiesNote: '',
-  securityDepositVnd: 0,
-  depositNote: '',
-  cleaningSchedule: '',
 };
 
 let tempDir: string;
@@ -125,15 +120,14 @@ describe('P7 policy vocabulary', () => {
     const serialized = serializeHouseRules({
       ...EMPTY_RULES,
       visitorsAllowed: false,
-      utilitiesIncluded: true,
-      securityDepositVnd: 2500000,
     });
     expect(serialized.visitorsAllowed).toBe(false);
-    expect(serialized.utilitiesIncluded).toBe(true);
-    expect(serialized.securityDepositVnd).toBe(2500000);
     // Unset text fields are not persisted as empty strings.
     expect(serialized.additionalRules).toBeUndefined();
-    expect(serialized.utilitiesNote).toBeUndefined();
+    // P8: utilities/deposit left the house-rules blob for the living-costs
+    // declaration; they must never leak back into the JSONB.
+    expect(serialized.utilitiesIncluded).toBeUndefined();
+    expect(serialized.securityDepositVnd).toBeUndefined();
     expect(parseHouseRules(serialized).visitorsAllowed).toBe(false);
   });
 
@@ -164,17 +158,62 @@ describe('P7 policy vocabulary', () => {
           visitorsAllowed: true,
           overnightGuestsAllowed: false,
           additionalRules: 'Cởi giày khi vào nhà.',
-          utilitiesIncluded: false,
-          utilitiesNote: 'Điện 4.000đ/kWh',
-          securityDepositVnd: 3000000,
-          depositNote: 'Hoàn sau 3 ngày.',
-          cleaningSchedule: 'Hàng tuần',
           extraGuestNote: 'Khách thêm 200.000đ/đêm',
         },
         petFriendly: true,
         checkinFrom: '14:00',
         checkoutBefore: '12:00',
         minNights: 7,
+        nights: 7,
+        guests: 2,
+        livingCosts: {
+          version: 1,
+          items: {
+            electricity: {
+              mode: 'usage',
+              amountVnd: null,
+              unit: 'kwh',
+              rateVnd: 4000,
+              calcNoteEn: 'Meter reading at check-in and check-out.',
+              calcNoteVi: 'Chốt số điện khi nhận và trả phòng.',
+              payWhen: 'at_checkout',
+              monthRule: null,
+              includedGuests: null,
+            },
+            cleaningCheckout: {
+              mode: 'fixed',
+              amountVnd: 200000,
+              unit: 'per_stay',
+              rateVnd: null,
+              calcNoteEn: '',
+              calcNoteVi: '',
+              payWhen: 'at_checkin',
+              monthRule: null,
+              includedGuests: null,
+            },
+            extraGuest: {
+              mode: 'fixed',
+              amountVnd: 150000,
+              unit: 'per_person_night',
+              rateVnd: null,
+              calcNoteEn: '',
+              calcNoteVi: '',
+              payWhen: 'at_checkin',
+              monthRule: null,
+              includedGuests: 1,
+            },
+          },
+          other: [],
+          deposit: {
+            required: true,
+            amountVnd: 2000000,
+            payWhen: 'at_checkin',
+            method: 'cash',
+            deductionNoteEn: 'Deductions only for proven damage.',
+            deductionNoteVi: 'Chỉ khấu trừ thiệt hại có chứng cứ.',
+            refundWithinDays: 3,
+          },
+        },
         cancellationPolicy: 'strict',
         payment: { onlineVnd: 500000, atCheckinVnd: 6300000 },
       },
@@ -192,13 +231,21 @@ describe('P7 policy vocabulary', () => {
       'additional',
     ]);
     expect(after.rules.find((r) => r.key === 'additional')?.long).toBe('Cởi giày khi vào nhà.');
+    // P8 — living costs replace the old prose conditions; the deposit is a
+    // separate refundable line and never joins the totals.
     expect(after.conditions.map((r) => r.key)).toEqual([
       'minNights',
-      'utilities',
-      'deposit',
-      'cleaning',
-      'extraGuest',
+      'cost:electricity',
+      'cost:cleaningCheckout',
+      'cost:extraGuest',
     ]);
+    expect(after.hasDeclaredCosts).toBe(true);
+    expect(after.costSummary.hasUsage).toBe(true);
+    expect(after.costSummary.deposit?.amountVnd).toBe(2000000);
+    // Fixed fees for this stay: 200k cleaning + 150k × (2 − 1 guest) × 7 nights.
+    expect(after.costSummary.fixedTotalVnd).toBe(1_250_000);
+    // Asset-care clauses live inside the House rules group, not a new section.
+    expect(after.assetClauses).toHaveLength(6);
     // Real amounts from the quote, formatted once.
     const paymentText = after.payment.paragraphs.join(' ');
     expect(paymentText).toContain('500.000 ₫');
@@ -211,7 +258,7 @@ describe('P7 policy vocabulary', () => {
   it('round-trips a snapshot and rejects an empty one', () => {
     const snapshot = buildPolicySnapshot(
       {
-        houseRules: { ...EMPTY_RULES, cleaningSchedule: 'Hai lần mỗi tuần' },
+        houseRules: { ...EMPTY_RULES, quietHours: '22:00 - 06:00' },
         petFriendly: true,
         checkinFrom: '15:00',
         checkoutBefore: '11:00',
@@ -233,15 +280,21 @@ describe('P7 policy vocabulary', () => {
         houseRules: {
           visitorsAllowed: null,
           overnightGuestsAllowed: true,
-          utilitiesIncluded: false,
-          securityDepositVnd: 2000000,
           additionalRules: 'Không hút thuốc.',
         },
       }).success,
     ).toBe(true);
+    // P8: the deposit now lives in livingCosts and is range-checked there.
     expect(
-      listingPatchSchema.safeParse({ houseRules: { securityDepositVnd: -1 } }).success,
+      listingPatchSchema.safeParse({
+        livingCosts: { deposit: { required: true, amountVnd: -1 } },
+      }).success,
     ).toBe(false);
+    expect(
+      listingPatchSchema.safeParse({
+        livingCosts: { deposit: { required: true, amountVnd: 2000000 } },
+      }).success,
+    ).toBe(true);
   });
 });
 
@@ -253,11 +306,6 @@ describe('P7 booking policy snapshot', () => {
         visitorsAllowed: true,
         overnightGuestsAllowed: false,
         additionalRules: 'Không nấu món có mùi mạnh.',
-        utilitiesIncluded: false,
-        utilitiesNote: 'Điện 4.200đ/kWh',
-        securityDepositVnd: 2000000,
-        depositNote: 'Hoàn trong 3 ngày.',
-        cleaningSchedule: 'Hàng tuần',
       },
       checkinFrom: '14:00',
       checkoutBefore: '12:00',
@@ -281,7 +329,7 @@ describe('P7 booking policy snapshot', () => {
     expect(snapshot).not.toBeNull();
     expect(snapshot.cancellationPolicy).toBe(String(stored.rows[0]!.cancellation_policy));
     expect(snapshot.houseRules.quietHours).toBe('22:00 - 06:00');
-    expect(snapshot.houseRules.securityDepositVnd).toBe(2000000);
+    expect(snapshot.policyVersion).toBe(2);
     expect(snapshot.checkinFrom).toBe('14:00');
     expect(snapshot.capturedAt).not.toBe('');
     // The payment split is the guest's real split, not a template.
@@ -296,7 +344,6 @@ describe('P7 booking policy snapshot', () => {
     await updateHostStayConfiguration(host, stayId, {
       houseRules: {
         quietHours: '21:00 - 05:00',
-        securityDepositVnd: 5000000,
         additionalRules: 'Nội quy mới sau khi khách đã đặt.',
       },
     });
@@ -306,7 +353,7 @@ describe('P7 booking policy snapshot', () => {
       (b: { id: string }) => b.id === created.bookingId,
     ) as unknown as { policySnapshot: ReturnType<typeof parsePolicySnapshot> };
     expect(booking?.policySnapshot?.houseRules.quietHours).toBe('22:00 - 06:00');
-    expect(booking?.policySnapshot?.houseRules.securityDepositVnd).toBe(2000000);
+    expect(booking?.policySnapshot?.houseRules.quietHours).toBe('22:00 - 06:00');
 
     const detail = await getBookingDetail360(
       {

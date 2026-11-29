@@ -27,6 +27,13 @@ import {
 } from 'lucide-react';
 import { HostLocalPlacesPanel } from '@/components/host/HostLocalPlacesPanel';
 import { HostStayExtrasSection } from '@/components/host/HostStayExtrasSection';
+import { LivingCostsEditor } from '@/components/host/LivingCostsEditor';
+import {
+  EMPTY_LIVING_COSTS,
+  missingEssentialCosts,
+  livingCostLabel,
+  type LivingCosts,
+} from '@/lib/living-costs';
 import {
   formatCancellationPolicyLabel,
   formatPropertyTypeLabel,
@@ -179,15 +186,15 @@ export function HostListingEditorClient({
     stay.houseRules.overnightGuestsAllowed
   );
   const [additionalRules, setAdditionalRules] = useState(stay.houseRules.additionalRules);
-  const [utilitiesIncluded, setUtilitiesIncluded] = useState<boolean | null>(
-    stay.houseRules.utilitiesIncluded
+  // P8 — declared living costs + deposit + area (shared vs private per room).
+  const [livingCosts, setLivingCosts] = useState<LivingCosts>(
+    stay.livingCosts ?? EMPTY_LIVING_COSTS
   );
-  const [utilitiesNote, setUtilitiesNote] = useState(stay.houseRules.utilitiesNote);
-  const [securityDepositVnd, setSecurityDepositVnd] = useState(
-    stay.houseRules.securityDepositVnd ? String(stay.houseRules.securityDepositVnd) : ''
+  const [sharedAreaSqm, setSharedAreaSqm] = useState(
+    stay.sharedAreaSqm === null || stay.sharedAreaSqm === undefined
+      ? ''
+      : String(stay.sharedAreaSqm)
   );
-  const [depositNote, setDepositNote] = useState(stay.houseRules.depositNote);
-  const [cleaningSchedule, setCleaningSchedule] = useState(stay.houseRules.cleaningSchedule);
 
   // 9. Policies
   const [isInstantBook, setIsInstantBook] = useState(stay.isInstantBook);
@@ -292,12 +299,9 @@ export function HostListingEditorClient({
             visitorsAllowed,
             overnightGuestsAllowed,
             additionalRules,
-            utilitiesIncluded,
-            utilitiesNote,
-            securityDepositVnd: Number(securityDepositVnd) || 0,
-            depositNote,
-            cleaningSchedule,
           },
+          livingCosts,
+          sharedAreaSqm: sharedAreaSqm.trim() === '' ? null : Math.round(Number(sharedAreaSqm)),
           isInstantBook,
           cancellationPolicy,
           status:
@@ -423,6 +427,7 @@ export function HostListingEditorClient({
           nameVi: rm.nameVi,
           maxGuests: rm.maxGuests,
           unitsTotal: rm.unitsTotal,
+          areaSqm: rm.areaSqm ?? null,
           wholesale7Vnd: rm.wholesale7Vnd,
           wholesale14Vnd: rm.wholesale14Vnd,
           wholesale21Vnd: rm.wholesale21Vnd,
@@ -591,6 +596,37 @@ export function HostListingEditorClient({
         </nav>
 
         <div className="rounded-xl border border-[#E5DFD3] bg-white p-6 text-xs lg:col-span-9">
+          {missingEssentialCosts(livingCosts).length > 0 && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7C9B4] bg-[#FDF4EE] p-3 text-sm text-[#8A4A22]"
+            >
+              <span>
+                {stay.status === 'live'
+                  ? isVi
+                    ? `Chỗ ở đang mở đặt phòng nhưng còn thiếu: ${missingEssentialCosts(
+                        livingCosts
+                      )
+                        .map((k) => livingCostLabel(k, locale))
+                        .join(', ')}. Danh sách vẫn chạy bình thường — vui lòng cập nhật để khách thấy đủ chi phí.`
+                    : `This listing is live but still missing: ${missingEssentialCosts(
+                        livingCosts
+                      )
+                        .map((k) => livingCostLabel(k, locale))
+                        .join(', ')}. It keeps running as-is — please update it so guests see the full costs.`
+                  : isVi
+                    ? 'Bạn có thể lưu nháp, nhưng phải khai báo đủ các khoản thiết yếu trước khi mở đặt phòng.'
+                    : 'You can save this as a draft, but the essential costs must be declared before opening for booking.'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveSection('rules')}
+                className="font-semibold text-[#8A4A22] underline underline-offset-2"
+              >
+                {isVi ? 'Cập nhật ngay' : 'Update now'}
+              </button>
+            </div>
+          )}
           {activeSection === 'basic' && (
             <div className="space-y-4">
               <ListingSectionTitle>
@@ -1095,6 +1131,27 @@ export function HostListingEditorClient({
                         )
                       }
                     />
+                    <ListingInput
+                      type="number"
+                      min={1}
+                      max={5000}
+                      label={isVi ? 'Diện tích riêng (m²)' : 'Private area (m²)'}
+                      value={rm.areaSqm === null ? '' : String(rm.areaSqm)}
+                      onChange={(v) =>
+                        setRooms((prev) =>
+                          prev.map((x, i) =>
+                            i === idx
+                              ? { ...x, areaSqm: v.trim() === '' ? null : Number(v) }
+                              : x
+                          )
+                        )
+                      }
+                      hint={
+                        isVi
+                          ? 'Diện tích riêng của loại phòng này. Để trống nếu chưa đo.'
+                          : 'Private area of this room type. Leave empty if not measured.'
+                      }
+                    />
                   </div>
 
                   <div className="grid gap-2 sm:grid-cols-5">
@@ -1358,48 +1415,40 @@ export function HostListingEditorClient({
                 }
               />
 
-              <ListingSectionTitle>
-                {isVi ? 'Điều kiện thuê dài ngày' : 'Long-stay rental conditions'}
+              <ListingSectionTitle
+                description={
+                  isVi
+                    ? 'Đây là phần khách nhìn thấy ở “Những điều cần biết”, trang chỗ ở, bước thanh toán và trong email xác nhận.'
+                    : 'Guests see this in “What you need to know”, on the stay page, at checkout and in the confirmation email.'
+                }
+              >
+                {isVi ? 'Chi phí sinh hoạt, cọc & trách nhiệm tài sản' : 'Living costs, deposit & asset care'}
               </ListingSectionTitle>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <ListingSelect
-                  label={isVi ? 'Điện & nước' : 'Electricity & water'}
-                  value={triStateToValue(utilitiesIncluded)}
-                  onChange={(v) => setUtilitiesIncluded(valueToTriState(v))}
-                  options={[
-                    { value: '', label: isVi ? 'Chưa quy định' : 'Not stated' },
-                    { value: 'yes', label: isVi ? 'Đã bao gồm trong giá thuê' : 'Included in the rent' },
-                    { value: 'no', label: isVi ? 'Tính riêng theo đồng hồ' : 'Billed separately' },
-                  ]}
-                />
-                <ListingInput
-                  label={isVi ? 'Ghi chú điện nước' : 'Utilities note'}
-                  value={utilitiesNote}
-                  onChange={setUtilitiesNote}
-                  placeholder={isVi ? 'Điện 4.000đ/kWh, nước 25.000đ/m³' : 'Electricity 4,000 VND/kWh'}
-                />
-                <ListingInput
-                  label={isVi ? 'Tiền cọc hoàn lại (VND)' : 'Refundable deposit (VND)'}
-                  value={securityDepositVnd}
-                  onChange={setSecurityDepositVnd}
-                  type="number"
-                  min={0}
-                  placeholder={isVi ? 'Để trống nếu không yêu cầu cọc' : 'Leave empty if no deposit'}
-                />
-                <ListingInput
-                  label={isVi ? 'Ghi chú tiền cọc' : 'Deposit note'}
-                  value={depositNote}
-                  onChange={setDepositNote}
-                  placeholder={isVi ? 'Hoàn trong 3 ngày sau trả phòng' : 'Refunded within 3 days after check-out'}
-                />
-                <ListingInput
-                  label={isVi ? 'Vệ sinh định kỳ' : 'Regular cleaning'}
-                  value={cleaningSchedule}
-                  onChange={setCleaningSchedule}
-                  placeholder={isVi ? 'Hàng tuần, đã gồm trong giá' : 'Weekly, included'}
-                  className="sm:col-span-2"
-                />
-              </div>
+              <LivingCostsEditor
+                value={livingCosts}
+                onChange={setLivingCosts}
+                locale={locale}
+              />
+
+              <ListingInput
+                label={isVi ? 'Diện tích không gian dùng chung (m²)' : 'Shared space area (m²)'}
+                value={sharedAreaSqm}
+                onChange={setSharedAreaSqm}
+                type="number"
+                min={0}
+                max={5000}
+                placeholder={isVi ? 'Ví dụ: 25' : 'e.g. 25'}
+                hint={
+                  isVi
+                    ? 'Chỉ khai diện tích khu vực khách được dùng chung (bếp, phòng khách). Để trống nếu chưa đo — hệ thống không tự điền số.'
+                    : 'Only the shared areas the guest may use (kitchen, living room). Leave empty if not measured — we never fill in a number for you.'
+                }
+              />
+              <ListingHint>
+                {isVi
+                  ? 'Mỗi loại phòng có diện tích riêng ở mục 7. Trách nhiệm bảo quản tài sản và 6 điều khoản chuẩn được hiển thị tự động trong nhóm Nội quy — bạn không cần nhập lại.'
+                  : 'Each room type carries its own private area in section 7. Asset-care responsibility and the six standard clauses appear automatically inside the House rules group — nothing to re-enter.'}
+              </ListingHint>
             </div>
           )}
 

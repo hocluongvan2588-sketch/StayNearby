@@ -20,6 +20,7 @@ import {
 import type { StayGuestReviewItem } from '@/modules/catalog';
 import type { HostHouseRules } from '@/modules/host';
 import { StayPolicyGroups } from '@/components/StayPolicyGroups';
+import type { LivingCosts } from '@/lib/living-costs';
 
 export function StayGuestReviewsSection({
   slug,
@@ -30,6 +31,9 @@ export function StayGuestReviewsSection({
   defaultMinNights,
   cancellationPolicy,
   houseRules,
+  livingCosts,
+  costNights,
+  costGuests,
   petFriendly,
   initialReviews,
   initialAvg,
@@ -46,6 +50,11 @@ export function StayGuestReviewsSection({
   defaultMinNights: number;
   cancellationPolicy: string;
   houseRules: HostHouseRules;
+  /** P8 — declared costs + deposit, shown inside the same three groups. */
+  livingCosts: LivingCosts;
+  /** P8 — guests and nights the costs are computed for (default stay length). */
+  costNights: number;
+  costGuests: number;
   /** Pets policy comes from `stays.pet_friendly`, not from the rules JSON. */
   petFriendly: boolean;
   initialReviews: StayGuestReviewItem[];
@@ -64,6 +73,9 @@ export function StayGuestReviewsSection({
     checkoutBefore,
     minNights: defaultMinNights,
     cancellationPolicy,
+    livingCosts,
+    nights: costNights,
+    guests: costGuests,
   };
   const [reviews, setReviews] = useState<StayGuestReviewItem[]>(initialReviews);
   const [rating, setRating] = useState(5);

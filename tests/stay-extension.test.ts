@@ -223,7 +223,7 @@ async function extendAndPay(
   options?: { approve?: boolean; confirm?: boolean },
 ): Promise<{ extensionId: string; newCheckOut: string; feeVnd: number; rentVnd: number }> {
   const newCheckOut = addDaysIso(booking.checkOut, nights);
-  const created = await createStayExtensionRequest(guest, booking.id, { requestedCheckOut: newCheckOut });
+  const created = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: newCheckOut });
   const extensionId = created.extension.id;
   if (options?.approve === false) {
     return { extensionId, newCheckOut, feeVnd: created.quote.feeVnd, rentVnd: created.quote.rentVnd };
@@ -332,8 +332,7 @@ describe('stay extension — guest → host → payment', () => {
 
   it('creates a pending_host request and notifies the host', async () => {
     const booking = await makeBooking();
-    const created = await createStayExtensionRequest(guest, booking.id, {
-      requestedCheckOut: addDaysIso(booking.checkOut, 2),
+    const created = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, 2),
       guestNote: 'Two extra nights please',
     });
     expect(created.extension.status).toBe('pending_host');
@@ -364,8 +363,7 @@ describe('stay extension — guest → host → payment', () => {
     const nights = 3;
     const firstNight = booking.checkOut;
 
-    const created = await createStayExtensionRequest(guest, booking.id, {
-      requestedCheckOut: addDaysIso(booking.checkOut, nights),
+    const created = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, nights),
     });
     const extensionId = created.extension.id;
 
@@ -504,7 +502,7 @@ describe('stay extension — inventory & concurrency', () => {
     expect(quote.unavailableDates).toContain(taken);
 
     await expect(
-      createStayExtensionRequest(guest, booking.id, { requestedCheckOut: addDaysIso(booking.checkOut, 4) }),
+      createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, 4) }),
     ).rejects.toThrow(/already taken/i);
   });
 
@@ -518,8 +516,8 @@ describe('stay extension — inventory & concurrency', () => {
     const checkOut = addDaysIso(bookingA.checkOut, 2);
 
     // Both requests are created while the room is still free (no hold yet).
-    const a = await createStayExtensionRequest(guest, bookingA.id, { requestedCheckOut: checkOut });
-    const b = await createStayExtensionRequest(otherGuest, bookingB.id, { requestedCheckOut: checkOut });
+    const a = await createStayExtensionRequest(guest, bookingA.id, { acceptedPolicy: true, requestedCheckOut: checkOut });
+    const b = await createStayExtensionRequest(otherGuest, bookingB.id, { acceptedPolicy: true, requestedCheckOut: checkOut });
 
     await decideStayExtensionAsHost(host, a.extension.id, { decision: 'approve' });
     const second = await decideStayExtensionAsHost(host, b.extension.id, { decision: 'approve' });
@@ -545,8 +543,7 @@ describe('stay extension — inventory & concurrency', () => {
 
   it('releases the hold when the guest cancels, and allows a fresh request', async () => {
     const booking = await makeBooking();
-    const created = await createStayExtensionRequest(guest, booking.id, {
-      requestedCheckOut: addDaysIso(booking.checkOut, 2),
+    const created = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, 2),
     });
     await decideStayExtensionAsHost(host, created.extension.id, { decision: 'approve' });
     expect((await lockRow(booking.roomId, booking.checkOut))?.held_units).toBe(1);
@@ -554,8 +551,7 @@ describe('stay extension — inventory & concurrency', () => {
     await cancelStayExtension(guest, created.extension.id, 'guest_cancelled');
     expect((await lockRow(booking.roomId, booking.checkOut))?.held_units).toBe(0);
 
-    const again = await createStayExtensionRequest(guest, booking.id, {
-      requestedCheckOut: addDaysIso(booking.checkOut, 3),
+    const again = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, 3),
     });
     expect(again.extension.status).toBe('pending_host');
   });
@@ -564,8 +560,7 @@ describe('stay extension — inventory & concurrency', () => {
 describe('stay extension — rejections, expiry and unpaid requests', () => {
   it('leaves the booking untouched when the host declines', async () => {
     const booking = await makeBooking();
-    const created = await createStayExtensionRequest(guest, booking.id, {
-      requestedCheckOut: addDaysIso(booking.checkOut, 2),
+    const created = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, 2),
     });
     const result = await decideStayExtensionAsHost(host, created.extension.id, {
       decision: 'reject',
@@ -579,8 +574,7 @@ describe('stay extension — rejections, expiry and unpaid requests', () => {
 
   it('expires a request the host never answered', async () => {
     const booking = await makeBooking();
-    const created = await createStayExtensionRequest(guest, booking.id, {
-      requestedCheckOut: addDaysIso(booking.checkOut, 2),
+    const created = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, 2),
     });
     await dbQuery(
       `UPDATE stay_extension_requests SET host_response_due_at = NOW() - INTERVAL '1 hour' WHERE id = $1`,
@@ -597,8 +591,7 @@ describe('stay extension — rejections, expiry and unpaid requests', () => {
 
   it('expires an unpaid request, frees the hold and queues a refund for a late payment', async () => {
     const booking = await makeBooking();
-    const created = await createStayExtensionRequest(guest, booking.id, {
-      requestedCheckOut: addDaysIso(booking.checkOut, 2),
+    const created = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, 2),
     });
     await decideStayExtensionAsHost(host, created.extension.id, { decision: 'approve' });
     await confirmStayExtensionQuote(guest, created.extension.id);
@@ -646,8 +639,7 @@ describe('stay extension — rejections, expiry and unpaid requests', () => {
 
   it('keeps the request payable when the payment fails, and never charges twice', async () => {
     const booking = await makeBooking();
-    const created = await createStayExtensionRequest(guest, booking.id, {
-      requestedCheckOut: addDaysIso(booking.checkOut, 1),
+    const created = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, 1),
     });
     await decideStayExtensionAsHost(host, created.extension.id, { decision: 'approve' });
     await confirmStayExtensionQuote(guest, created.extension.id);
@@ -681,8 +673,7 @@ describe('stay extension — rejections, expiry and unpaid requests', () => {
 
   it('requires the guest to confirm the price before a payment session exists', async () => {
     const booking = await makeBooking();
-    const created = await createStayExtensionRequest(guest, booking.id, {
-      requestedCheckOut: addDaysIso(booking.checkOut, 1),
+    const created = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, 1),
     });
     await decideStayExtensionAsHost(host, created.extension.id, { decision: 'approve' });
     await expect(
@@ -702,8 +693,7 @@ describe('stay extension — permissions & system sync', () => {
       quoteStayExtension(otherGuest, booking.id, addDaysIso(booking.checkOut, 1)),
     ).rejects.toThrow(/belongs to another member/i);
 
-    const created = await createStayExtensionRequest(guest, booking.id, {
-      requestedCheckOut: addDaysIso(booking.checkOut, 1),
+    const created = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, 1),
     });
     await expect(
       cancelStayExtension(otherGuest, created.extension.id, 'nope'),
@@ -767,8 +757,7 @@ describe('stay extension — permissions & system sync', () => {
 
   it('shows the request to the host and to admin operations while it waits', async () => {
     const booking = await makeBooking();
-    const created = await createStayExtensionRequest(guest, booking.id, {
-      requestedCheckOut: addDaysIso(booking.checkOut, 2),
+    const created = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, 2),
     });
 
     const hostData = await getHostOperationsData(host);
@@ -792,8 +781,7 @@ describe('stay extension — permissions & system sync', () => {
 
   it('lets an admin cancel a stuck request, release the hold and audit it', async () => {
     const booking = await makeBooking();
-    const created = await createStayExtensionRequest(guest, booking.id, {
-      requestedCheckOut: addDaysIso(booking.checkOut, 2),
+    const created = await createStayExtensionRequest(guest, booking.id, { acceptedPolicy: true, requestedCheckOut: addDaysIso(booking.checkOut, 2),
     });
     await decideStayExtensionAsHost(host, created.extension.id, { decision: 'approve' });
     expect((await lockRow(booking.roomId, booking.checkOut))?.held_units).toBe(1);

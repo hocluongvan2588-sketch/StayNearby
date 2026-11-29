@@ -5,6 +5,7 @@ import { getCurrentUser } from '@/lib/auth/session';
 import { getConfig } from '@/lib/config';
 import { dbQuery } from '@/lib/db';
 import {
+  formatArea,
   formatCountNoun,
   formatKitchenTypeLabel,
   formatLaundryTypeLabel,
@@ -125,7 +126,15 @@ export default async function StayDetailPage({
     );
   }
   if (stay.areaSqm !== null && stay.areaSqm > 0) {
-    overviewStats.push(`${stay.areaSqm} m²`);
+    // P8 — the private area of the room type on offer (m² for VI, ft² for EN).
+    overviewStats.push(formatArea(stay.areaSqm, prefs.locale));
+  }
+  if (stay.sharedAreaSqm !== null && stay.sharedAreaSqm > 0) {
+    overviewStats.push(
+      isVi
+        ? `${formatArea(stay.sharedAreaSqm, prefs.locale)} dùng chung`
+        : `${formatArea(stay.sharedAreaSqm, prefs.locale)} shared`
+    );
   }
 
   const propertyLabel = formatPropertyTypeLabel(stay.propertyType, prefs.locale);
@@ -297,7 +306,7 @@ export default async function StayDetailPage({
                             {[
                               formatCountNoun(room.maxGuests, 'guest', 'guests', 'khách', prefs.locale),
                               formatCountNoun(room.bedsCount, 'bed', 'beds', 'giường', prefs.locale),
-                              room.areaSqm ? `${room.areaSqm} m²` : null,
+                              room.areaSqm ? formatArea(room.areaSqm, prefs.locale) : null,
                             ]
                               .filter(Boolean)
                               .join(' · ')}
@@ -454,6 +463,9 @@ export default async function StayDetailPage({
             defaultMinNights={stay.defaultMinNights}
             cancellationPolicy={stay.cancellationPolicy}
             houseRules={stay.houseRules}
+            livingCosts={stay.livingCosts}
+            costNights={stay.defaultMinNights > 0 ? stay.defaultMinNights : 7}
+            costGuests={1}
             petFriendly={stay.petFriendly}
             initialReviews={stay.reviews}
             initialAvg={stay.reviewsAvg}

@@ -187,7 +187,7 @@ describe('P6 money integrity', () => {
     expect(num(quote.quote.totalVnd)).toBe(rent + fee);
     expect(Number.isInteger(fee)).toBe(true);
 
-    const ext = await createStayExtensionRequest(guest, created.bookingId, { requestedCheckOut });
+    const ext = await createStayExtensionRequest(guest, created.bookingId, { acceptedPolicy: true, requestedCheckOut });
     await decideStayExtensionAsHost(host, ext.extension.id, { decision: 'approve' });
     await confirmStayExtensionQuote(guest, ext.extension.id);
 

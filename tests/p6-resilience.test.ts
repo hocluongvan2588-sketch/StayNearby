@@ -295,7 +295,7 @@ describe('P6 resilience — holds, cron and providers', () => {
 
     const checkOut = addDaysIso(checkIn, 7);
     const requested = addDaysIso(checkOut, 3);
-    const ext = await createStayExtensionRequest(guestA, created.bookingId, { requestedCheckOut: requested });
+    const ext = await createStayExtensionRequest(guestA, created.bookingId, { acceptedPolicy: true, requestedCheckOut: requested });
     await decideStayExtensionAsHost(host, ext.extension.id, { decision: 'approve' });
     // The host approved but the guest never paid; the window is over.
     await dbQuery(
@@ -325,8 +325,7 @@ describe('P6 resilience — holds, cron and providers', () => {
     await payBooking(guestA, created.bookingId);
     await dbQuery(`UPDATE bookings SET stay_status = 'in_house' WHERE id = $1`, [created.bookingId]);
     const checkOut = addDaysIso(checkIn, 7);
-    const ext = await createStayExtensionRequest(guestA, created.bookingId, {
-      requestedCheckOut: addDaysIso(checkOut, 2),
+    const ext = await createStayExtensionRequest(guestA, created.bookingId, { acceptedPolicy: true, requestedCheckOut: addDaysIso(checkOut, 2),
     });
     await decideStayExtensionAsHost(host, ext.extension.id, { decision: 'approve' });
     await dbQuery(
@@ -407,8 +406,7 @@ describe('P6 resilience — holds, cron and providers', () => {
     await payBooking(guestA, created.bookingId);
     const row = await bookingRow(created.bookingId);
 
-    const ext = await createStayExtensionRequest(guestA, created.bookingId, {
-      requestedCheckOut: addDaysIso(fmt(row.check_out), 2),
+    const ext = await createStayExtensionRequest(guestA, created.bookingId, { acceptedPolicy: true, requestedCheckOut: addDaysIso(fmt(row.check_out), 2),
     });
     await decideStayExtensionAsHost(host, ext.extension.id, { decision: 'approve' });
     await confirmStayExtensionQuote(guestA, ext.extension.id);
@@ -555,8 +553,7 @@ describe('P6 resilience — access control', () => {
     const created = await book(guestA, roomId, packageId, addDaysIso(today, 150));
     await payBooking(guestA, created.bookingId);
     const row = await bookingRow(created.bookingId);
-    const ext = await createStayExtensionRequest(guestA, created.bookingId, {
-      requestedCheckOut: addDaysIso(fmt(row.check_out), 1),
+    const ext = await createStayExtensionRequest(guestA, created.bookingId, { acceptedPolicy: true, requestedCheckOut: addDaysIso(fmt(row.check_out), 1),
     });
     await dbQuery(
       `UPDATE stay_extension_requests SET host_response_due_at = NOW() - INTERVAL '1 hour' WHERE id = $1`,
@@ -583,8 +580,7 @@ describe('P6 resilience — access control', () => {
     const created = await book(guestA, roomId, packageId, checkIn);
     await payBooking(guestA, created.bookingId);
     const row = await bookingRow(created.bookingId);
-    const ext = await createStayExtensionRequest(guestA, created.bookingId, {
-      requestedCheckOut: addDaysIso(fmt(row.check_out), 1),
+    const ext = await createStayExtensionRequest(guestA, created.bookingId, { acceptedPolicy: true, requestedCheckOut: addDaysIso(fmt(row.check_out), 1),
     });
     await decideStayExtensionAsHost(host, ext.extension.id, { decision: 'approve' });
     await confirmStayExtensionQuote(guestA, ext.extension.id);

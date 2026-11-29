@@ -1226,6 +1226,169 @@ export async function seedAdminBosFoundationData(params?: {
     );
   }
 
+  // ---------------------------------------------------------------------
+  // P8 — living costs, deposit & area help articles (guest + host, VI + EN).
+  // Same group ids as the extras articles so Help Center groups them.
+  // ---------------------------------------------------------------------
+  const costsGuestDocVi = {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 2, id: 'chi-phi-sinh-hoat-la-gi' }, content: [{ type: 'text', text: 'Chi phí sinh hoạt gồm những gì?' }] },
+      para('Mỗi chỗ ở phải khai báo 10 khoản: điện, nước, internet, vệ sinh định kỳ, vệ sinh khi trả phòng, gửi xe, thú cưng, khách ở thêm, cọc tài sản và khoản khác. Mỗi khoản ghi rõ một trong các chế độ: đã bao gồm trong giá thuê, miễn phí, thu cố định hoặc tính theo mức sử dụng. Nếu chủ nhà chưa khai báo, bạn thấy đúng dòng “Chưa khai báo” — hệ thống không tự điền số 0.'),
+      { type: 'heading', attrs: { level: 2, id: 'tong-xac-dinh-truoc' }, content: [{ type: 'text', text: 'Tổng xác định trước và khoản theo mức sử dụng' }] },
+      para('Trang chỗ ở và bước thanh toán tách riêng: tiền thuê, phí VietNomad 12%, các khoản bắt buộc xác định trước, tổng xác định trước, số trả online, số trả chủ nhà khi nhận phòng, khoản theo mức sử dụng và cọc hoàn lại. Khi còn khoản tính theo đồng hồ (điện, nước), con số tổng được gọi là “Tổng xác định trước” — không phải “tổng cuối cùng”. Chúng tôi không quy đổi phí tháng bằng cách chia 30 ngày: quy tắc tính do chủ nhà công bố.'),
+      { type: 'heading', attrs: { level: 2, id: 'khach-o-them' }, content: [{ type: 'text', text: 'Phụ phí khách ở thêm' }] },
+      para('Giá thuê đã bao gồm một số khách (ví dụ 2 khách). Nếu bạn đi 3 người, phụ phí được tính tự động theo số khách thực tế và số đêm — bạn thấy dòng tiền đó trước khi bấm đặt chỗ.'),
+      { type: 'heading', attrs: { level: 2, id: 'coc-va-tai-san' }, content: [{ type: 'text', text: 'Cọc và trách nhiệm bảo quản tài sản' }] },
+      para('Cọc tài sản là khoản hoàn lại và không nằm trong bất kỳ tổng chi phí thuê nào. Điều khoản bảo quản tài sản nằm trong nhóm “Nội quy chỗ ở”: giữ gìn trang thiết bị, báo ngay khi có hư hỏng, chỉ khấu trừ khi có bằng chứng (ảnh, tin nhắn, ticket hỗ trợ).'),
+      { type: 'heading', attrs: { level: 2, id: 'dieu-kien-da-dong-y' }, content: [{ type: 'text', text: 'Điều kiện bạn đã đồng ý' }] },
+      para('Ở bước thanh toán bạn phải tự tích ô xác nhận “đã đọc nội quy, điều kiện thuê và các khoản chi phí” — ô này không bao giờ được tích sẵn. Khi bạn đặt, hệ thống lưu lại bản chụp (snapshot) chi phí, nội quy, điều kiện và phiên bản chính sách; chủ nhà sửa giá sau đó cũng không làm thay đổi đơn của bạn. Đơn cũ trước đây hiển thị rõ “dữ liệu lịch sử không khả dụng” thay vì lấy nội quy hiện tại.'),
+      { type: 'heading', attrs: { level: 2, id: 'gia-han' }, content: [{ type: 'text', text: 'Gia hạn kỳ lưu trú' }] },
+      para('Khi gia hạn, bạn xem lại chi phí và nội quy cho những đêm thêm, tích xác nhận rồi mới gửi yêu cầu. Kỳ lưu trú đã xác nhận trước đó không bị sửa hồi tố.'),
+      { type: 'heading', attrs: { level: 2, id: 'dien-tich' }, content: [{ type: 'text', text: 'Diện tích phòng và khu vực dùng chung' }] },
+      para('Thẻ chỗ ở và phần tổng quan hiển thị diện tích riêng của loại phòng đang giới thiệu, kèm diện tích không gian dùng chung (bếp, phòng khách) khi chủ nhà khai báo. Người xem tiếng Việt thấy m², tiếng Anh thấy ft² — cùng một số đo do chủ nhà khai.'),
+    ],
+  };
+  const costsGuestDocEn = {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 2, id: 'what-are-living-costs' }, content: [{ type: 'text', text: 'What living costs cover' }] },
+      para('Every stay must declare ten lines: electricity, water, internet, regular cleaning, cleaning at check-out, parking, pets, extra guests, security deposit and anything else. Each line states one mode: included in the rent, free, charged as a fixed fee, or charged by usage. When a host has not declared a line, you see “Not declared” — the platform never fills in a zero.'),
+      { type: 'heading', attrs: { level: 2, id: 'predetermined-total' }, content: [{ type: 'text', text: 'Predetermined total vs usage charges' }] },
+      para('The stay page and checkout separate: rent, the 12% VietNomad fee, mandatory fees known in advance, the predetermined total, what is paid online, what is paid to the host at check-in, usage-based charges and the refundable deposit. When a metered charge remains, the total is labelled “Predetermined total”, never “final total”. Monthly fees are never converted with a 30-day guess: the host publishes the rule.'),
+      { type: 'heading', attrs: { level: 2, id: 'extra-guests' }, content: [{ type: 'text', text: 'Extra guest fees' }] },
+      para('The rent covers a stated number of guests (for example two). If you travel with three, the extra-guest fee is applied automatically to the actual guest count and nights — you see that amount before you reserve.'),
+      { type: 'heading', attrs: { level: 2, id: 'deposit-and-assets' }, content: [{ type: 'text', text: 'Deposit and looking after the property' }] },
+      para('A security deposit is refundable and never part of any rental total. The asset-care terms sit inside the “House rules” group: use the furniture as intended, report damage immediately, and deduct only with evidence (photos, messages, support tickets).'),
+      { type: 'heading', attrs: { level: 2, id: 'terms-you-agreed' }, content: [{ type: 'text', text: 'The terms you agreed to' }] },
+      para('At checkout you must tick the box confirming you read the house rules, rental terms and costs — it is never pre-ticked. When you book, we freeze a snapshot of the costs, rules, terms and policy version; later host edits never change your booking. Older bookings clearly say the historical cost record is unavailable instead of borrowing today’s rules.'),
+      { type: 'heading', attrs: { level: 2, id: 'extensions' }, content: [{ type: 'text', text: 'Extending a stay' }] },
+      para('When extending, you re-read the costs and rules for the extra nights and tick to confirm before sending the request. The part of the stay you already confirmed is never rewritten.'),
+      { type: 'heading', attrs: { level: 2, id: 'areas' }, content: [{ type: 'text', text: 'Room and shared area' }] },
+      para('The stay card and property overview show the private area of the room type being offered, plus the shared area (kitchen, living room) when the host declares it. Vietnamese readers see m², English readers see ft² — the same measurement the host declared.'),
+    ],
+  };
+  const costsHostDocVi = {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 2, id: 'khai-bao-chi-phi' }, content: [{ type: 'text', text: 'Khai báo 10 khoản chi phí' }] },
+      para('Mở Host Listing Editor → mục “9. Nội quy chỗ ở” → “Chi phí sinh hoạt, cọc & trách nhiệm tài sản”. Với từng khoản, chọn chế độ: đã bao gồm, miễn phí, thu cố định, theo mức sử dụng hoặc không áp dụng. Khoản thu cố định cần số tiền, đơn vị tính và thời điểm trả. Khoản theo mức sử dụng cần đơn vị (kWh, m³, lần), đơn giá và cách tính. Hệ thống chặn câu “liên hệ để biết giá” cho khoản bắt buộc.'),
+      { type: 'heading', attrs: { level: 2, id: 'nhap-va-mo-dat-phong' }, content: [{ type: 'text', text: 'Lưu nháp được, mở đặt phòng phải đủ' }] },
+      para('Bạn lưu listing dạng nháp bất cứ lúc nào. Nhưng để mở đặt phòng, bốn khoản thiết yếu phải được khai báo: điện, nước, internet và vệ sinh khi trả phòng. Listing đang chạy trước đây không bị khóa đột ngột: hệ thống nhắc bạn cập nhật, và chỉ chặn khi bạn mở lại đặt phòng mà còn thiếu.'),
+      { type: 'heading', attrs: { level: 2, id: 'phi-thang-va-khach-them' }, content: [{ type: 'text', text: 'Phí theo tháng và khách ở thêm' }] },
+      para('Nếu thu theo tháng, bạn chọn quy tắc “tính theo số ngày ở” hoặc “mỗi tháng trọn” — nền tảng không tự chia 30 ngày. Với khách ở thêm, khai số khách đã gồm trong giá thuê; phụ phí sẽ tự áp theo số khách thực tế.'),
+      { type: 'heading', attrs: { level: 2, id: 'coc-va-tai-san' }, content: [{ type: 'text', text: 'Cọc và trách nhiệm tài sản' }] },
+      para('Nêu mức cọc, hình thức trả, điều kiện khấu trừ và thời hạn hoàn. Cọc không bao giờ được cộng vào tổng chi phí thuê trong mọi màn hình. Sáu điều khoản bảo quản tài sản của VietNomad hiển thị tự động trong nhóm Nội quy — bạn không nhập lại, và bằng chứng được xử lý qua Messaging, Support Tickets hoặc biên bản nhận/trả phòng.'),
+      { type: 'heading', attrs: { level: 2, id: 'dien-tich' }, content: [{ type: 'text', text: 'Diện tích phòng và khu vực dùng chung' }] },
+      para('Khai diện tích riêng (m²) cho từng loại phòng ở mục “7. Phòng & Bảng giá” và diện tích dùng chung ở mục chi phí sinh hoạt. Để trống nếu chưa đo — nền tảng không gán số giả; listing mới cần diện tích trước khi mở đặt phòng, listing cũ được nhắc cập nhật.'),
+      { type: 'heading', attrs: { level: 2, id: 'thay-doi-sau-khi-dat' }, content: [{ type: 'text', text: 'Đổi chi phí sau khi khách đã đặt' }] },
+      para('Đơn đã xác nhận giữ nguyên bản chụp chi phí và nội quy tại thời điểm đặt. Thay đổi của bạn chỉ áp dụng cho đơn mới; khách xem đúng điều đã đồng ý trong My Trips và trong drawer đặt phòng của bạn.'),
+    ],
+  };
+  const costsHostDocEn = {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 2, id: 'declare-the-ten-lines' }, content: [{ type: 'text', text: 'Declare the ten cost lines' }] },
+      para('Open the Host Listing Editor → “9. House Rules” → “Living costs, deposit & asset care”. For each line choose a mode: included, free, fixed fee, by usage, or not applicable. A fixed fee needs the amount, the unit and when it is paid. A usage line needs the unit (kWh, m³, visit), the rate and how it is calculated. “Contact us for the price” is rejected for any mandatory fee.'),
+      { type: 'heading', attrs: { level: 2, id: 'draft-vs-open' }, content: [{ type: 'text', text: 'Save drafts freely; declare before opening' }] },
+      para('You can save the listing as a draft at any time. To open it for booking, four essentials must be declared: electricity, water, internet and cleaning at check-out. Listings that are already live are not locked overnight — we prompt you to update, and only block when you re-open booking with lines still missing.'),
+      { type: 'heading', attrs: { level: 2, id: 'monthly-and-extra-guests' }, content: [{ type: 'text', text: 'Monthly fees and extra guests' }] },
+      para('For monthly fees, publish a rule: prorated by days stayed, or per full month. We never divide by 30 behind your back. For extra guests, declare how many are included in the rent; the surcharge then applies to the actual guest count automatically.'),
+      { type: 'heading', attrs: { level: 2, id: 'deposit-and-assets' }, content: [{ type: 'text', text: 'Deposit and asset responsibility' }] },
+      para('State the deposit amount, how it is paid, the deduction rules and the refund window. The deposit is never added into any rental total on any screen. VietNomad’s six asset-care clauses appear automatically inside the House rules group — you do not re-enter them, and evidence is handled through Messaging, Support Tickets or the check-in/check-out record.'),
+      { type: 'heading', attrs: { level: 2, id: 'areas' }, content: [{ type: 'text', text: 'Room and shared area' }] },
+      para('Declare the private area (m²) per room type in “7. Rooms & Package Rates”, and the shared area with the living costs. Leave it empty if you have not measured — we never invent a figure. New listings need an area before opening, and existing ones get an update prompt.'),
+      { type: 'heading', attrs: { level: 2, id: 'changing-after-booking' }, content: [{ type: 'text', text: 'Changing costs after a booking' }] },
+      para('Confirmed bookings keep the cost and rules snapshot taken at booking. Your edits only apply to new bookings; guests see exactly what they agreed to in My Trips, and you see the same split in the reservation drawer.'),
+    ],
+  };
+  const costsArticles = [
+    {
+      id: 'be000000-0000-4000-8000-000000000005',
+      groupId: 'be000000-0000-4000-8000-000000000000',
+      locale: 'vi',
+      slug: 'chi-phi-sinh-hoat-va-coc-khi-dat-cho',
+      title: 'Chi phí sinh hoạt, cọc và những gì bạn đã đồng ý',
+      excerpt: 'Đọc hiểu 10 khoản chi phí, tổng xác định trước, khoản theo mức sử dụng, cọc hoàn lại và bản chụp điều kiện của đơn bạn đặt.',
+      body: 'Hướng dẫn khách đọc chi phí sinh hoạt, tổng xác định trước, khoản theo mức sử dụng, cọc hoàn lại và điều kiện đã đồng ý khi đặt chỗ.',
+      doc: costsGuestDocVi,
+      seo: 'Chi phí sinh hoạt, cọc và điều kiện khi đặt chỗ | VietNomad Stays',
+      desc: 'Hiểu rõ 10 khoản chi phí sinh hoạt, tổng xác định trước, cọc hoàn lại và bản chụp điều kiện của đơn đặt.',
+      keyword: 'chi phí sinh hoạt cọc đặt chỗ',
+    },
+    {
+      id: 'be000000-0000-4000-8000-000000000006',
+      groupId: 'be000000-0000-4000-8000-000000000000',
+      locale: 'en',
+      slug: 'living-costs-deposit-and-what-you-agreed-to',
+      title: 'Living costs, deposit and what you agreed to',
+      excerpt: 'How to read the ten cost lines, the predetermined total, usage charges, the refundable deposit and the frozen terms of your booking.',
+      body: 'A guest guide to reading living costs, the predetermined total, usage-based charges, the refundable deposit and the terms frozen at booking.',
+      doc: costsGuestDocEn,
+      seo: 'Living costs, deposit and what you agreed to | VietNomad Stays',
+      desc: 'Understand the ten living-cost lines, the predetermined total, the refundable deposit and the terms snapshot of your booking.',
+      keyword: 'living costs deposit booking',
+    },
+    {
+      id: 'be000000-0000-4000-8000-000000000007',
+      groupId: 'be000000-0000-4000-8000-000000000001',
+      locale: 'vi',
+      slug: 'khai-bao-chi-phi-sinh-hoat-va-coc',
+      title: 'Khai báo chi phí sinh hoạt, cọc và diện tích',
+      excerpt: 'Cách khai đủ 10 khoản, quy tắc phí tháng, phụ phí khách ở thêm, cọc hoàn lại và diện tích phòng trước khi mở đặt phòng.',
+      body: 'Hướng dẫn chủ nhà khai báo chi phí sinh hoạt, cọc tài sản và diện tích phòng dùng chung đúng chuẩn hiển thị của VietNomad.',
+      doc: costsHostDocVi,
+      seo: 'Khai báo chi phí sinh hoạt, cọc và diện tích | VietNomad Stays',
+      desc: 'Khai đủ 10 khoản chi phí, quy tắc phí tháng, phụ phí khách ở thêm, cọc hoàn lại và diện tích trước khi mở đặt phòng.',
+      keyword: 'khai báo chi phí sinh hoạt chủ nhà',
+    },
+    {
+      id: 'be000000-0000-4000-8000-000000000008',
+      groupId: 'be000000-0000-4000-8000-000000000001',
+      locale: 'en',
+      slug: 'declare-living-costs-deposit-and-area',
+      title: 'Declare living costs, deposit and area',
+      excerpt: 'How to declare all ten cost lines, monthly rules, extra-guest fees, the refundable deposit and room area before opening for booking.',
+      body: 'A host guide to declaring living costs, the refundable deposit and room/shared area to VietNomad display standards.',
+      doc: costsHostDocEn,
+      seo: 'Declare living costs, deposit and area | VietNomad Stays',
+      desc: 'Declare all ten cost lines, monthly rules, extra-guest fees, the refundable deposit and area before opening for booking.',
+      keyword: 'declare living costs host',
+    },
+  ];
+  for (const a of costsArticles) {
+    await dbQuery(
+      `INSERT INTO cms_contents (
+        id, content_type, category, locale, translation_group_id, slug,
+        title_en, title_vi, excerpt_en, excerpt_vi, body_en, body_vi,
+        published_doc_en, published_doc_vi,
+        seo_title, seo_description, focus_keyword,
+        seo_score, word_count, reading_time_minutes, status, author_id, published_at, schema_type
+      ) VALUES (
+        $1, 'article', 'living_guide', $2, $3, $4,
+        $5, $5, $6, $6, $7, $7,
+        CASE WHEN $2 = 'en' THEN $8::jsonb ELSE NULL END,
+        CASE WHEN $2 = 'vi' THEN $8::jsonb ELSE NULL END,
+        $9, $10, $11,
+        80, 520, 3, 'published', $12, NOW(), 'Article'
+      ) ON CONFLICT (id) DO NOTHING`,
+      [
+        a.id,
+        a.locale,
+        a.groupId,
+        a.slug,
+        a.title,
+        a.excerpt,
+        a.body,
+        JSON.stringify(a.doc),
+        a.seo,
+        a.desc,
+        a.keyword,
+        adminId,
+      ]
+    );
+  }
+
   await dbQuery(
     `INSERT INTO marketing_campaigns (
       id, name, channel, utm_source, utm_medium, utm_campaign, budget_vnd, start_date, status

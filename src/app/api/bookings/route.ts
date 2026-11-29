@@ -15,6 +15,14 @@ const schema = z.object({
   applyVatFree: z.boolean().optional(),
   useRewardCredit: z.boolean().optional(),
   guestNote: z.string().max(500).optional(),
+  // P8 — optional services picked at checkout (never duplicated with the
+  // living-cost declaration; the module rejects a clash).
+  extrasSelection: z
+    .array(z.object({ serviceId: z.string().uuid(), quantity: z.number().int().min(1).max(20) }))
+    .max(10)
+    .optional(),
+  // P8 — checkout requires an explicit tick on rules + costs (never pre-filled).
+  acceptedPolicy: z.literal(true),
   checkoutMode: z.enum(['intent', 'instant']).optional(),
   promotionCode: z.string().max(40).optional(),
   attributionSessionKey: z.string().max(120).optional(),

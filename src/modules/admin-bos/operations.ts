@@ -10,6 +10,7 @@ import {
 } from '@/modules/admin-rbac';
 import { releaseBookingPromotionTx } from '@/modules/bookings';
 import { buildPolicySnapshot, parseHouseRules, parsePolicySnapshot } from '@/lib/stay-policy';
+import { parseLivingCosts } from '@/lib/living-costs';
 import { advanceHostLeadMilestoneTx } from '@/modules/host-lead-sync';
 import { ensureServiceRequestsForBookingTx, handleBookingCancelledForExtrasTx } from '@/modules/stay-extras';
 import { assertAdminStatusTransition } from '@/modules/listing-lifecycle';
@@ -453,6 +454,8 @@ export async function getBookingDetail360(actor: AdminActorContext, bookingId: s
       policy_snapshot: unknown;
       cancellation_policy: string;
       fee_online_vnd: string | number | null;
+      living_costs: unknown;
+      shared_area_sqm: string | number | null;
       house_rules: unknown;
       pet_friendly: boolean;
       checkin_from: string | null;
@@ -460,7 +463,8 @@ export async function getBookingDetail360(actor: AdminActorContext, bookingId: s
       default_min_nights: number | null;
     }>(
       `SELECT b.*, s.title_en AS stay_title, h.full_name AS host_name,
-              g.full_name AS guest_name, g.email AS guest_email
+              g.full_name AS guest_name, g.email AS guest_email,
+              s.living_costs, s.shared_area_sqm
        FROM bookings b
        JOIN stays s ON s.id = b.stay_id
        JOIN users h ON h.id = s.host_id
@@ -504,6 +508,11 @@ export async function getBookingDetail360(actor: AdminActorContext, bookingId: s
       checkinFrom: b.checkin_from ?? '',
       checkoutBefore: b.checkout_before ?? '',
       minNights: toNum(b.default_min_nights) || toNum(b.nights),
+      // P8 — the live fallback must carry the declared costs too, otherwise ops
+      // would see a policy that silently lost every fee.
+      livingCosts: parseLivingCosts(b.living_costs),
+      nights: toNum(b.nights),
+      guests: 1,
       cancellationPolicy: String(b.cancellation_policy ?? 'flexible'),
       payment: {
         onlineVnd: toNum(b.fee_online_vnd),
