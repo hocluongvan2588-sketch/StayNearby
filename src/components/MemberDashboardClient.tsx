@@ -1,11 +1,16 @@
 'use client';
 
 import Link from 'next/link';
+import { NotificationPreferencesCard } from '@/components/NotificationPreferencesCard';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   Bookmark,
   Calendar,
+  CalendarCheck,
   CheckCircle2,
+  Clock,
+  Compass,
   CreditCard,
   ExternalLink,
   KeyRound,
@@ -18,7 +23,9 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Star,
   Tag,
+  Users,
   Wallet,
   Wifi,
 } from 'lucide-react';
@@ -33,6 +40,14 @@ import {
   formatRefundAxisStatusLabel,
   formatStayAxisStatusLabel,
 } from '@/lib/i18n';
+import {
+  classifyTripStage,
+  tripActionsFor,
+  TRIP_STAGE_HINT,
+  TRIP_STAGE_LABEL,
+  type TripAction,
+  type TripStage,
+} from '@/lib/trip-stage';
 import { GatewayCheckoutPanel } from './GatewayCheckoutPanel';
 import { TripExtrasSection } from './TripExtrasSection';
 import { usePreferences } from './PreferencesProvider';
@@ -54,6 +69,12 @@ export interface MemberDashboardData {
     status: string;
     bookingStatus: string;
     stayStatus: string;
+    guestCheckinConfirmedAt: string | null;
+    hostCheckinConfirmedAt: string | null;
+    checkoutConfirmedAt: string | null;
+    expectedArrivalTime: string | null;
+    arrivalNote: string;
+    flightInfo: string;
     paymentStatus: string;
     payoutStatus: string;
     refundStatus: string;
@@ -168,9 +189,25 @@ export function MemberDashboardClient({
 }) {
   const { locale, formatMoney, premiumRewardPct } = usePreferences();
   const isVi = locale === 'vi';
+  const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [payingBookingId, setPayingBookingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+
+  // My Trips = stay management hub, grouped by journey stage.
+  const [tripTab, setTripTab] = useState<TripStage>('upcoming');
+  const [journeyBusy, setJourneyBusy] = useState<string | null>(null);
+  const [journeyError, setJourneyError] = useState('');
+  const [arrivalOpenFor, setArrivalOpenFor] = useState<string | null>(null);
+  const [arrivalTime, setArrivalTime] = useState('');
+  const [arrivalFlight, setArrivalFlight] = useState('');
+  const [arrivalNote, setArrivalNote] = useState('');
+  const [msgOpenFor, setMsgOpenFor] = useState<string | null>(null);
+  const [msgThread, setMsgThread] = useState<
+    Array<{ id: string; senderName: string; senderRole: string; body: string; createdAt: string }>
+  >([]);
+  const [msgDraft, setMsgDraft] = useState('');
+  const [msgBusy, setMsgBusy] = useState(false);
 
   // Unified Support Center state
   const [tickets, setTickets] = useState(data.supportTickets);
@@ -199,6 +236,119 @@ export function MemberDashboardClient({
       setTickets(json.tickets);
       if (selectId) setExpandedTicketId(selectId);
     }
+  }
+
+  async function submitGuestCheckin(bookingId: string, bookingCode: string) {
+    setJourneyBusy(`${bookingId}:checkin`);
+    setJourneyError('');
+    try {
+      const res = await fetch(`/api/bookings/${bookingId}/checkin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ side: 'guest' }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        setJourneyError(
+          localizeGuestError(json?.error?.message ?? 'Could not confirm check-in.', locale)
+        );
+        return;
+      }
+      setNotice(
+        isVi
+          ? `Đã xác nhận bạn nhận phòng cho đơn ${bookingCode}.`
+          : `Check-in confirmed for ${bookingCode}.`
+      );
+      router.refresh();
+    } finally {
+      setJourneyBusy(null);
+    }
+  }
+
+  async function submitArrival(bookingId: string, bookingCode: string) {
+    setJourneyBusy(`${bookingId}:arrival`);
+    setJourneyError('');
+    try {
+      const res = await fetch(`/api/bookings/${bookingId}/arrival`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          expectedArrivalTime: arrivalTime.trim() || null,
+          flightInfo: arrivalFlight.trim() || null,
+          arrivalNote: arrivalNote.trim() || null,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        setJourneyError(
+          localizeGuestError(json?.error?.message ?? 'Could not save arrival details.', locale)
+        );
+        return;
+      }
+      setArrivalOpenFor(null);
+      setNotice(
+        isVi
+          ? `Đã lưu giờ đến dự kiến cho đơn ${bookingCode}. Chủ nhà sẽ thấy thông tin này.`
+          : `Arrival details saved for ${bookingCode}. Your host can see them.`
+      );
+      router.refresh();
+    } finally {
+      setJourneyBusy(null);
+    }
+  }
+
+  async function openHostThread(staySlug: string) {
+    setMsgOpenFor(staySlug);
+    setMsgBusy(true);
+    try {
+      const res = await fetch(`/api/stays/${encodeURIComponent(staySlug)}/contact`);
+      const json = await res.json().catch(() => null);
+      setMsgThread(Array.isArray(json?.messages) ? json.messages : []);
+    } finally {
+      setMsgBusy(false);
+    }
+  }
+
+  async function sendHostMessage(staySlug: string) {
+    const body = msgDraft.trim();
+    if (body.length < 2) return;
+    setMsgBusy(true);
+    try {
+      const res = await fetch(`/api/stays/${encodeURIComponent(staySlug)}/contact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.ok) {
+        setMsgDraft('');
+        await openHostThread(staySlug);
+      }
+    } finally {
+      setMsgBusy(false);
+    }
+  }
+
+  /** Guest already checked in on the ground but the system is not updated. */
+  function reportUnconfirmedCheckin(bookingId: string, bookingCode: string, stayTitle: string) {
+    openSupportForBooking(bookingId, bookingCode, stayTitle);
+    setTicketCategory('booking');
+    setTicketSubCategory('checkin_not_confirmed');
+    setTicketSubject(
+      isVi
+        ? `Đã nhận phòng nhưng hệ thống chưa xác nhận (${bookingCode})`
+        : `Checked in but the system is not updated (${bookingCode})`
+    );
+    setTicketDescription(
+      isVi
+        ? 'Tôi đã nhận phòng thực tế nhưng chưa/không thể xác nhận trên hệ thống. Nhờ đội ngũ kiểm tra và cập nhật giúp.'
+        : 'I have physically checked in but the system is not updated. Please verify and update my stay.'
+    );
+    setNotice(
+      isVi
+        ? 'Đã mở phiếu hỗ trợ. Đội ngũ vận hành có thể xác nhận thay và lưu lại nhật ký xử lý.'
+        : 'Support ticket opened. Our operations team can confirm on your behalf with an audit log.'
+    );
   }
 
   function openSupportForBooking(bookingId: string, bookingCode: string, stayTitle: string) {
@@ -359,6 +509,29 @@ export function MemberDashboardClient({
     return map[status]?.[locale] ?? status.replace('_', ' ');
   }
 
+  // Group bookings into the three journey tabs (stage from explicit confirmations).
+  const tripsByStage: Record<TripStage, MemberDashboardData['bookings']> = {
+    upcoming: [],
+    in_stay: [],
+    completed: [],
+  };
+  for (const booking of data.bookings) {
+    tripsByStage[classifyTripStage(booking)].push(booking);
+  }
+  const visibleBookings = tripsByStage[tripTab];
+  const stageActions = (booking: MemberDashboardData['bookings'][number]) =>
+    tripActionsFor(classifyTripStage(booking), {
+      guestConfirmed: Boolean(booking.guestCheckinConfirmedAt),
+      pendingPayment: booking.status === 'PENDING_PAYMENT',
+      cancelled:
+        booking.status === 'cancelled' ||
+        booking.status === 'REFUNDED_WIFI_MISMATCH' ||
+        booking.bookingStatus === 'cancelled',
+      noShow: booking.stayStatus === 'no_show',
+      // Review only for stays that were actually checked out and completed.
+      completedStay: booking.stayStatus === 'checked_out',
+    });
+
   return (
     <div className="mx-auto max-w-7xl space-y-10 px-4 py-10 sm:px-6 lg:px-8">
       <div className="flex flex-col justify-between gap-6 rounded-2xl border border-[#E5DFD3] bg-white p-6 sm:p-8 md:flex-row md:items-center">
@@ -437,23 +610,78 @@ export function MemberDashboardClient({
       )}
 
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold tracking-tight text-[#17221E] sm:text-2xl">
-            {isVi ? 'Đơn đặt phòng và thông tin nhận phòng' : 'Your stays & check-in details'}
-          </h2>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-semibold tracking-tight text-[#17221E] sm:text-2xl">
+              {isVi ? 'Chuyến đi của bạn' : 'My trips'}
+            </h2>
+            <p className="mt-1 text-xs text-[#53635D] sm:text-sm">
+              {isVi
+                ? 'Quản lý kỳ lưu trú theo từng giai đoạn: trước khi đến, đang ở và sau khi trả phòng.'
+                : 'Manage each stay by stage: before arrival, on the ground, and after check-out.'}
+            </p>
+          </div>
           <Link href="/stays" className="text-sm font-semibold text-[#164E3F] hover:underline">
             {isVi ? 'Tìm thêm chỗ ở' : 'Find another stay'}
           </Link>
         </div>
 
+        <div
+          role="tablist"
+          aria-label={isVi ? 'Giai đoạn lưu trú' : 'Stay stages'}
+          className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto bg-[#FAF8F3]/95 px-4 py-2 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:border-[#E5DFD3] sm:px-2"
+        >
+          {(['upcoming', 'in_stay', 'completed'] as TripStage[]).map((stage) => {
+            const active = tripTab === stage;
+            return (
+              <button
+                key={stage}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-trip-tab={stage}
+                onClick={() => setTripTab(stage)}
+                className={`min-h-[40px] flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition sm:text-sm ${
+                  active
+                    ? 'bg-[#164E3F] text-white'
+                    : 'text-[#53635D] hover:bg-white hover:text-[#17221E]'
+                }`}
+              >
+                {TRIP_STAGE_LABEL[stage][locale]}
+                <span className={`ml-1.5 ${active ? 'text-white/80' : 'text-[#8A9A94]'}`}>
+                  {tripsByStage[stage].length}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-xs text-[#53635D]">{TRIP_STAGE_HINT[tripTab][locale]}</p>
+
+        <NotificationPreferencesCard locale={locale} />
+
+        {journeyError && (
+          <div className="rounded-xl border border-[#C25E28]/40 bg-[#FAEDE5] px-3.5 py-2.5 text-xs font-medium text-[#C25E28]">
+            {journeyError}
+          </div>
+        )}
+
         {data.bookings.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#E5DFD3] bg-white p-8 text-center text-sm text-[#53635D]">
             {isVi ? 'Bạn chưa có đặt phòng nào.' : 'No bookings yet.'}
           </div>
+        ) : visibleBookings.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#E5DFD3] bg-white p-8 text-center text-sm text-[#53635D]">
+            {isVi
+              ? `Không có chuyến nào ở giai đoạn ${TRIP_STAGE_LABEL[tripTab].vi.toLowerCase()}.`
+              : `No trips in the ${TRIP_STAGE_LABEL[tripTab].en.toLowerCase()} stage.`}
+          </div>
         ) : (
           <div className="grid gap-5">
-            {data.bookings.map((b) => {
-              const isActive = b.status === 'RESERVED_LOCKED' || b.status === 'confirmed';
+            {visibleBookings.map((b) => {
+              const stage = classifyTripStage(b);
+              const actions = stageActions(b);
+              const hasAction = (action: TripAction) => actions.includes(action);
               const relatedTickets = tickets.filter((t) => t.bookingId === b.id);
               const hostDigits = b.hostWhatsapp.replace(/\D/g, '') || '84901234567';
               const hostWhatsappUrl = `https://wa.me/${hostDigits}?text=${encodeURIComponent(
@@ -465,7 +693,7 @@ export function MemberDashboardClient({
                   key={b.id}
                   className="grid gap-5 rounded-2xl border border-[#E5DFD3] bg-white p-5 sm:grid-cols-12"
                 >
-                  <div className="overflow-hidden rounded-xl sm:col-span-3">
+                  <div className="hidden overflow-hidden rounded-xl sm:col-span-3 sm:block">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={b.heroImage}
@@ -480,9 +708,23 @@ export function MemberDashboardClient({
                           <span className="rounded-full bg-[#164E3F] px-2.5 py-0.5 text-white">
                             {b.bookingCode}
                           </span>
-                          <span className={`rounded-full px-2.5 py-0.5 ${renderStatusBadge(b.status)}`}>
-                            {formatBookingStatusLabel(b.status, locale)}
+                          <span
+                            data-trip-stage={stage}
+                            className={`rounded-full px-2.5 py-0.5 ${
+                              stage === 'in_stay'
+                                ? 'bg-[#E7F1EC] text-[#164E3F]'
+                                : stage === 'completed'
+                                  ? 'bg-[#FAF8F3] text-[#53635D]'
+                                  : 'bg-[#F3EFE6] text-[#17221E]'
+                            }`}
+                          >
+                            {TRIP_STAGE_LABEL[stage][locale]}
                           </span>
+                          {stage !== 'completed' && (
+                            <span className={`rounded-full px-2.5 py-0.5 ${renderStatusBadge(b.status)}`}>
+                              {formatBookingStatusLabel(b.status, locale)}
+                            </span>
+                          )}
                           {b.wifiDownloadMbps !== null && b.wifiDownloadMbps > 0 && (
                             <span className="text-[#53635D]">
                               <Wifi className="mr-1 inline h-3.5 w-3.5 text-[#164E3F]" />
@@ -512,7 +754,304 @@ export function MemberDashboardClient({
                       </div>
                     </div>
 
-                    {/* 5-Axis Independent Lifecycle Strip (Read-Only from Backend State) */}
+                    {stage === 'in_stay' && (
+                      <Link
+                        href={`/care/${b.id}`}
+                        data-care-entry={b.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[#D5E3DC] bg-[#F4F8F5] px-3.5 py-2.5 text-xs text-[#164E3F] hover:border-[#164E3F]"
+                      >
+                        <span className="font-semibold">
+                          {isVi ? 'Hỏi thăm sau khi nhận phòng' : 'Post check-in check'}
+                        </span>
+                        <span className="shrink-0 font-medium underline">
+                          {isVi ? 'Mọi thứ ổn chưa?' : 'How is it going?'}
+                        </span>
+                      </Link>
+                    )}
+
+                    {/* Journey actions: only what this stage needs */}
+                    <div className="space-y-3 border-t border-[#E5DFD3] pt-3">
+                      <div className="flex flex-wrap gap-2">
+                        {hasAction('confirm_checkin') && (
+                          <button
+                            type="button"
+                            disabled={journeyBusy === `${b.id}:checkin`}
+                            onClick={() => submitGuestCheckin(b.id, b.bookingCode)}
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#164E3F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0F392E] disabled:opacity-60"
+                          >
+                            <CalendarCheck className="h-3.5 w-3.5" />
+                            {journeyBusy === `${b.id}:checkin`
+                              ? isVi
+                                ? 'Đang lưu...'
+                                : 'Saving...'
+                              : isVi
+                                ? 'Tôi đã nhận phòng'
+                                : 'I have checked in'}
+                          </button>
+                        )}
+                        {hasAction('update_arrival') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setArrivalOpenFor(arrivalOpenFor === b.id ? null : b.id);
+                              setArrivalTime(b.expectedArrivalTime ?? '');
+                              setArrivalFlight(b.flightInfo ?? '');
+                              setArrivalNote(b.arrivalNote ?? '');
+                            }}
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-2 text-xs font-semibold text-[#17221E] hover:bg-[#FAF8F3]"
+                          >
+                            <Clock className="h-3.5 w-3.5 text-[#164E3F]" />
+                            {b.expectedArrivalTime
+                              ? isVi
+                                ? `Giờ đến ${b.expectedArrivalTime}`
+                                : `Arriving ${b.expectedArrivalTime}`
+                              : isVi
+                                ? 'Báo giờ đến'
+                                : 'Arrival time'}
+                          </button>
+                        )}
+                        {hasAction('review') && (
+                          <Link
+                            href={`/stays/${b.staySlug}#guest-reviews`}
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#164E3F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0F392E]"
+                          >
+                            <Star className="h-3.5 w-3.5" />
+                            {isVi ? 'Viết đánh giá' : 'Write a review'}
+                          </Link>
+                        )}
+                        {hasAction('local_guide') && (
+                          <Link
+                            href={`/stays/${b.staySlug}#neighborhood`}
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-2 text-xs font-semibold text-[#17221E] hover:bg-[#FAF8F3]"
+                          >
+                            <Compass className="h-3.5 w-3.5 text-[#164E3F]" />
+                            {isVi ? 'Quanh chỗ ở' : 'Around the stay'}
+                          </Link>
+                        )}
+                        {hasAction('community') && (
+                          <Link
+                            href="/community"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-2 text-xs font-semibold text-[#17221E] hover:bg-[#FAF8F3]"
+                          >
+                            <Users className="h-3.5 w-3.5 text-[#164E3F]" />
+                            {isVi ? 'Gặp gỡ cộng đồng' : 'Community events'}
+                          </Link>
+                        )}
+                        {hasAction('message_host') && (
+                          <button
+                            type="button"
+                            onClick={() => openHostThread(b.staySlug)}
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-2 text-xs font-semibold text-[#17221E] hover:bg-[#FAF8F3]"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5 text-[#164E3F]" />
+                            {isVi ? 'Nhắn tin chủ nhà' : 'Message host'}
+                          </button>
+                        )}
+                        {hasAction('support') && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openSupportForBooking(b.id, b.bookingCode, isVi ? b.titleVi : b.titleEn)
+                            }
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#164E3F]/30 bg-[#E7F1EC] px-3.5 py-2 text-xs font-semibold text-[#164E3F] hover:bg-[#d7e9e0]"
+                          >
+                            <LifeBuoy className="h-3.5 w-3.5" />
+                            {isVi ? 'Báo sự cố / Hỗ trợ' : 'Report issue / Support'}
+                          </button>
+                        )}
+                        {hasAction('checkout_help') && (
+                          <button
+                            type="button"
+                            onClick={() => reportUnconfirmedCheckin(b.id, b.bookingCode, isVi ? b.titleVi : b.titleEn)}
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-2 text-xs font-semibold text-[#53635D] hover:bg-[#FAF8F3]"
+                          >
+                            <LifeBuoy className="h-3.5 w-3.5" />
+                            {isVi ? 'Chưa thấy cập nhật trả phòng?' : 'Check-out not updated?'}
+                          </button>
+                        )}
+                        {hasAction('book_again') && (
+                          <Link
+                            href={`/stays/${b.staySlug}`}
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-2 text-xs font-semibold text-[#164E3F] hover:bg-[#FAF8F3]"
+                          >
+                            <RefreshCcw className="h-3.5 w-3.5" />
+                            {isVi ? 'Đặt lại chỗ này' : 'Book again'}
+                          </Link>
+                        )}
+                        {hasAction('cancel') && (
+                          <button
+                            type="button"
+                            disabled={busyId === b.id}
+                            onClick={() => handleCancel(b.id, b.bookingCode)}
+                            className="min-h-[40px] rounded-xl border border-[#C25E28]/40 px-3.5 py-2 text-xs font-semibold text-[#C25E28] hover:bg-[#FAEDE5]"
+                          >
+                            {busyId === b.id ? '...' : isVi ? 'Hủy đặt phòng' : 'Cancel booking'}
+                          </button>
+                        )}
+                      </div>
+
+                      {hasAction('confirm_checkin') && (
+                        <p className="text-[11px] text-[#53635D]">
+                          {isVi
+                            ? 'Xác nhận sau khi bạn đã nhận chìa khóa. Chủ nhà cũng xác nhận bàn giao; kỳ lưu trú chuyển sang "Đang lưu trú" khi cả hai bên đã xác nhận.'
+                            : 'Confirm once you have the keys. Your host confirms the handover too; the stay moves to "In stay" when both sides have confirmed.'}
+                          {stage === 'upcoming' && (
+                            <>
+                              {' '}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  reportUnconfirmedCheckin(b.id, b.bookingCode, isVi ? b.titleVi : b.titleEn)
+                                }
+                                className="font-semibold text-[#164E3F] underline"
+                              >
+                                {isVi
+                                  ? 'Đã nhận phòng nhưng không xác nhận được?'
+                                  : 'Checked in but cannot confirm?'}
+                              </button>
+                            </>
+                          )}
+                        </p>
+                      )}
+
+                      {arrivalOpenFor === b.id && (
+                        <div className="space-y-2 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] p-3 text-xs">
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <label className="block">
+                              <span className="mb-1 block font-semibold text-[#17221E]">
+                                {isVi ? 'Giờ đến dự kiến' : 'Expected arrival time'}
+                              </span>
+                              <input
+                                type="time"
+                                value={arrivalTime}
+                                onChange={(e) => setArrivalTime(e.target.value)}
+                                className="h-10 w-full rounded-lg border border-[#E5DFD3] bg-white px-2.5"
+                              />
+                            </label>
+                            <label className="block">
+                              <span className="mb-1 block font-semibold text-[#17221E]">
+                                {isVi ? 'Chuyến bay / phương tiện' : 'Flight / transport'}
+                              </span>
+                              <input
+                                type="text"
+                                value={arrivalFlight}
+                                onChange={(e) => setArrivalFlight(e.target.value)}
+                                placeholder={isVi ? 'VD: VN123' : 'e.g. VN123'}
+                                className="h-10 w-full rounded-lg border border-[#E5DFD3] bg-white px-2.5"
+                              />
+                            </label>
+                          </div>
+                          <label className="block">
+                            <span className="mb-1 block font-semibold text-[#17221E]">
+                              {isVi ? 'Ghi chú cho chủ nhà' : 'Note for the host'}
+                            </span>
+                            <textarea
+                              value={arrivalNote}
+                              onChange={(e) => setArrivalNote(e.target.value)}
+                              rows={2}
+                              placeholder={
+                                isVi ? 'VD: đến muộn, cần gửi chìa khóa' : 'e.g. late arrival, key pickup'
+                              }
+                              className="w-full rounded-lg border border-[#E5DFD3] bg-white px-2.5 py-2"
+                            />
+                          </label>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={journeyBusy === `${b.id}:arrival`}
+                              onClick={() => submitArrival(b.id, b.bookingCode)}
+                              className="min-h-[40px] rounded-xl bg-[#164E3F] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-60"
+                            >
+                              {journeyBusy === `${b.id}:arrival`
+                                ? isVi
+                                  ? 'Đang lưu...'
+                                  : 'Saving...'
+                                : isVi
+                                  ? 'Lưu giờ đến'
+                                  : 'Save arrival'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setArrivalOpenFor(null)}
+                              className="min-h-[40px] rounded-xl border border-[#E5DFD3] px-3.5 py-2 text-xs font-semibold text-[#53635D]"
+                            >
+                              {isVi ? 'Đóng' : 'Close'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {msgOpenFor === b.staySlug && (
+                        <div className="space-y-2 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] p-3 text-xs">
+                          <div className="flex items-center justify-between font-semibold text-[#17221E]">
+                            <span>{isVi ? 'Tin nhắn với chủ nhà' : 'Messages with the host'}</span>
+                            <button
+                              type="button"
+                              onClick={() => setMsgOpenFor(null)}
+                              className="text-[#53635D]"
+                            >
+                              {isVi ? 'Đóng' : 'Close'}
+                            </button>
+                          </div>
+                          <div className="max-h-56 space-y-2 overflow-y-auto">
+                            {msgThread.length === 0 ? (
+                              <p className="text-[#53635D]">
+                                {isVi
+                                  ? 'Chưa có tin nhắn nào. Gửi lời chào hoặc hỏi thông tin nhận phòng.'
+                                  : 'No messages yet. Say hello or ask about check-in.'}
+                              </p>
+                            ) : (
+                              msgThread.map((m) => (
+                                <div
+                                  key={m.id}
+                                  className={`rounded-lg px-2.5 py-1.5 ${
+                                    m.senderRole === 'guest'
+                                      ? 'bg-[#E7F1EC] text-[#164E3F]'
+                                      : 'bg-white text-[#17221E]'
+                                  }`}
+                                >
+                                  <div className="text-[10px] font-semibold text-[#53635D]">
+                                    {m.senderName} · {m.createdAt.slice(0, 10)}
+                                  </div>
+                                  <div>{m.body}</div>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={msgDraft}
+                              onChange={(e) => setMsgDraft(e.target.value)}
+                              placeholder={isVi ? 'Nhập tin nhắn...' : 'Write a message...'}
+                              className="h-10 min-w-0 flex-1 rounded-lg border border-[#E5DFD3] bg-white px-2.5"
+                            />
+                            <button
+                              type="button"
+                              disabled={msgBusy || msgDraft.trim().length < 2}
+                              onClick={() => sendHostMessage(b.staySlug)}
+                              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#164E3F] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-60"
+                            >
+                              <Send className="h-3.5 w-3.5" />
+                              {isVi ? 'Gửi' : 'Send'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {(hasAction('cancel') || stage !== 'upcoming') && (
+                        <p className="text-[11px] text-[#53635D]">
+                          <CheckCircle2 className="mr-1 inline h-3.5 w-3.5 text-[#164E3F]" />
+                          {isVi
+                            ? `Chính sách hủy: ${formatCancellationPolicyLabel(b.cancellationPolicy, locale)}.`
+                            : `Cancellation: ${formatCancellationPolicyLabel(b.cancellationPolicy, locale)}.`}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* 5-Axis lifecycle record: kept for finished trips only, so live
+                        stays stay action-first and uncluttered. */}
+                    {stage === 'completed' && (
                     <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#E5DFD3] bg-[#FAF8F3]/70 p-3 text-[11px] sm:grid-cols-5">
                       <div>
                         <div className="text-[#53635D]">{isVi ? 'Trạng thái đơn' : 'Booking'}</div>
@@ -549,6 +1088,7 @@ export function MemberDashboardClient({
                         </div>
                       </div>
                     </div>
+                    )}
 
                     <div className="grid gap-2 rounded-2xl bg-[#FAF8F3] p-3 text-xs sm:grid-cols-4">
                       <div>
@@ -591,7 +1131,7 @@ export function MemberDashboardClient({
                     </div>
 
                     {/* Stay Extras (§9): prepare-for-your-stay service panel */}
-                    {(isActive || b.status === 'CHECKED_IN_COMPLETED') && (
+                    {hasAction('stay_extras') && (
                       <TripExtrasSection
                         bookingId={b.id}
                         staySlug={b.staySlug}
@@ -757,63 +1297,6 @@ export function MemberDashboardClient({
                             </div>
                           </div>
                         ))}
-                      </div>
-                    )}
-
-                    {isActive && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <span className="text-xs text-[#53635D]">
-                          <CheckCircle2 className="mr-1 inline h-3.5 w-3.5 text-[#164E3F]" />
-                          {isVi
-                            ? `Chính sách hủy: ${formatCancellationPolicyLabel(b.cancellationPolicy, locale)}.`
-                            : `Cancellation: ${formatCancellationPolicyLabel(b.cancellationPolicy, locale)}.`}
-                        </span>
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openSupportForBooking(
-                                b.id,
-                                b.bookingCode,
-                                isVi ? b.titleVi : b.titleEn
-                              )
-                            }
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#164E3F]/30 bg-[#E7F1EC] px-3.5 py-1.5 text-xs font-semibold text-[#164E3F] hover:bg-[#d7e9e0]"
-                          >
-                            <LifeBuoy className="h-3.5 w-3.5" />
-                            {isVi ? 'Báo sự cố / Hỗ trợ' : 'Report Issue / Support'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyId === b.id}
-                            onClick={() => handleCancel(b.id, b.bookingCode)}
-                            className="min-h-[36px] rounded-xl border border-[#C25E28]/40 px-3.5 py-1.5 text-xs font-semibold text-[#C25E28] hover:bg-[#FAEDE5]"
-                          >
-                            {busyId === b.id
-                              ? '...'
-                              : isVi
-                                ? 'Hủy đặt phòng'
-                                : 'Cancel booking'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                    {!isActive && (
-                      <div className="flex justify-end pt-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openSupportForBooking(
-                              b.id,
-                              b.bookingCode,
-                              isVi ? b.titleVi : b.titleEn
-                            )
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5DFD3] px-3 py-1.5 text-xs font-semibold text-[#164E3F] hover:bg-[#FAF8F3]"
-                        >
-                          <LifeBuoy className="h-3.5 w-3.5" />
-                          {isVi ? 'Mở phiếu hỗ trợ cho đơn này' : 'Get support for this booking'}
-                        </button>
                       </div>
                     )}
 

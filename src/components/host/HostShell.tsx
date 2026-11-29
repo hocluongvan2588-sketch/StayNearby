@@ -92,8 +92,8 @@ export function HostShell({
     {
       key: 'overview',
       href: '/host',
-      labelEn: 'Overview',
-      labelVi: 'Tổng quan',
+      labelEn: 'Today',
+      labelVi: 'Hôm nay',
       icon: LayoutDashboard,
     },
     {

@@ -3,6 +3,7 @@ import { getConfig } from '@/lib/config';
 import type { DbClient } from '@/lib/db';
 import { toNum } from '@/lib/db';
 import { formatVndExact } from '@/lib/i18n';
+import { renderJourneyEmail } from '@/lib/email-templates';
 
 export function buildConciergeWhatsappUrl(params: {
   stayTitle?: string;
@@ -179,12 +180,24 @@ export async function dispatchBookingLockedNotifications(
   const guestStatus = await maybeSendResendEmail(
     row.guest_email,
     guestSubject,
-    `<h2>${guestSubject}</h2>
-     <p>Paid online (service fee): <strong>${formatVndExact(feeOnlineVnd)}</strong></p>
-     <p>Due at check-in (pay directly to host): <strong>${formatVndExact(payAtCheckinVnd)}</strong></p>
-     <p>Dates: ${checkIn} to ${checkOut} (${nightsText})</p>
-     <p>Address: ${row.exact_address}</p>
-     <p>Wi-Fi info: ${row.wifi_download_mbps} Mbps down / ${row.wifi_upload_mbps} Mbps up (${row.wifi_jitter_ms}ms latency)</p>`
+    renderJourneyEmail({
+      locale: 'en',
+      preheader: `Booking ${row.booking_code} is confirmed for ${row.stay_title}.`,
+      headline: 'Your booking is confirmed',
+      intro: `The host confirmed your stay at ${row.stay_title}. Door instructions arrive on check-in day.`,
+      facts: [
+        { label: 'Booking', value: row.booking_code },
+        { label: 'Room', value: row.room_name },
+        { label: 'Check-in', value: checkIn },
+        { label: 'Check-out', value: checkOut },
+        { label: 'Nights', value: nightsText },
+        { label: 'Paid online (service fee)', value: formatVndExact(feeOnlineVnd) },
+        { label: 'Due at check-in (pay host)', value: formatVndExact(payAtCheckinVnd) },
+        { label: 'Wi-Fi', value: `${row.wifi_download_mbps} Mbps down / ${row.wifi_upload_mbps} Mbps up` },
+      ],
+      actions: [{ label: 'View my trip', href: `${getConfig().appBaseUrl}/dashboard` }],
+      note: 'The exact address and door code are shared on check-in day, to keep the property private.',
+    })
   );
 
   const hostSubject = `[New Booking ${row.booking_code}] ${row.guest_name}, collect ${formatVndExact(payAtCheckinVnd)} at check-in`;
@@ -253,8 +266,10 @@ export async function dispatchBookingLockedNotifications(
   for (const rec of records) {
     await tx.query(
       `INSERT INTO booking_notifications (
-        id, booking_id, recipient_role, channel, recipient_contact, subject, payload_json, status
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        id, booking_id, recipient_role, channel, recipient_contact, subject,
+        payload_json, status, kind, dedupe_key, category, anchor_date, sent_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+      ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
       [
         crypto.randomUUID(),
         row.id,
@@ -264,6 +279,14 @@ export async function dispatchBookingLockedNotifications(
         rec.subject,
         JSON.stringify(rec.payload),
         rec.status,
+        // The guest email doubles as journey milestone 1 (booking confirmed).
+        rec.role === 'guest' ? 'booking_confirmed' : null,
+        rec.role === 'guest' ? `journey:booking_confirmed:${row.id}:${checkIn}` : null,
+        rec.role === 'guest' ? 'business' : 'business',
+        rec.role === 'guest' ? checkIn : null,
+        rec.role === 'guest' && (rec.status === 'sent_via_resend' || rec.status === 'logged_in_db')
+          ? new Date().toISOString()
+          : null,
       ]
     );
   }

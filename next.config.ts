@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  // Dev-only overlay (build activity + issue badge); never rendered in prod.
+  devIndicators: false,
   images: {
     unoptimized: true,
   },

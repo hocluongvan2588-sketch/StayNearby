@@ -38,6 +38,11 @@ export interface HostReservationItem {
   guestPhone?: string;
   nationality: string;
   status: string;
+  stayStatus?: string;
+  guestCheckinConfirmedAt?: string | null;
+  hostCheckinConfirmedAt?: string | null;
+  checkoutConfirmedAt?: string | null;
+  expectedArrivalTime?: string | null;
   checkIn: string;
   checkOut: string;
   nights: number;
@@ -79,35 +84,126 @@ export function ReservationSideDrawer({
   const [note, setNote] = useState(reservation?.hostInternalNote ?? '');
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState('');
+  // In-drawer no-show form (no browser prompt): a reason is mandatory and the
+  // consequences are spelled out before confirming.
+  const [noShowOpen, setNoShowOpen] = useState(false);
+  const [noShowNote, setNoShowNote] = useState('');
+  const [noShowError, setNoShowError] = useState('');
 
   if (!reservation) return null;
 
   const isPendingHost = reservation.status === 'PENDING_HOST_APPROVAL';
-  const canConfirmCheckin =
+  const stayStatus = reservation.stayStatus ?? 'upcoming';
+  const isLocked =
     reservation.status === 'RESERVED_LOCKED' || reservation.status === 'confirmed';
+  // Journey-stage actions: check-in and check-out are separate confirmations.
+  const canHostCheckin = isLocked && stayStatus === 'upcoming';
+  const canCheckout =
+    isLocked && (stayStatus === 'checked_in' || stayStatus === 'in_house');
+  const canNoShow = isLocked && stayStatus === 'upcoming';
+  // Journey stage label. Check-in / check-out labels never merge: a delivered
+  // property is "in house", a returned property is "checked out".
+  const journeyLabel =
+    stayStatus === 'upcoming'
+      ? isVi
+        ? 'Chưa nhận phòng'
+        : 'Not checked in'
+      : stayStatus === 'checked_in'
+        ? isVi
+          ? 'Đã bàn giao (chờ khách xác nhận)'
+          : 'Handed over (awaiting guest)'
+        : stayStatus === 'in_house'
+          ? isVi
+            ? 'Đang lưu trú'
+            : 'In house'
+          : stayStatus === 'checked_out'
+            ? isVi
+              ? 'Đã trả phòng'
+              : 'Checked out'
+            : isVi
+              ? 'Không nhận phòng'
+              : 'No show';
+  const journeyTone =
+    stayStatus === 'checked_out'
+      ? 'border-[#E5DFD3] bg-[#FAF8F3] text-[#53635D]'
+      : stayStatus === 'in_house' || stayStatus === 'checked_in'
+        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+        : stayStatus === 'no_show'
+          ? 'border-[#C25E28]/30 bg-[#FAEDE5] text-[#C25E28]'
+          : 'border-[#E5DFD3] bg-white text-[#17221E]';
 
-  async function handleConfirmCheckin() {
+  async function postJourneyAction(path: string, body?: unknown, successMsg?: string) {
     if (!reservation) return;
     setBusy(true);
     setErrMsg('');
     try {
-      const res = await fetch(`/api/bookings/${reservation.id}/checkin`, {
+      const res = await fetch(`/api/bookings/${reservation.id}/${path}`, {
         method: 'POST',
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
       });
       const json = await res.json();
       if (!json.ok) {
         setErrMsg(json.error?.message ?? 'Action failed.');
         return;
       }
-      onUpdated(
-        isVi
-          ? `Đã xác nhận khách nhận phòng & thu tiền đơn ${reservation.bookingCode}.`
-          : `Confirmed check-in & payment for ${reservation.bookingCode}.`
-      );
+      onUpdated(successMsg ?? 'Updated.');
       onClose();
     } finally {
       setBusy(false);
     }
+  }
+
+  function handleHostCheckin() {
+    if (!reservation) return;
+    void postJourneyAction(
+      'checkin',
+      { side: 'host' },
+      isVi
+        ? `Đã xác nhận bàn giao & thu tiền đơn ${reservation.bookingCode}.`
+        : `Confirmed handover & rent received for ${reservation.bookingCode}.`,
+    );
+  }
+
+  function handleCheckout() {
+    if (!reservation) return;
+    const msg = isVi
+      ? `Xác nhận đã nhận lại phòng và hoàn thành kỳ lưu trú ${reservation.bookingCode}?`
+      : `Confirm the property is back and complete the stay for ${reservation.bookingCode}?`;
+    if (typeof window !== 'undefined' && !window.confirm(msg)) return;
+    void postJourneyAction(
+      'checkout',
+      undefined,
+      isVi
+        ? `Đã xác nhận trả phòng đơn ${reservation.bookingCode}.`
+        : `Checkout confirmed for ${reservation.bookingCode}.`,
+    );
+  }
+
+  function openNoShowForm() {
+    setNoShowOpen(true);
+    setNoShowError('');
+  }
+
+  async function submitNoShow() {
+    if (!reservation) return;
+    const reason = noShowNote.trim();
+    if (reason.length < 4) {
+      setNoShowError(
+        isVi
+          ? 'Vui lòng ghi lý do cụ thể (ít nhất 4 ký tự) để đội ngũ đối soát khi cần.'
+          : 'Please add a concrete reason (at least 4 characters) so the team can verify it later.',
+      );
+      return;
+    }
+    setNoShowError('');
+    await postJourneyAction(
+      'no-show',
+      { note: reason },
+      isVi
+        ? `Đã ghi nhận không nhận phòng ${reservation.bookingCode}.`
+        : `No-show recorded for ${reservation.bookingCode}.`,
+    );
   }
 
   async function handleDecision(decision: 'approve' | 'decline') {
@@ -206,7 +302,9 @@ export function ReservationSideDrawer({
                 {reservation.bookingCode}
               </span>
               <span className="rounded-md border border-[#E5DFD3] bg-[#FAF8F3] px-2 py-0.5 font-medium text-[#17221E]">
-                {formatBookingStatusLabel(reservation.status, locale)}
+                {stayStatus === 'upcoming'
+                  ? formatBookingStatusLabel(reservation.status, locale)
+                  : journeyLabel}
               </span>
             </div>
             <h2 className="mt-1 text-lg font-semibold text-[#17221E]">
@@ -256,16 +354,110 @@ export function ReservationSideDrawer({
               </>
             )}
 
-            {canConfirmCheckin && (
+            {(isLocked || stayStatus !== 'upcoming') && (
+              <span
+                className={`inline-flex items-center rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${journeyTone}`}
+              >
+                {journeyLabel}
+              </span>
+            )}
+            {canHostCheckin && (
               <button
                 type="button"
                 disabled={busy}
-                onClick={handleConfirmCheckin}
+                onClick={handleHostCheckin}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#164E3F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0F392E] disabled:opacity-60"
               >
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                {isVi ? 'Xác nhận khách nhận phòng & đã thu tiền' : 'Confirm check-in & rent received'}
+                {isVi ? 'Xác nhận bàn giao & thu tiền' : 'Confirm handover & rent'}
               </button>
+            )}
+            {canCheckout && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleCheckout}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#164E3F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0F392E] disabled:opacity-60"
+              >
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                {isVi ? 'Xác nhận trả phòng' : 'Confirm check-out'}
+              </button>
+            )}
+            {canNoShow && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={openNoShowForm}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C25E28]/40 px-3.5 py-2 text-xs font-semibold text-[#C25E28] hover:bg-[#FAEDE5] disabled:opacity-60"
+              >
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5" />}
+                {isVi ? 'Báo không nhận phòng' : 'Report no-show'}
+              </button>
+            )}
+
+            {noShowOpen && canNoShow && (
+              <div className="w-full space-y-2.5 rounded-xl border border-[#C25E28]/40 bg-[#FAEDE5]/70 p-3.5 text-xs">
+                <div className="font-semibold text-[#C25E28]">
+                  {isVi ? 'Ghi nhận khách không nhận phòng' : 'Record a guest no-show'}
+                </div>
+                <ul className="list-disc space-y-1 pl-4 text-[11px] text-[#7A3D1B]">
+                  <li>
+                    {isVi
+                      ? 'Kỳ lưu trú sẽ đóng ở trạng thái "Không nhận phòng", không tính là đã lưu trú.'
+                      : 'The stay closes as "no show" and is not counted as a completed stay.'}
+                  </li>
+                  <li>
+                    {isVi
+                      ? 'Khách nhận email thông báo ngay; đội ngũ vận hành nhận được bản ghi để đối soát tranh chấp.'
+                      : 'The guest is emailed immediately and operations get an audit record for dispute handling.'}
+                  </li>
+                  <li>
+                    {isVi
+                      ? 'Chỉ báo khi thực tế khách không đến. Không dùng thay cho việc xác nhận nhận phòng muộn.'
+                      : 'Only report when the guest really did not arrive. Do not use this instead of a late check-in.'}
+                  </li>
+                </ul>
+                <label className="block">
+                  <span className="mb-1 block font-semibold text-[#17221E]">
+                    {isVi ? 'Lý do (bắt buộc)' : 'Reason (required)'}
+                  </span>
+                  <textarea
+                    value={noShowNote}
+                    onChange={(e) => setNoShowNote(e.target.value)}
+                    rows={3}
+                    maxLength={500}
+                    placeholder={
+                      isVi
+                        ? 'VD: khách không đến, không phản hồi tin nhắn, chìa khóa vẫn nguyên'
+                        : 'e.g. guest never arrived, no reply to messages, keys untouched'
+                    }
+                    className="w-full rounded-lg border border-[#E5DFD3] bg-white px-2.5 py-2 text-xs"
+                  />
+                </label>
+                {noShowError && <div className="font-medium text-[#C25E28]">{noShowError}</div>}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void submitNoShow()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#C25E28] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#ad5020] disabled:opacity-60"
+                  >
+                    {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5" />}
+                    {isVi ? 'Xác nhận không nhận phòng' : 'Confirm no-show'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setNoShowOpen(false);
+                      setNoShowError('');
+                    }}
+                    className="rounded-lg border border-[#E5DFD3] bg-white px-3.5 py-2 text-xs font-semibold text-[#53635D]"
+                  >
+                    {isVi ? 'Quay lại' : 'Cancel'}
+                  </button>
+                </div>
+              </div>
             )}
 
             <button
