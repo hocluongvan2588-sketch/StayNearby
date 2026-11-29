@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePreferences } from '@/components/PreferencesProvider';
+import { formatStayDateLabel } from '@/lib/i18n';
 import { PageHeader } from './BosPrimitives';
 import type {
   AdminOperationsData,
@@ -259,7 +260,7 @@ export function AdminOpsClient({
           </div>
         ))}
         <span className="ml-auto text-[11px] text-[#8A9A94]">
-          {data.today} · {data.actor.roleName}
+          {formatStayDateLabel(data.today, locale)} · {data.actor.roleName}
         </span>
       </div>
 

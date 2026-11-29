@@ -6,10 +6,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GET as healthCheck } from '@/app/api/health/route';
 import { assertCronAuthorized } from '@/lib/cron-auth';
 import { closeDb, ensureDbReady, resolveBootstrapFlags } from '@/lib/db';
+import { errJson, redactForLog } from '@/lib/http';
 import { secureCompare } from '@/lib/secure-compare';
 
 let tempDir: string;
@@ -45,6 +46,34 @@ describe('P6 production readiness', () => {
     const raw = JSON.stringify(body);
     expect(raw).not.toMatch(/postgres:\/\//);
     expect(raw).not.toMatch(/secret|password|token/i);
+  });
+
+  it('redacts guest PII before an API error reaches the logs', () => {
+    const message =
+      'duplicate key value violates unique constraint "users_email_key" Key (email)=(elena.vance+test@example.com) already exists; phone +84 912 345 678; card 4111111111111111';
+    const redacted = redactForLog(message);
+    expect(redacted).not.toMatch(/elena\.vance/);
+    expect(redacted).not.toMatch(/@example\.com/);
+    expect(redacted).not.toMatch(/912 345 678/);
+    expect(redacted).not.toMatch(/4111111111111111/);
+    expect(redacted).toContain('[email]');
+    expect(redacted).toContain('[number]');
+  });
+
+  it('routes unexpected API errors through the redacting log sink', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = errJson(new Error('duplicate key value: Key (email)=(a.guest@example.com) already exists'));
+      expect(res.status).toBe(500);
+      const logged = spy.mock.calls.flat().map(String).join(' ');
+      expect(logged).not.toContain('a.guest@example.com');
+      expect(logged).toContain('[email]');
+      const body = (await res.json()) as { ok: boolean; error: { code: string } };
+      expect(body.ok).toBe(false);
+      expect(body.error.code).toBe('INTERNAL_ERROR');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('compares shared secrets in constant time and rejects empties', () => {
