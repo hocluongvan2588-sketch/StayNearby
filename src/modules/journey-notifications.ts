@@ -3,7 +3,7 @@ import { getConfig } from '@/lib/config';
 import { dbQuery, dbTransaction, toNum } from '@/lib/db';
 import { renderJourneyEmail, withAppBase, type EmailAction, type EmailFact } from '@/lib/email-templates';
 import { AppError } from '@/lib/errors';
-import type { Locale } from '@/lib/i18n';
+import { formatPlaceCategoryLabel, type Locale } from '@/lib/i18n';
 import { createGuestSupportTicket } from '@/modules/support';
 import { getDestinationLocalPlaces, getUpcomingEventsForDestination } from '@/modules/catalog';
 import { dispatchBookingNotification } from '@/modules/notification-outbox';
@@ -676,7 +676,11 @@ async function discoveryContent(row: BookingJourneyRow, locale: Locale) {
   const events = row.destination_id
     ? await getUpcomingEventsForDestination(row.destination_id, 3).catch(() => [])
     : [];
-  const placeItems = places.slice(0, 3).map((p) => `${p.name}${p.category ? `, ${p.category.replace(/_/g, ' ')}` : ''}`);
+  const placeItems = places
+    .slice(0, 3)
+    .map((p) =>
+      p.category ? `${p.name}, ${formatPlaceCategoryLabel(p.category, locale).toLowerCase()}` : p.name,
+    );
   const eventItems = events.slice(0, 2).map((e) => {
     const title = locale === 'vi' ? e.titleVi || e.titleEn : e.titleEn;
     // startAt is a driver-dependent value (ISO string or Date.toString()).
