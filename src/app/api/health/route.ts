@@ -1,15 +1,34 @@
 import { getConfig } from '@/lib/config';
 import { dbQuery } from '@/lib/db';
+import { AppError } from '@/lib/errors';
 import { errJson, okJson } from '@/lib/http';
 
+/**
+ * Deployment health probe (P6 §5).
+ *
+ * Returns 200 only when the process can reach the database AND the schema is
+ * migrated. A half-migrated deploy must fail loudly here instead of serving
+ * 500s to guests. No PII, no secrets: modes and counts only.
+ */
 export async function GET() {
   try {
-    const res = await dbQuery<{ count: string | number }>('SELECT COUNT(*) AS count FROM stays');
     const cfg = getConfig();
+    const schema = await dbQuery<{ bookings: string | null; room_night_locks: string | null }>(
+      "SELECT to_regclass('public.bookings')::text AS bookings, to_regclass('public.room_night_locks')::text AS room_night_locks",
+    );
+    const row = schema.rows[0];
+    if (!row?.bookings || !row.room_night_locks) {
+      throw new AppError('UNCONFIGURED', 'Database is reachable but not migrated.', 503);
+    }
+
+    const stays = await dbQuery<{ count: string | number }>('SELECT COUNT(*) AS count FROM stays');
     return okJson({
+      status: 'ok',
       brandName: cfg.brandName,
       dbMode: cfg.databaseUrl ? 'postgres' : 'pglite',
-      liveStays: Number(res.rows[0]?.count ?? 0),
+      schema: 'migrated',
+      liveStays: Number(stays.rows[0]?.count ?? 0),
+      checkedAt: new Date().toISOString(),
     });
   } catch (err) {
     return errJson(err);

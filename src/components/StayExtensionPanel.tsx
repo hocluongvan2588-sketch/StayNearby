@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { CalendarPlus, Loader2 } from 'lucide-react';
 import { localizeGuestError } from '@/lib/error-copy';
 import { addDaysIso } from '@/lib/dates';
+import { formatStayDateLabel } from '@/lib/i18n';
 import { GatewayCheckoutPanel } from './GatewayCheckoutPanel';
 import { usePreferences } from './PreferencesProvider';
 
@@ -83,15 +84,7 @@ const STATUS_COPY: Record<
   },
 };
 
-function fmtDate(iso: string, locale: 'vi' | 'en'): string {
-  if (!iso) return '';
-  return new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${iso.slice(0, 10)}T00:00:00Z`));
-}
+const fmtDate = formatStayDateLabel;
 
 function fmtDateTime(iso: string | null, locale: 'vi' | 'en'): string {
   if (!iso) return '';

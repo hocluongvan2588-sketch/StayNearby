@@ -9,6 +9,7 @@ import type { Locale } from '@/lib/i18n';
 import { calculateStayQuote } from '@/lib/pricing';
 import { normalizeWifiStatus, toNumOrNull, type WifiStatus } from '@/lib/wifi-status';
 import { parseHouseRules, type HostHouseRules } from '@/modules/host';
+import { releaseExpiredHoldsTouchingDates } from '@/modules/stay-extensions';
 import { getPlatformFeeConfig, type PlatformFeeConfig } from '@/modules/platform-settings';
 import { getLocalDiscoveryConfig } from '@/modules/platform-settings';
 import { rankStayPlaces } from '@/lib/discovery-ranking';
@@ -589,6 +590,9 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
     const checkOut = addDaysIso(filters.checkIn, filters.nights);
     const stayDates = enumerateStayNights(filters.checkIn, checkOut);
     if (stayDates.length > 0) {
+      // P6 §6: release holds that already expired on these dates, so search
+      // availability never waits for the daily cron.
+      await releaseExpiredHoldsTouchingDates(filters.checkIn, checkOut);
       const locksRes = await dbQuery<{
         room_id: string;
         units_total: number;

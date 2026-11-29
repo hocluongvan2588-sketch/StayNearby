@@ -37,6 +37,8 @@ import {
   formatCountNoun,
   formatNightsLabel,
   formatPaymentAxisStatusLabel,
+  formatDateTimeLabel,
+  formatStayDateLabel,
   formatRefundAxisStatusLabel,
   formatStayAxisStatusLabel,
 } from '@/lib/i18n';
@@ -751,7 +753,8 @@ export function MemberDashboardClient({
                           {formatMoney(b.guestTotalVnd)}
                         </div>
                         <div className="text-xs text-[#53635D]">
-                          {formatNightsLabel(b.nights, locale)} · {b.checkIn} {isVi ? 'đến' : 'to'} {b.checkOut}
+                          {formatNightsLabel(b.nights, locale)} · {formatStayDateLabel(b.checkIn, locale)}{' '}
+                          {isVi ? 'đến' : 'to'} {formatStayDateLabel(b.checkOut, locale)}
                         </div>
                       </div>
                     </div>
@@ -1649,7 +1652,7 @@ export function MemberDashboardClient({
                                   {isStaff ? `VietNomad Support (${m.senderName})` : m.senderName}
                                 </span>
                                 <span className="text-[#53635D]">
-                                  {m.createdAt.slice(0, 16).replace('T', ' ')}
+                                  {formatDateTimeLabel(m.createdAt, locale)}
                                 </span>
                               </div>
                               <div className="whitespace-pre-wrap text-[#17221E]">{m.body}</div>

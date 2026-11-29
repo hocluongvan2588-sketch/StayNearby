@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CalendarClock, Loader2, MessageSquare, Send, X } from 'lucide-react';
+import { formatDateTimeLabel } from '@/lib/i18n';
 
 interface GuestRequest {
   id: string;
@@ -185,7 +186,7 @@ export function TripExtrasSection({
                 <p className="mt-0.5 text-[11px] text-[#53635D]">
                   {priceText(r, isVi)}
                   {r.quantity > 1 && ` · ×${r.quantity}`}
-                  {r.desiredAt && ` · ${r.desiredAt.slice(0, 16).replace('T', ' ')}`}
+                  {r.desiredAt && ` · ${formatDateTimeLabel(r.desiredAt, isVi ? 'vi' : 'en')}`}
                 </p>
               </div>
               <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${meta.cls}`}>

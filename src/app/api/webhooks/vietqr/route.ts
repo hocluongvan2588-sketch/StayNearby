@@ -1,6 +1,7 @@
 import { getConfig } from '@/lib/config';
 import { AppError } from '@/lib/errors';
 import { errJson, okJson } from '@/lib/http';
+import { secureCompare } from '@/lib/secure-compare';
 import { finalizeTransactionPaid } from '@/modules/payments';
 
 /**
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
       customToken ||
       authHeader.replace(/^(Apikey|Bearer)\s+/i, '').trim();
 
-    if (!provided || provided !== cfg.vietqrWebhookToken) {
+    if (!secureCompare(provided, cfg.vietqrWebhookToken)) {
       throw new AppError('UNAUTHORIZED', 'Invalid VietQR webhook token.', 401);
     }
 

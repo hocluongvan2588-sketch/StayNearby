@@ -17,6 +17,7 @@ import {
   formatCancellationPolicyLabel,
   formatCountNoun,
   formatNightsLabel,
+  formatStayDateLabel,
   formatStayLocationLabel,
   type Locale,
 } from '@/lib/i18n';
@@ -232,7 +233,7 @@ export function StayGuestReviewsSection({
                           {rv.guestName}
                         </div>
                         <div className="text-xs text-[#53635D]">
-                          {rv.createdAt.slice(0, 10)}
+                          {formatStayDateLabel(rv.createdAt, locale)}
                         </div>
                       </div>
                     </div>

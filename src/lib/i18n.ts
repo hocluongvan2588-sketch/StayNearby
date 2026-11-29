@@ -433,6 +433,26 @@ export function formatHostDisplayName(name: string | null | undefined): string {
   return trimmed;
 }
 
+/** Stay dates (check-in/check-out, extension dates) — one format everywhere:
+ *  "03 Dec 2026" / "03 thg 12, 2026". Date-only values are formatted in UTC so a
+ *  calendar date never shifts by a timezone offset. */
+export function formatStayDateLabel(
+  value: string | Date | null | undefined,
+  locale: Locale
+): string {
+  if (!value) return '';
+  const raw = value instanceof Date ? value.toISOString() : String(value);
+  const isoDate = raw.slice(0, 10);
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(isoDate) ? new Date(`${isoDate}T00:00:00Z`) : new Date(raw);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(d);
+}
+
 /** Compact date for source/date lines: "25/11/2026". VN wall time everywhere
  *  (the product operates on Vietnam time regardless of server locale). */
 export function formatShortDateLabel(
@@ -448,6 +468,27 @@ export function formatShortDateLabel(
     year: 'numeric',
     timeZone: 'Asia/Ho_Chi_Minh',
   }).format(d);
+}
+
+/** Timestamps (messages, scheduled services): "29/11/2026 · 11:13" style, but
+ *  readable: "29 Nov 2026 · 11:13" — always Vietnam time, never raw ISO. */
+export function formatDateTimeLabel(
+  value: string | Date | null | undefined,
+  locale: Locale
+): string {
+  if (!value) return '';
+  const d = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(d.getTime())) return '';
+  const parts = new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Ho_Chi_Minh',
+  }).format(d);
+  return parts.replace(',', ' ·');
 }
 
 /**

@@ -1,17 +1,11 @@
-import { getConfig } from '@/lib/config';
+import { assertCronAuthorized } from '@/lib/cron-auth';
 import { AppError } from '@/lib/errors';
 import { errJson, okJson } from '@/lib/http';
 import { syncAllRegisteredIcals } from '@/lib/ical';
 
 async function handleCron(req: Request) {
   try {
-    const secret = getConfig().cronSecret;
-    if (secret) {
-      const auth = req.headers.get('authorization');
-      if (auth !== `Bearer ${secret}`) {
-        throw new AppError('UNAUTHORIZED', 'Invalid cron authorization token.');
-      }
-    }
+    assertCronAuthorized(req);
     const summary = await syncAllRegisteredIcals();
     return okJson({ ok: true, ...summary });
   } catch (err) {

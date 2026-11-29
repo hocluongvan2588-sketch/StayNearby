@@ -26,7 +26,7 @@ import {
 } from '@/lib/business-rules';
 import { addDaysIso, enumerateStayNights, getTodayIsoVietnam } from '@/lib/dates';
 import { localizeGuestError } from '@/lib/error-copy';
-import { formatCancellationPolicyLabel, formatCountNoun } from '@/lib/i18n';
+import { formatCancellationPolicyLabel, formatCountNoun, formatStayDateLabel } from '@/lib/i18n';
 import { calculateStayQuote, type PromotionAdjustmentInput } from '@/lib/pricing';
 import type { StayDetail } from '@/modules/catalog';
 import { GatewayCheckoutPanel } from './GatewayCheckoutPanel';
@@ -522,7 +522,7 @@ export function StayBookingWidget({
             </span>
           )}
           <span className="text-[#53635D]">
-            {checkIn} → {checkOut}
+            {formatStayDateLabel(checkIn, locale)} → {formatStayDateLabel(checkOut, locale)}
           </span>
         </div>
         <div className="grid grid-cols-4 gap-1.5">

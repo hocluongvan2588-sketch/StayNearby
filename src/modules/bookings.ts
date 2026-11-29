@@ -20,7 +20,7 @@ import { advanceHostLeadMilestoneTx } from '@/modules/host-lead-sync';
 import { dispatchBookingLockedNotifications } from '@/modules/notifications';
 import { getPlatformFeeConfig } from '@/modules/platform-settings';
 import { ensureServiceRequestsForBookingTx, handleBookingCancelledForExtrasTx } from '@/modules/stay-extras';
-import { getStayExtensionsForBookings } from '@/modules/stay-extensions';
+import { getStayExtensionsForBookings, releaseExpiredExtensionHolds } from '@/modules/stay-extensions';
 import { validatePromotionTx, type ValidatedPromotionRecord } from '@/modules/promotions';
 
 export interface CreateBookingInput {
@@ -341,6 +341,9 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
   const checkOut = addDaysIso(input.checkIn, input.nights);
   const nightDates = enumerateStayNights(input.checkIn, checkOut);
   const checkoutMode = input.checkoutMode ?? 'intent';
+
+  // P6 §6: a hold whose window already passed must not block this booking.
+  await releaseExpiredExtensionHolds([input.roomId]);
 
   return dbTransaction(async (tx) => {
     const rowRes = await tx.query<{

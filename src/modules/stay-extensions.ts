@@ -223,6 +223,10 @@ export async function quoteStayExtension(
     throw new AppError('VALIDATION_ERROR', 'New check-out date must be YYYY-MM-DD.');
   }
 
+  // Release holds that already expired on this room before pricing availability.
+  const roomHint = await dbQuery<{ room_id: string }>('SELECT room_id FROM bookings WHERE id = $1', [bookingId]);
+  if (roomHint.rows[0]?.room_id) await releaseExpiredExtensionHolds([String(roomHint.rows[0].room_id)]);
+
   return dbTransaction(async (tx) => {
     const booking = await loadBooking(tx, bookingId);
     assertGuestOwnsBooking(booking, actor);
@@ -349,6 +353,9 @@ export async function createStayExtensionRequest(
     throw new AppError('VALIDATION_ERROR', 'New check-out date must be YYYY-MM-DD.');
   }
   const note = (input.guestNote ?? '').trim().slice(0, 500);
+
+  const roomHint = await dbQuery<{ room_id: string }>('SELECT room_id FROM bookings WHERE id = $1', [bookingId]);
+  if (roomHint.rows[0]?.room_id) await releaseExpiredExtensionHolds([String(roomHint.rows[0].room_id)]);
 
   const queued: Array<string | null> = [];
   const result = await dbTransaction(async (tx) => {
@@ -746,22 +753,39 @@ export async function listHostStayExtensions(actor: SessionUser): Promise<{
 }
 
 /**
- * Expire stale requests (called by the daily cron and by tests).
+ * Expire stale requests.
  * - no host decision within the response window -> expired
  * - guest did not pay within the hold window -> expired + hold released
+ *
+ * Called by the daily cron (all rooms) and lazily by availability-sensitive
+ * paths (`releaseExpiredExtensionHolds`) so a dead hold can never keep a room
+ * locked for up to 24 hours just because the cron has not run yet.
+ *
+ * `dispatch: false` keeps the notification rows `pending` (the cron's retry
+ * sweep sends them) so a search/quote request never waits on the email provider.
  */
-export async function expireStaleStayExtensions(now: Date = new Date()): Promise<{
+export async function expireStaleStayExtensions(
+  now: Date = new Date(),
+  options: { roomIds?: string[]; dispatch?: boolean } = {},
+): Promise<{
   expiredUnanswered: number;
   expiredUnpaid: number;
   queuedNotifications: number;
 }> {
+  const roomIds = (options.roomIds ?? []).filter((id) => isValidUuid(id));
+  if (options.roomIds && options.roomIds.length > 0 && roomIds.length === 0) {
+    return { expiredUnanswered: 0, expiredUnpaid: 0, queuedNotifications: 0 };
+  }
+  const roomFilter = roomIds.length > 0 ? 'AND b.room_id = ANY($2::uuid[])' : '';
   const staleRes = await dbQuery<{ id: string }>(
-    `SELECT id FROM stay_extension_requests
-     WHERE (status = 'pending_host' AND host_response_due_at IS NOT NULL AND host_response_due_at <= $1::timestamptz)
-        OR (status = 'awaiting_payment' AND hold_expires_at IS NOT NULL AND hold_expires_at <= $1::timestamptz)
-     ORDER BY created_at ASC
+    `SELECT e.id FROM stay_extension_requests e
+     JOIN bookings b ON b.id = e.booking_id
+     WHERE ((e.status = 'pending_host' AND e.host_response_due_at IS NOT NULL AND e.host_response_due_at <= $1::timestamptz)
+        OR (e.status = 'awaiting_payment' AND e.hold_expires_at IS NOT NULL AND e.hold_expires_at <= $1::timestamptz))
+       ${roomFilter}
+     ORDER BY e.created_at ASC
      LIMIT 200`,
-    [now.toISOString()],
+    roomIds.length > 0 ? [now.toISOString(), roomIds] : [now.toISOString()],
   );
 
   let expiredUnanswered = 0;
@@ -833,8 +857,53 @@ export async function expireStaleStayExtensions(now: Date = new Date()): Promise
     dispatched.push(...queued);
   }
 
-  await dispatchBookingNotifications(dispatched);
+  if (options.dispatch !== false) await dispatchBookingNotifications(dispatched);
   return { expiredUnanswered, expiredUnpaid, queuedNotifications: dispatched.filter(Boolean).length };
+}
+
+/**
+ * Lazy release for a date window: used by search availability (P6 §6) so a
+ * stale hold on the searched dates never hides a room from results.
+ */
+export async function releaseExpiredHoldsTouchingDates(
+  checkIn: string,
+  checkOut: string,
+): Promise<number> {
+  if (!isValidIsoDate(checkIn) || !isValidIsoDate(checkOut) || checkOut <= checkIn) return 0;
+  try {
+    const res = await dbQuery<{ room_id: string }>(
+      `SELECT DISTINCT b.room_id
+       FROM stay_extension_requests e
+       JOIN bookings b ON b.id = e.booking_id
+       WHERE e.status = 'awaiting_payment'
+         AND e.hold_expires_at IS NOT NULL
+         AND e.hold_expires_at <= NOW()
+         AND e.requested_check_out > $1::date
+         AND COALESCE(e.old_check_out, b.check_out) < $2::date
+       LIMIT 200`,
+      [checkIn, checkOut],
+    );
+    return releaseExpiredExtensionHolds(res.rows.map((r) => String(r.room_id)));
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Lazy release used by quote / request / booking availability checks (P6 §6):
+ * expired holds are released the moment someone needs the room, instead of
+ * waiting for the next daily cron run. Notifications stay queued for the cron.
+ */
+export async function releaseExpiredExtensionHolds(roomIds: string[]): Promise<number> {
+  const ids = Array.from(new Set(roomIds.filter((id) => isValidUuid(id))));
+  if (ids.length === 0) return 0;
+  try {
+    const out = await expireStaleStayExtensions(new Date(), { roomIds: ids, dispatch: false });
+    return out.expiredUnpaid;
+  } catch {
+    // Never block a booking/quote because the sweep hiccuped — the cron retries.
+    return 0;
+  }
 }
 
 /**

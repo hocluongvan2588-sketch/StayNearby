@@ -5,7 +5,7 @@ import { dbQuery, dbTransaction, toNum, type DbClient } from '@/lib/db';
 import { isValidUuid } from '@/lib/dates';
 import { AppError } from '@/lib/errors';
 import { markBookingPaidInTx, releaseBookingPromotionTx } from '@/modules/bookings';
-import { dispatchBookingNotifications } from '@/modules/notification-outbox';
+import { dispatchBookingNotifications, queueBookingNotificationTx } from '@/modules/notification-outbox';
 import { settleExtensionPaymentTx } from '@/modules/stay-extension-settlement';
 import { runJourneyNotifications } from '@/modules/journey-notifications';
 import { getPlatformFeeConfig } from '@/modules/platform-settings';
@@ -395,6 +395,8 @@ export async function finalizeTransactionPaid(params: {
     bookingId: string | null;
     referenceCode?: string;
     extension?: { outcome: string; checkOut?: string; nights?: number; refundRequestId?: string };
+    refundRequiredBookingId?: string;
+    underpaid?: { expectedVnd: number; receivedVnd: number; shortfallVnd: number };
     queuedNotifications: Array<string | null>;
   }> => {
     const query = params.transactionId
@@ -425,6 +427,11 @@ export async function finalizeTransactionPaid(params: {
       throw new AppError('NOT_FOUND', 'Payment transaction not found.');
     }
 
+    const metadata =
+      typeof record.metadata === 'string'
+        ? (JSON.parse(record.metadata) as Record<string, unknown>)
+        : record.metadata || {};
+
     if (record.status === 'paid') {
       // Duplicate webhook / double sandbox confirm: fully idempotent.
       return {
@@ -436,14 +443,139 @@ export async function finalizeTransactionPaid(params: {
       };
     }
 
-    if (
-      typeof params.paidAmountVnd === 'number' &&
-      params.paidAmountVnd < toNum(record.amount_vnd)
-    ) {
-      throw new AppError(
-        'VALIDATION_ERROR',
-        `Received transfer (${params.paidAmountVnd}) is below required amount (${record.amount_vnd}).`
+    const priorUnderpayment = metadata.underpayment as
+      | { expectedVnd: number; receivedVnd: number; shortfallVnd: number }
+      | undefined;
+    if ((record.status === 'failed' || record.status === 'refunded') && priorUnderpayment) {
+      // The shortfall was already recorded and the refund already queued:
+      // a retried provider webhook must not create a second refund row.
+      return {
+        alreadyPaid: true,
+        transactionId: record.id,
+        purpose: record.purpose,
+        bookingId: record.booking_id,
+        refundRequiredBookingId: record.booking_id ?? undefined,
+        underpaid: priorUnderpayment,
+        queuedNotifications: [],
+      };
+    }
+
+    const expectedVnd = toNum(record.amount_vnd);
+    const receivedVnd = typeof params.paidAmountVnd === 'number' ? params.paidAmountVnd : null;
+    if (receivedVnd !== null && receivedVnd > 0 && receivedVnd < expectedVnd) {
+      // Partial transfer: the money is real, but it can never confirm the
+      // booking. Record the shortfall, answer the webhook 200 (so the provider
+      // stops retrying), and push the received amount into the refund queue so
+      // no money is swallowed (P6 §4 money integrity).
+      const underpaid = {
+        expectedVnd,
+        receivedVnd,
+        shortfallVnd: expectedVnd - receivedVnd,
+      };
+      await tx.query(
+        `UPDATE payment_transactions
+         SET status = 'failed',
+             external_payment_id = COALESCE($2, external_payment_id),
+             metadata = COALESCE(metadata, '{}'::jsonb) || $3::jsonb
+         WHERE id = $1`,
+        [record.id, params.externalPaymentId ?? null, JSON.stringify({ underpayment: { ...underpaid, detectedAt: new Date().toISOString() } })],
       );
+      const queued: Array<string | null> = [];
+      let refundBookingId: string | undefined;
+
+      if (record.purpose === 'stay_extension_fee' && record.extension_request_id) {
+        // The settlement path releases the hold, expires the request and queues
+        // the refund of what actually arrived.
+        const settled = await settleExtensionPaymentTx(tx, {
+          extensionId: record.extension_request_id,
+          transactionId: record.id,
+          paidAmountVnd: receivedVnd,
+        });
+        queued.push(...settled.queuedNotifications);
+        if (settled.outcome.startsWith('refund')) {
+          await tx.query(`UPDATE payment_transactions SET status = 'refunded', refunded_at = NOW() WHERE id = $1`, [
+            record.id,
+          ]);
+          refundBookingId = settled.bookingId;
+        }
+        return {
+          alreadyPaid: false,
+          transactionId: record.id,
+          purpose: record.purpose,
+          bookingId: record.booking_id,
+          referenceCode: record.reference_code,
+          extension: {
+            outcome: settled.outcome,
+            checkOut: settled.checkOut,
+            nights: settled.nights,
+            refundRequestId: settled.refundRequestId,
+          },
+          refundRequiredBookingId: refundBookingId,
+          underpaid,
+          queuedNotifications: queued,
+        };
+      }
+
+      if (record.purpose === 'booking_fee' && record.booking_id) {
+        const stateRes = await tx.query<{
+          guest_id: string;
+          booking_code: string;
+          guest_email: string;
+          guest_locale: string | null;
+        }>(
+          `SELECT b.guest_id, b.booking_code, g.email AS guest_email, g.preferred_locale AS guest_locale
+           FROM bookings b JOIN users g ON g.id = b.guest_id
+           WHERE b.id = $1`,
+          [record.booking_id],
+        );
+        const state = stateRes.rows[0];
+        if (state) {
+          const refundId = crypto.randomUUID();
+          await tx.query(
+            `INSERT INTO refund_requests (id, booking_id, payment_transaction_id, requested_by,
+               refund_type, amount_vnd, reason, status, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,'admin_goodwill',$5,$6,'requested',NOW(),NOW())`,
+            [
+              refundId,
+              record.booking_id,
+              record.id,
+              state.guest_id,
+              receivedVnd,
+              `Partial payment received (${receivedVnd} of ${expectedVnd} VND); the booking fee was not settled and the transfer must be refunded.`,
+            ],
+          );
+          const vi = state.guest_locale === 'vi';
+          queued.push(
+            await queueBookingNotificationTx(tx, {
+              bookingId: record.booking_id,
+              recipientRole: 'guest',
+              contact: state.guest_email,
+              locale: vi ? 'vi' : 'en',
+              kind: 'booking_fee_refund_required',
+              dedupeKey: `action:underpaid_booking_refund:${record.id}`,
+              subject: vi
+                ? `Chuyển khoản chưa đủ cho booking ${state.booking_code}`
+                : `Incomplete transfer for booking ${state.booking_code}`,
+              html: vi
+                ? `<p>Chúng tôi đã nhận ${receivedVnd.toLocaleString('vi-VN')} ₫ cho booking ${state.booking_code}, thấp hơn phí nền tảng ${expectedVnd.toLocaleString('vi-VN')} ₫. Booking chưa được xác nhận và bộ phận vận hành sẽ hoàn lại số tiền đã nhận.</p>`
+                : `<p>We received ${receivedVnd.toLocaleString('en-US')} VND for booking ${state.booking_code}, below the ${expectedVnd.toLocaleString('en-US')} VND platform fee. The booking was not confirmed and our operations team will refund the amount received.</p>`,
+              payload: { reason: 'underpaid_booking_fee', refundRequestId: refundId, ...underpaid },
+            }),
+          );
+          refundBookingId = record.booking_id;
+        }
+      }
+
+      return {
+        alreadyPaid: false,
+        transactionId: record.id,
+        purpose: record.purpose,
+        bookingId: record.booking_id,
+        referenceCode: record.reference_code,
+        refundRequiredBookingId: refundBookingId,
+        underpaid,
+        queuedNotifications: queued,
+      };
     }
 
     const finalExternalId =
@@ -463,6 +595,7 @@ export async function finalizeTransactionPaid(params: {
     let extension:
       | { outcome: string; checkOut?: string; nights?: number; refundRequestId?: string }
       | undefined;
+    let refundRequiredBookingId: string | undefined;
     const queuedNotifications: Array<string | null> = [];
 
     if (record.purpose === 'stay_extension_fee' && record.extension_request_id) {
@@ -481,17 +614,79 @@ export async function finalizeTransactionPaid(params: {
       };
       queuedNotifications.push(...settled.queuedNotifications);
     } else if (record.purpose === 'booking_fee' && record.booking_id) {
-      await markBookingPaidInTx(tx, record.booking_id, {
-        provider: record.provider,
-        referenceCode: record.reference_code,
-        externalPaymentId: finalExternalId,
-      });
+      // A booking fee can arrive after the booking was cancelled or lapsed
+      // (slow bank transfer, retried webhook, connection lost then resumed).
+      // The money must never be swallowed: queue a refund instead of failing
+      // the webhook forever (P6 §4).
+      const stateRes = await tx.query<{
+        status: string;
+        booking_status: string;
+        guest_id: string;
+        booking_code: string;
+        guest_email: string;
+        guest_locale: string | null;
+        title_en: string;
+        title_vi: string;
+      }>(
+        `SELECT b.status, b.booking_status, b.guest_id, b.booking_code,
+                g.email AS guest_email, g.preferred_locale AS guest_locale,
+                s.title_en, s.title_vi
+         FROM bookings b
+         JOIN users g ON g.id = b.guest_id
+         JOIN stays s ON s.id = b.stay_id
+         WHERE b.id = $1 FOR UPDATE OF b`,
+        [record.booking_id],
+      );
+      const state = stateRes.rows[0];
+      const bookingDead =
+        !state ||
+        state.status === 'CANCELLED' ||
+        state.booking_status === 'cancelled' ||
+        state.booking_status === 'expired';
+
+      if (bookingDead && state) {
+        const refundId = crypto.randomUUID();
+        await tx.query(
+          `INSERT INTO refund_requests (id, booking_id, payment_transaction_id, requested_by,
+             refund_type, amount_vnd, reason, status, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,'admin_goodwill',$5,$6,'requested',NOW(),NOW())`,
+          [
+            refundId,
+            record.booking_id,
+            record.id,
+            state.guest_id,
+            toNum(record.amount_vnd),
+            'Booking fee received after the booking was cancelled or lapsed; automatic refund required.',
+          ],
+        );
+        const vi = state.guest_locale === 'vi';
+        queuedNotifications.push(
+          await queueBookingNotificationTx(tx, {
+            bookingId: record.booking_id,
+            recipientRole: 'guest',
+            contact: state.guest_email,
+            locale: vi ? 'vi' : 'en',
+            kind: 'booking_fee_refund_required',
+            dedupeKey: `action:late_booking_refund:${record.id}`,
+            subject: vi
+              ? `Hoàn phí đặt phòng ${state.booking_code}`
+              : `Refund for booking fee ${state.booking_code}`,
+            html: vi
+              ? `<p>Chúng tôi đã nhận được phí nền tảng cho booking ${state.booking_code}, nhưng booking này đã đóng. Bộ phận vận hành đang hoàn lại tiền cho bạn.</p>`
+              : `<p>We received the platform fee for booking ${state.booking_code}, but that booking is already closed. Our operations team is refunding you now.</p>`,
+            payload: { reason: 'late_payment_refund', refundRequestId: refundId },
+          }),
+        );
+        refundRequiredBookingId = record.booking_id;
+      } else {
+        await markBookingPaidInTx(tx, record.booking_id, {
+          provider: record.provider,
+          referenceCode: record.reference_code,
+          externalPaymentId: finalExternalId,
+        });
+      }
     } else if (record.purpose === 'membership_pass') {
-      const meta =
-        typeof record.metadata === 'string'
-          ? (JSON.parse(record.metadata) as Record<string, unknown>)
-          : record.metadata || {};
-      const vatTaxId = typeof meta.vatTaxId === 'string' ? meta.vatTaxId : null;
+      const vatTaxId = typeof metadata.vatTaxId === 'string' ? metadata.vatTaxId : null;
       const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 365).toISOString();
 
       await tx.query(
@@ -511,6 +706,7 @@ export async function finalizeTransactionPaid(params: {
       bookingId: record.booking_id,
       referenceCode: record.reference_code,
       extension,
+      refundRequiredBookingId,
       queuedNotifications,
     };
   });

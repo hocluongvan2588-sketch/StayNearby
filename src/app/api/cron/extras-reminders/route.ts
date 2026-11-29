@@ -1,4 +1,4 @@
-import { getConfig } from '@/lib/config';
+import { assertCronAuthorized } from '@/lib/cron-auth';
 import { AppError } from '@/lib/errors';
 import { errJson, okJson } from '@/lib/http';
 import { retryPendingBookingNotifications } from '@/modules/notification-outbox';
@@ -8,13 +8,7 @@ import { expireStaleStayExtensions } from '@/modules/stay-extensions';
 
 async function handleCron(req: Request) {
   try {
-    const secret = getConfig().cronSecret;
-    if (secret) {
-      const auth = req.headers.get('authorization');
-      if (auth !== `Bearer ${secret}`) {
-        throw new AppError('UNAUTHORIZED', 'Invalid cron authorization token.');
-      }
-    }
+    assertCronAuthorized(req);
     const summary = await runServiceRequestReminders();
     // Journey milestones (P3): enqueue what is due in each stay's timezone,
     // cancel what no longer applies (cancel / no-show / re-dated), then send.
