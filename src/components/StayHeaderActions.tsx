@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bookmark, Check, Share2 } from 'lucide-react';
 import type { Locale } from '@/lib/i18n';
+import { useAuthedAction } from './AuthProvider';
 
 export function StayHeaderActions({
   stayId,
@@ -25,6 +26,7 @@ export function StayHeaderActions({
   const [saved, setSaved] = useState(initialSaved);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const runAuthed = useAuthedAction();
 
   async function handleShare() {
     const url = typeof window !== 'undefined' ? window.location.href : '';
@@ -43,11 +45,7 @@ export function StayHeaderActions({
     }
   }
 
-  async function handleSaveToggle() {
-    if (!isAuthenticated) {
-      router.push(`/login?next=/stays/${encodeURIComponent(staySlug)}`);
-      return;
-    }
+  async function saveNow() {
     setSaving(true);
     try {
       const res = await fetch('/api/saved', {
@@ -58,14 +56,25 @@ export function StayHeaderActions({
       const json = await res.json();
       if (json.ok) {
         setSaved(Boolean(json.saved));
+        router.refresh();
       }
     } finally {
       setSaving(false);
     }
   }
 
+  function handleSaveToggle() {
+    // Signed in (server prop or the fresh context user) saves right away;
+    // otherwise the in-page auth modal resumes this exact save after login.
+    if (isAuthenticated) {
+      void saveNow();
+      return;
+    }
+    runAuthed(saveNow);
+  }
+
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className="flex shrink-0 items-center gap-2" data-stay-slug={staySlug}>
       <button
         type="button"
         onClick={handleShare}

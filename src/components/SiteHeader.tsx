@@ -21,6 +21,7 @@ import type { SessionUser } from '@/lib/auth/session';
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@/lib/i18n';
 import type { DestinationSummary, LifestyleItem } from '@/modules/catalog';
 import { usePreferences } from './PreferencesProvider';
+import { useAuth } from './AuthProvider';
 
 export function SiteHeader({
   user,
@@ -43,6 +44,7 @@ export function SiteHeader({
   const [mobileOpen, setMobileOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { openAuth } = useAuth();
 
   const isVi = locale === 'vi';
 
@@ -389,18 +391,20 @@ export function SiteHeader({
             </div>
           ) : (
             <div className="flex items-center gap-1.5">
-              <Link
-                href="/login"
+              <button
+                type="button"
+                onClick={() => openAuth({ mode: 'login' })}
                 className="whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-[#17221E] transition hover:bg-[#EFECE4]"
               >
                 {isVi ? 'Đăng nhập' : 'Log in'}
-              </Link>
-              <Link
-                href="/register"
+              </button>
+              <button
+                type="button"
+                onClick={() => openAuth({ mode: 'register' })}
                 className="whitespace-nowrap rounded-full bg-[#164E3F] px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0F392E]"
               >
                 {isVi ? 'Đăng ký' : 'Sign up'}
-              </Link>
+              </button>
             </div>
           )}
         </div>
@@ -491,12 +495,26 @@ export function SiteHeader({
               </>
             ) : (
               <div className="flex gap-2">
-                <Link href="/login" onClick={() => setMobileOpen(false)} className="flex-1 rounded-lg border border-[#E5DFD3] px-3 py-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    openAuth({ mode: 'login' });
+                  }}
+                  className="flex-1 rounded-lg border border-[#E5DFD3] px-3 py-2 text-center"
+                >
                   {isVi ? 'Đăng nhập' : 'Log in'}
-                </Link>
-                <Link href="/register" onClick={() => setMobileOpen(false)} className="flex-1 rounded-lg bg-[#164E3F] px-3 py-2 text-center text-white">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    openAuth({ mode: 'register' });
+                  }}
+                  className="flex-1 rounded-lg bg-[#164E3F] px-3 py-2 text-center text-white"
+                >
                   {isVi ? 'Đăng ký' : 'Sign up'}
-                </Link>
+                </button>
               </div>
             )}
           </div>

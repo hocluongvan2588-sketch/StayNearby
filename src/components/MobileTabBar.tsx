@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Heart, Search, User } from 'lucide-react';
 import type { SessionUser } from '@/lib/auth/session';
 import { usePreferences } from './PreferencesProvider';
+import { useAuth } from './AuthProvider';
 
 /**
  * Mobile bottom tab bar (Airbnb app pattern): Explore / Wishlist / Account.
@@ -14,6 +15,7 @@ import { usePreferences } from './PreferencesProvider';
 export function MobileTabBar({ user }: { user: SessionUser | null }) {
   const pathname = usePathname() ?? '/';
   const { locale } = usePreferences();
+  const { openAuth } = useAuth();
   const isVi = locale === 'vi';
 
   const isExploreArea =
@@ -79,6 +81,14 @@ export function MobileTabBar({ user }: { user: SessionUser | null }) {
               key={t.key}
               href={t.href}
               aria-current={t.active ? 'page' : undefined}
+              onClick={(e) => {
+                // Signed-out taps on Wishlist/Account open the auth sheet
+                // in place instead of navigating away from the page.
+                if (!user && t.href === '/login') {
+                  e.preventDefault();
+                  openAuth();
+                }
+              }}
               className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition ${
                 t.active ? 'text-[#C25E28]' : 'text-[#53635D]'
               }`}

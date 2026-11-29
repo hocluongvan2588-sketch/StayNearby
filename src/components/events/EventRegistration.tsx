@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Locale } from '@/lib/i18n';
+import { useAuthedAction } from '../AuthProvider';
 
 /**
  * Registration block for the event detail page (spec §5).
@@ -40,6 +41,7 @@ export function EventRegistration({
   const [joined, setJoined] = useState(false);
   const [busy, setBusy] = useState(false);
   const [taken, setTaken] = useState(rsvpCount);
+  const runAuthed = useAuthedAction();
 
   const full = spotsTotal != null && taken >= spotsTotal;
 
@@ -73,11 +75,7 @@ export function EventRegistration({
     );
   }
 
-  async function rsvp() {
-    if (!isLoggedIn) {
-      router.push(`/login?next=/community/${eventSlug}`);
-      return;
-    }
+  async function doRsvp() {
     setBusy(true);
     try {
       const res = await fetch('/api/events/rsvp', {
@@ -94,6 +92,16 @@ export function EventRegistration({
     } finally {
       setBusy(false);
     }
+  }
+
+  function rsvp() {
+    // Signed in joins immediately; otherwise the modal resumes this RSVP
+    // after login without losing the event page context.
+    if (isLoggedIn) {
+      void doRsvp();
+      return;
+    }
+    runAuthed(doRsvp);
   }
 
   async function cancel() {
@@ -134,7 +142,7 @@ export function EventRegistration({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" data-event-slug={eventSlug}>
       <button
         type="button"
         onClick={rsvp}
