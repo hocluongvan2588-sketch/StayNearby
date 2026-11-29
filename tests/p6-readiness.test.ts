@@ -88,14 +88,20 @@ describe('P6 production readiness', () => {
   it('disables cron endpoints in production when CRON_SECRET is missing', () => {
     const previous = process.env.NODE_ENV;
     const previousSecret = process.env.CRON_SECRET;
+    const previousAuthSecret = process.env.AUTH_SECRET;
     try {
       env.NODE_ENV = 'production';
+      // P9A: production now refuses to boot without AUTH_SECRET, so set a
+      // strong one to reach the cron-specific check.
+      process.env.AUTH_SECRET = 'F'.repeat(48);
       delete process.env.CRON_SECRET;
       expect(() => assertCronAuthorized(req())).toThrow(/CRON_SECRET is not configured/i);
     } finally {
       env.NODE_ENV = previous;
       if (previousSecret === undefined) delete process.env.CRON_SECRET;
       else process.env.CRON_SECRET = previousSecret;
+      if (previousAuthSecret === undefined) delete process.env.AUTH_SECRET;
+      else process.env.AUTH_SECRET = previousAuthSecret;
     }
   });
 

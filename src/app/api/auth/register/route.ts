@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { hashPassword } from '@/lib/auth/password';
-import { createSessionCookieValue, SESSION_COOKIE_NAME } from '@/lib/auth/session';
+import { createSessionCookieValue, SESSION_COOKIE_NAME, sessionCookieOptions } from '@/lib/auth/session';
 import { dbQuery } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { errJson } from '@/lib/http';
@@ -43,12 +43,7 @@ export async function POST(req: Request) {
       { ok: true, user: { id, email, fullName: parsed.data.fullName.trim(), role } },
       { status: 201 }
     );
-    res.cookies.set(SESSION_COOKIE_NAME, createSessionCookieValue(id), {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 14,
-    });
+    res.cookies.set(SESSION_COOKIE_NAME, createSessionCookieValue(id), sessionCookieOptions());
     return res;
   } catch (err) {
     return errJson(err);

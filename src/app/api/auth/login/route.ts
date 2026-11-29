@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyPassword } from '@/lib/auth/password';
-import { createSessionCookieValue, SESSION_COOKIE_NAME } from '@/lib/auth/session';
+import { createSessionCookieValue, SESSION_COOKIE_NAME, sessionCookieOptions } from '@/lib/auth/session';
 import { dbQuery } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { errJson } from '@/lib/http';
@@ -45,12 +45,9 @@ export async function POST(req: Request) {
         role: user.role,
       },
     });
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 14,
-    });
+    // Secure outside local dev; attributes come from one place so a new login
+    // route can never ship without them.
+    res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions());
     return res;
   } catch (err) {
     return errJson(err);

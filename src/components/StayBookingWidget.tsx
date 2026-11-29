@@ -89,6 +89,13 @@ export function StayBookingWidget({
     Boolean((user?.rewardCreditVnd ?? 0) > 0)
   );
   const [policyAck, setPolicyAck] = useState(false);
+  // P9A — set when the server refuses a booking because the price or terms
+  // moved while the guest was reviewing them.
+  const [quoteChanged, setQuoteChanged] = useState<{
+    totalVnd: number;
+    onlineVnd: number;
+    atCheckinVnd: number;
+  } | null>(null);
   const [guestNote, setGuestNote] = useState('');
 
   // Stay Extras (spec §6): optional service selections. Kept in component
@@ -420,22 +427,41 @@ export function StayBookingWidget({
         dedupeKey: `cs:${attr.sessionKey}:${stay.id}:${checkIn}:${totalNights}`,
       });
 
+      const selectionBody = {
+        stayId: stay.id,
+        roomId: selectedRoom.id,
+        packageId: selectedPkg.id,
+        checkIn,
+        nights: totalNights,
+        guestsCount,
+        applyVatFree,
+        useRewardCredit,
+        promotionCode: promoAdjustment?.code,
+        extrasSelection: serviceSelections.map((serviceId) => ({ serviceId })),
+      };
+
+      // P9A — the price is signed on the server; the browser never sends an
+      // amount it made up. If the listing moved, this returns a fresh quote
+      // and the booking is refused until the guest re-confirms.
+      const quoteRes = await fetch('/api/bookings/quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(selectionBody),
+      });
+      const quoteJson = await quoteRes.json();
+      if (!quoteJson.ok) {
+        setError(localizeGuestError(quoteJson.error?.message, locale));
+        return;
+      }
+
       const res = await fetch('/api/bookings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          stayId: stay.id,
-          roomId: selectedRoom.id,
-          packageId: selectedPkg.id,
-          checkIn,
-          nights: totalNights,
-          guestsCount,
-          applyVatFree,
-          useRewardCredit,
-          promotionCode: promoAdjustment?.code,
+          ...selectionBody,
           guestNote,
-          extrasSelection: serviceSelections.map((serviceId) => ({ serviceId })),
           acceptedPolicy: true,
+          quoteToken: quoteJson.quoteToken,
           checkoutMode: 'intent',
           attributionSessionKey: attr.sessionKey,
           utmSource: attr.utmSource,
@@ -448,6 +474,25 @@ export function StayBookingWidget({
       });
       const json = await res.json();
       if (!json.ok) {
+        if (json.error?.code === 'QUOTE_CHANGED') {
+          const next = json.error?.details?.quote;
+          if (next) {
+            setQuoteChanged({
+              totalVnd: next.totalStayVnd,
+              onlineVnd: next.feeOnlineVnd,
+              atCheckinVnd: next.payAtCheckinVnd,
+            });
+          }
+          // Consent is per-price: the tick is cleared so the guest must
+          // acknowledge the new numbers explicitly.
+          setPolicyAck(false);
+          setError(
+            isVi
+              ? 'Giá hoặc điều kiện vừa thay đổi. Vui lòng xem lại các con số mới và tích xác nhận lại.'
+              : 'The price or terms just changed. Please review the new numbers and tick to confirm again.'
+          );
+          return;
+        }
         setError(localizeGuestError(json.error?.message, locale));
         return;
       }
@@ -831,6 +876,34 @@ export function StayBookingWidget({
               </div>
             )}
           </div>
+          {quoteChanged && (
+            <div
+              className="rounded-xl border border-[#E0A63C] bg-[#FFF8E8] px-3.5 py-3 text-xs leading-relaxed text-[#6B4A12]"
+              data-testid="quote-changed"
+            >
+              <p className="font-semibold">
+                {isVi ? 'Giá / điều kiện vừa được cập nhật' : 'The price or terms were just updated'}
+              </p>
+              <ul className="mt-1.5 space-y-0.5">
+                <li>
+                  {isVi ? 'Tổng tiền thuê' : 'Rental total'}: {formatMoney(quoteChanged.totalVnd)}
+                </li>
+                <li>
+                  {isVi ? 'Phí nền tảng trả online' : 'Platform fee paid online'}:{' '}
+                  {formatMoney(quoteChanged.onlineVnd)}
+                </li>
+                <li>
+                  {isVi ? 'Trả chủ nhà khi nhận phòng' : 'Pay host at check-in'}:{' '}
+                  {formatMoney(quoteChanged.atCheckinVnd)}
+                </li>
+              </ul>
+              <p className="mt-1.5">
+                {isVi
+                  ? 'Vui lòng tích lại ô xác nhận để đặt với mức giá mới.'
+                  : 'Tick the confirmation box again to book at the new price.'}
+              </p>
+            </div>
+          )}
           <label className="flex items-start gap-2.5 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-3 text-xs leading-relaxed text-[#3C4A44]">
             <input
               type="checkbox"

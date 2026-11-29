@@ -2,9 +2,15 @@ import crypto from 'node:crypto';
 import type { SessionUser } from '@/lib/auth/session';
 import { getConfig } from '@/lib/config';
 import { dbQuery, dbTransaction, toNum, type DbClient } from '@/lib/db';
-import { isValidUuid } from '@/lib/dates';
+import { enumerateStayNights, isValidUuid } from '@/lib/dates';
 import { AppError } from '@/lib/errors';
-import { markBookingPaidInTx, releaseBookingPromotionTx } from '@/modules/bookings';
+import {
+  expireAbandonedBookingHolds,
+  holdRoomNightsTx,
+  markBookingPaidInTx,
+  releaseBookingHoldsTx,
+  releaseBookingPromotionTx,
+} from '@/modules/bookings';
 import { dispatchBookingNotifications, queueBookingNotificationTx } from '@/modules/notification-outbox';
 import { settleExtensionPaymentTx } from '@/modules/stay-extension-settlement';
 import { runJourneyNotifications } from '@/modules/journey-notifications';
@@ -75,6 +81,32 @@ function buildVietQrImageUrl(params: {
     accountName: params.accountName,
   });
   return `https://img.vietqr.io/image/${encodeURIComponent(params.bankBin)}-${encodeURIComponent(params.accountNo)}-compact2.png?${qs.toString()}`;
+}
+
+/** How long a guest may keep the room while paying the platform fee. */
+export const BOOKING_HOLD_MINUTES = 20;
+
+function toIsoDay(value: string | Date): string {
+  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+}
+
+function vietQrBankDetails(cfg: ReturnType<typeof getConfig>): {
+  bankBin: string;
+  accountNo: string;
+  accountName: string;
+} | null {
+  if (cfg.vietqrBankBin && cfg.vietqrAccountNo) {
+    return {
+      bankBin: cfg.vietqrBankBin,
+      accountNo: cfg.vietqrAccountNo,
+      accountName: cfg.vietqrAccountName || 'VIETNOMAD STAYS',
+    };
+  }
+  return {
+    bankBin: '970422',
+    accountNo: '0000000000 (Sandbox)',
+    accountName: 'VIETNOMAD STAYS SANDBOX',
+  };
 }
 
 async function createStripeCheckoutSessionApi(params: {
@@ -200,6 +232,133 @@ export async function createGatewayCheckoutSession(
     itemTitle = `VietNomad Service Fee (${b.booking_code})`;
     itemDesc = `Online service fee for ${b.title_en} (${b.nights} ${b.nights === 1 ? 'night' : 'nights'})`;
     metadata.bookingCode = b.booking_code;
+
+    // P9A — reserve the obligation before any money can move:
+    //   · release windows that already lapsed,
+    //   · reuse the session the guest already has (never a second one),
+    //   · hold the room nights so nobody else can take them mid-payment,
+    //   · refuse when a fee was already paid for this booking.
+    const initialMode: 'live' | 'sandbox' =
+      input.provider === 'stripe'
+        ? cfg.stripeSecretKey
+          ? 'live'
+          : 'sandbox'
+        : cfg.vietqrBankBin && cfg.vietqrAccountNo
+          ? 'live'
+          : 'sandbox';
+
+    await expireAbandonedBookingHolds();
+    const reservation = await dbTransaction(async (tx) => {
+      const lockRes = await tx.query<{
+        id: string;
+        status: string;
+        payment_status: string;
+        room_id: string;
+        check_in: string | Date;
+        check_out: string | Date;
+        units_total: number;
+      }>(
+        `SELECT b.id, b.status, b.payment_status, b.room_id, b.check_in, b.check_out, r.units_total
+         FROM bookings b
+         JOIN stay_rooms r ON r.id = b.room_id
+         WHERE b.id = $1
+         FOR UPDATE`,
+        [b.id]
+      );
+      const booking = lockRes.rows[0];
+      if (!booking) throw new AppError('NOT_FOUND', 'Booking not found.');
+      if (booking.status !== 'PENDING_PAYMENT') {
+        throw new AppError('CONFLICT', 'This booking does not require online payment.');
+      }
+
+      const paidRes = await tx.query<{ id: string }>(
+        `SELECT id FROM payment_transactions
+         WHERE booking_id = $1 AND purpose = 'booking_fee' AND status = 'paid'
+         LIMIT 1`,
+        [b.id]
+      );
+      if (paidRes.rows[0]) {
+        throw new AppError(
+          'CONFLICT',
+          'This booking is already paid. Open My Trips to see the confirmation.',
+          409
+        );
+      }
+
+      const openRes = await tx.query<{
+        id: string;
+        provider: string;
+        mode: 'live' | 'sandbox';
+        amount_vnd: string | number;
+        reference_code: string;
+        checkout_url: string | null;
+        qr_image_url: string | null;
+        external_session_id: string | null;
+      }>(
+        `SELECT id, provider, mode, amount_vnd, reference_code, checkout_url, qr_image_url,
+                external_session_id
+         FROM payment_transactions
+         WHERE booking_id = $1 AND purpose = 'booking_fee' AND status = 'pending'
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [b.id]
+      );
+      const open = openRes.rows[0];
+      if (open) {
+        // Same obligation, same session: the second tab shows the same QR/URL.
+        return { reuse: open };
+      }
+
+      const nightDates = enumerateStayNights(
+        toIsoDay(booking.check_in),
+        toIsoDay(booking.check_out)
+      );
+      await holdRoomNightsTx(tx, booking.room_id, toNum(booking.units_total, 1), nightDates);
+      await tx.query(
+        `UPDATE bookings
+         SET hold_expires_at = NOW() + ($2 || ' minutes')::interval
+         WHERE id = $1`,
+        [b.id, BOOKING_HOLD_MINUTES]
+      );
+
+      await tx.query(
+        `INSERT INTO payment_transactions (
+          id, purpose, booking_id, user_id, provider, mode, status,
+          amount_vnd, currency, reference_code, metadata
+        ) VALUES ($1,$2,$3,$4,$5,$6,'pending',$7,'VND',$8,$9)`,
+        [
+          txId,
+          'booking_fee',
+          b.id,
+          user.id,
+          input.provider,
+          initialMode,
+          amountVnd,
+          referenceCode,
+          JSON.stringify(metadata),
+        ]
+      );
+      return { reuse: null };
+    });
+
+    if (reservation.reuse) {
+      const reused = reservation.reuse;
+      return {
+        id: reused.id,
+        purpose: 'booking_fee',
+        bookingId: b.id,
+        provider: reused.provider as PaymentProvider,
+        mode: reused.mode,
+        status: 'pending',
+        amountVnd: toNum(reused.amount_vnd),
+        currency: 'VND',
+        referenceCode: reused.reference_code,
+        checkoutUrl: reused.checkout_url,
+        qrImageUrl: reused.qr_image_url,
+        bankDetails: reused.provider === 'vietqr' ? vietQrBankDetails(cfg) : null,
+        reused: true,
+      };
+    }
   } else if (input.purpose === 'stay_extension_fee') {
     if (!input.extensionRequestId || !isValidUuid(input.extensionRequestId)) {
       throw new AppError('VALIDATION_ERROR', 'Valid extensionRequestId is required.');
@@ -254,6 +413,52 @@ export async function createGatewayCheckoutSession(
     metadata.bookingCode = ext.booking_code;
     metadata.extensionRequestId = ext.id;
     metadata.extensionNights = ext.extension_nights;
+
+    // P9A — one open session per extension fee. A retry (back button, second
+    // tab, slow network) shows the QR the guest already has instead of minting
+    // a second obligation that could also be paid.
+    const openExt = await dbQuery<{
+      id: string;
+      provider: PaymentProvider;
+      mode: 'live' | 'sandbox';
+      status: string;
+      amount_vnd: string | number;
+      reference_code: string;
+      checkout_url: string | null;
+      qr_image_url: string | null;
+      metadata: Record<string, unknown> | string;
+    }>(
+      `SELECT id, provider, mode, status, amount_vnd, reference_code, checkout_url,
+              qr_image_url, metadata
+       FROM payment_transactions
+       WHERE extension_request_id = $1 AND purpose = 'stay_extension_fee' AND status = 'pending'
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [ext.id],
+    );
+    const reuseRow = openExt.rows[0];
+    if (reuseRow) {
+      const reuseMeta =
+        typeof reuseRow.metadata === 'string'
+          ? (JSON.parse(reuseRow.metadata) as Record<string, unknown>)
+          : reuseRow.metadata || {};
+      return {
+        id: reuseRow.id,
+        purpose: 'stay_extension_fee',
+        bookingId: ext.booking_id,
+        provider: reuseRow.provider,
+        mode: reuseRow.mode,
+        status: 'pending',
+        amountVnd: toNum(reuseRow.amount_vnd),
+        currency: 'VND',
+        referenceCode: reuseRow.reference_code,
+        checkoutUrl: reuseRow.checkout_url,
+        qrImageUrl: reuseRow.qr_image_url,
+        bankDetails:
+          (reuseMeta.bankDetails as GatewayTransactionDTO['bankDetails'] | undefined) ?? null,
+        reused: true,
+      };
+    }
   } else {
     const feeConfig = await getPlatformFeeConfig();
     const rewardPct = Math.round(feeConfig.premiumRewardRate * 100);
@@ -272,6 +477,7 @@ export async function createGatewayCheckoutSession(
   let qrImageUrl: string | null = null;
   let bankDetails: GatewayTransactionDTO['bankDetails'] = null;
 
+  try {
   if (input.provider === 'stripe') {
     if (cfg.stripeSecretKey) {
       const successUrl =
@@ -331,7 +537,46 @@ export async function createGatewayCheckoutSession(
     }
   }
 
+  } catch (err) {
+    // The provider refused/failed before the guest could pay: drop the
+    // reservation so the room is not held for a session that does not exist.
+    if (bookingId && input.purpose === 'booking_fee') {
+      await dbTransaction(async (tx) => {
+        await tx.query(
+          `UPDATE payment_transactions SET status = 'failed' WHERE id = $1 AND status = 'pending'`,
+          [txId]
+        );
+        await tx.query('UPDATE bookings SET hold_expires_at = NULL WHERE id = $1', [bookingId]);
+      }).catch(() => undefined);
+      await expireAbandonedBookingHolds().catch(() => undefined);
+    }
+    throw err;
+  }
+
   await dbTransaction(async (tx) => {
+    if (bookingId && input.purpose === 'booking_fee') {
+      // P9A — the row was reserved before the provider call; attach the
+      // session/QR the guest will actually pay with.
+      await tx.query(
+        `UPDATE payment_transactions
+         SET external_session_id = $2,
+             checkout_url = $3,
+             qr_image_url = $4,
+             mode = $5,
+             metadata = COALESCE(metadata, '{}'::jsonb) || $6::jsonb
+         WHERE id = $1`,
+        [
+          txId,
+          externalSessionId,
+          checkoutUrl,
+          qrImageUrl,
+          mode,
+          JSON.stringify({ bankDetails, referenceCode }),
+        ]
+      );
+      return;
+    }
+
     await tx.query(
       `INSERT INTO payment_transactions (
         id, purpose, booking_id, user_id, provider, mode, status,
@@ -380,6 +625,89 @@ export async function createGatewayCheckoutSession(
     qrImageUrl,
     bankDetails,
   };
+}
+
+type BookingFeeRefundReason = 'late_payment' | 'duplicate_payment' | 'inventory_conflict';
+
+/**
+ * P9A — one place that turns "money we cannot keep" into a refund request plus
+ * a guest notification. Idempotent per (reason, transaction) through the
+ * notification dedupe key, so a retried webhook cannot queue twice.
+ */
+async function queueBookingFeeRefundTx(
+  tx: DbClient,
+  opts: {
+    bookingId: string;
+    transactionId: string;
+    guestId: string;
+    bookingCode: string;
+    email: string;
+    locale: 'en' | 'vi';
+    amountVnd: number;
+    reason: BookingFeeRefundReason;
+  },
+): Promise<{ refundId: string; notificationId: string | null }> {
+  const refundId = crypto.randomUUID();
+  const copy: Record<BookingFeeRefundReason, { reason: string; subject: string; html: string }> = {
+    late_payment: {
+      reason:
+        'Booking fee received after the booking was cancelled or its payment window lapsed; automatic refund required.',
+      subject:
+        opts.locale === 'vi'
+          ? `Hoàn phí đặt phòng ${opts.bookingCode}`
+          : `Refund for booking fee ${opts.bookingCode}`,
+      html:
+        opts.locale === 'vi'
+          ? `<p>Chúng tôi đã nhận được phí nền tảng cho booking ${opts.bookingCode}, nhưng booking này đã đóng. Bộ phận vận hành đang hoàn lại ${opts.amountVnd.toLocaleString('vi-VN')} ₫ cho bạn.</p>`
+          : `<p>We received the platform fee for booking ${opts.bookingCode}, but that booking is already closed. Our operations team is refunding ${opts.amountVnd.toLocaleString('en-US')} VND to you.</p>`,
+    },
+    duplicate_payment: {
+      reason:
+        'Duplicate booking fee: the booking was already paid by another transaction; the surplus must be refunded.',
+      subject:
+        opts.locale === 'vi'
+          ? `Hoàn khoản thanh toán trùng cho ${opts.bookingCode}`
+          : `Duplicate payment refund for ${opts.bookingCode}`,
+      html:
+        opts.locale === 'vi'
+          ? `<p>Booking ${opts.bookingCode} đã được thanh toán trước đó. Lần thanh toán thêm ${opts.amountVnd.toLocaleString('vi-VN')} ₫ sẽ được hoàn lại đầy đủ; booking của bạn không thay đổi.</p>`
+          : `<p>Booking ${opts.bookingCode} was already paid earlier. The extra ${opts.amountVnd.toLocaleString('en-US')} VND you sent will be refunded in full; your booking is unchanged.</p>`,
+    },
+    inventory_conflict: {
+      reason:
+        'Booking fee received after the room sold out; the booking could not be confirmed and the payment must be refunded.',
+      subject:
+        opts.locale === 'vi'
+          ? `Hoàn phí đặt phòng ${opts.bookingCode} — hết phòng`
+          : `Refund for booking fee ${opts.bookingCode} — dates no longer available`,
+      html:
+        opts.locale === 'vi'
+          ? `<p>Chúng tôi đã nhận ${opts.amountVnd.toLocaleString('vi-VN')} ₫ cho booking ${opts.bookingCode}, nhưng những ngày bạn chọn vừa được người khác đặt. Booking chưa được xác nhận và bộ phận vận hành đang hoàn lại toàn bộ số tiền.</p>`
+          : `<p>We received ${opts.amountVnd.toLocaleString('en-US')} VND for booking ${opts.bookingCode}, but someone else took those dates first. The booking was not confirmed and our operations team is refunding the full amount.</p>`,
+    },
+  };
+  const c = copy[opts.reason];
+
+  await tx.query(
+    `INSERT INTO refund_requests (id, booking_id, payment_transaction_id, requested_by,
+       refund_type, amount_vnd, reason, status, created_at, updated_at)
+     VALUES ($1,$2,$3,$4,'admin_goodwill',$5,$6,'requested',NOW(),NOW())`,
+    [refundId, opts.bookingId, opts.transactionId, opts.guestId, opts.amountVnd, c.reason],
+  );
+
+  const notificationId = await queueBookingNotificationTx(tx, {
+    bookingId: opts.bookingId,
+    recipientRole: 'guest',
+    contact: opts.email,
+    locale: opts.locale,
+    kind: 'booking_fee_refund_required',
+    dedupeKey: `action:${opts.reason}:${opts.transactionId}`,
+    subject: c.subject,
+    html: c.html,
+    payload: { reason: opts.reason, refundRequestId: refundId, amountVnd: opts.amountVnd },
+  });
+
+  return { refundId, notificationId };
 }
 
 export async function finalizeTransactionPaid(params: {
@@ -614,13 +942,16 @@ export async function finalizeTransactionPaid(params: {
       };
       queuedNotifications.push(...settled.queuedNotifications);
     } else if (record.purpose === 'booking_fee' && record.booking_id) {
-      // A booking fee can arrive after the booking was cancelled or lapsed
-      // (slow bank transfer, retried webhook, connection lost then resumed).
-      // The money must never be swallowed: queue a refund instead of failing
-      // the webhook forever (P6 §4).
+      // Money can arrive in three awkward states; none of them may be lost:
+      //   1. the booking was cancelled / its payment window lapsed,
+      //   2. the booking is already paid by a *different* transaction
+      //      (second tab, retried redirect) — duplicate payment,
+      //   3. the booking is still open but the nights went to someone else.
+      // Every branch below records the received amount and queues a refund.
       const stateRes = await tx.query<{
         status: string;
         booking_status: string;
+        payment_status: string;
         guest_id: string;
         booking_code: string;
         guest_email: string;
@@ -628,7 +959,7 @@ export async function finalizeTransactionPaid(params: {
         title_en: string;
         title_vi: string;
       }>(
-        `SELECT b.status, b.booking_status, b.guest_id, b.booking_code,
+        `SELECT b.status, b.booking_status, b.payment_status, b.guest_id, b.booking_code,
                 g.email AS guest_email, g.preferred_locale AS guest_locale,
                 s.title_en, s.title_vi
          FROM bookings b
@@ -643,47 +974,107 @@ export async function finalizeTransactionPaid(params: {
         state.status === 'CANCELLED' ||
         state.booking_status === 'cancelled' ||
         state.booking_status === 'expired';
+      const settledStatuses = new Set([
+        'RESERVED_LOCKED',
+        'CHECKED_IN_COMPLETED',
+        'confirmed',
+        'completed',
+      ]);
+      const alreadySettled =
+        Boolean(state) &&
+        (state.payment_status === 'paid' || settledStatuses.has(state.status));
 
       if (bookingDead && state) {
-        const refundId = crypto.randomUUID();
+        const refund = await queueBookingFeeRefundTx(tx, {
+          bookingId: record.booking_id,
+          transactionId: record.id,
+          guestId: state.guest_id,
+          bookingCode: state.booking_code,
+          email: state.guest_email,
+          locale: state.guest_locale === 'vi' ? 'vi' : 'en',
+          amountVnd: toNum(record.amount_vnd),
+          reason: 'late_payment',
+        });
+        queuedNotifications.push(refund.notificationId);
+        refundRequiredBookingId = record.booking_id;
         await tx.query(
-          `INSERT INTO refund_requests (id, booking_id, payment_transaction_id, requested_by,
-             refund_type, amount_vnd, reason, status, created_at, updated_at)
-           VALUES ($1,$2,$3,$4,'admin_goodwill',$5,$6,'requested',NOW(),NOW())`,
+          `UPDATE payment_transactions
+           SET metadata = COALESCE(metadata, '{}'::jsonb) || $2::jsonb
+           WHERE id = $1`,
+          [record.id, JSON.stringify({ refundRequired: 'late_payment', refundRequestId: refund.refundId })],
+        );
+      } else if (alreadySettled && state) {
+        // P9A — the obligation was already paid by another transaction. The
+        // second payment is real money: keep the transaction, never touch the
+        // booking, and push the surplus into the refund queue.
+        const refund = await queueBookingFeeRefundTx(tx, {
+          bookingId: record.booking_id,
+          transactionId: record.id,
+          guestId: state.guest_id,
+          bookingCode: state.booking_code,
+          email: state.guest_email,
+          locale: state.guest_locale === 'vi' ? 'vi' : 'en',
+          amountVnd: toNum(record.amount_vnd),
+          reason: 'duplicate_payment',
+        });
+        queuedNotifications.push(refund.notificationId);
+        refundRequiredBookingId = record.booking_id;
+        await tx.query(
+          `UPDATE payment_transactions
+           SET metadata = COALESCE(metadata, '{}'::jsonb) || $2::jsonb
+           WHERE id = $1`,
           [
-            refundId,
-            record.booking_id,
             record.id,
-            state.guest_id,
-            toNum(record.amount_vnd),
-            'Booking fee received after the booking was cancelled or lapsed; automatic refund required.',
+            JSON.stringify({ duplicatePayment: true, refundRequired: 'duplicate_payment', refundRequestId: refund.refundId }),
           ],
         );
-        const vi = state.guest_locale === 'vi';
-        queuedNotifications.push(
-          await queueBookingNotificationTx(tx, {
-            bookingId: record.booking_id,
-            recipientRole: 'guest',
-            contact: state.guest_email,
-            locale: vi ? 'vi' : 'en',
-            kind: 'booking_fee_refund_required',
-            dedupeKey: `action:late_booking_refund:${record.id}`,
-            subject: vi
-              ? `Hoàn phí đặt phòng ${state.booking_code}`
-              : `Refund for booking fee ${state.booking_code}`,
-            html: vi
-              ? `<p>Chúng tôi đã nhận được phí nền tảng cho booking ${state.booking_code}, nhưng booking này đã đóng. Bộ phận vận hành đang hoàn lại tiền cho bạn.</p>`
-              : `<p>We received the platform fee for booking ${state.booking_code}, but that booking is already closed. Our operations team is refunding you now.</p>`,
-            payload: { reason: 'late_payment_refund', refundRequestId: refundId },
-          }),
-        );
-        refundRequiredBookingId = record.booking_id;
       } else {
-        await markBookingPaidInTx(tx, record.booking_id, {
-          provider: record.provider,
-          referenceCode: record.reference_code,
-          externalPaymentId: finalExternalId,
-        });
+        try {
+          await markBookingPaidInTx(tx, record.booking_id, {
+            provider: record.provider,
+            referenceCode: record.reference_code,
+            externalPaymentId: finalExternalId,
+          });
+        } catch (err) {
+          const recoverable =
+            err instanceof AppError &&
+            (err.code === 'CONFLICT' || err.code === 'SOLD_OUT' || err.code === 'UNAVAILABLE');
+          if (!recoverable) throw err;
+
+          // The money is real but the room went away first. Commit the paid
+          // record, queue the refund and tell the guest — instead of rolling
+          // the transaction back into `pending` where nobody can see it.
+          await tx.query(
+            `UPDATE payment_transactions
+             SET metadata = COALESCE(metadata, '{}'::jsonb) || $2::jsonb
+             WHERE id = $1`,
+            [
+              record.id,
+              JSON.stringify({ inventoryConflict: String((err as AppError).message).slice(0, 200) }),
+            ],
+          );
+          if (state) {
+            const refund = await queueBookingFeeRefundTx(tx, {
+              bookingId: record.booking_id,
+              transactionId: record.id,
+              guestId: state.guest_id,
+              bookingCode: state.booking_code,
+              email: state.guest_email,
+              locale: state.guest_locale === 'vi' ? 'vi' : 'en',
+              amountVnd: toNum(record.amount_vnd),
+              reason: 'inventory_conflict',
+            });
+            queuedNotifications.push(refund.notificationId);
+            await tx.query(
+              `UPDATE payment_transactions
+               SET metadata = COALESCE(metadata, '{}'::jsonb) || $2::jsonb
+               WHERE id = $1`,
+              [record.id, JSON.stringify({ refundRequired: 'inventory_conflict', refundRequestId: refund.refundId })],
+            );
+            await tx.query('UPDATE bookings SET hold_expires_at = NULL WHERE id = $1', [record.booking_id]);
+          }
+          refundRequiredBookingId = record.booking_id;
+        }
       }
     } else if (record.purpose === 'membership_pass') {
       const vatTaxId = typeof metadata.vatTaxId === 'string' ? metadata.vatTaxId : null;
@@ -751,9 +1142,11 @@ export async function markTransactionFailedOrExpired(params: {
       return { ok: true, skipped: true };
     }
 
+    // The column only allows pending/paid/failed/refunded: a provider-side
+    // expiry is recorded as `failed` (the callback keeps the reason).
     await tx.query(
       `UPDATE payment_transactions SET status = $2 WHERE id = $1`,
-      [row.id, params.nextStatus]
+      [row.id, params.nextStatus === 'expired' ? 'failed' : params.nextStatus]
     );
 
     if (row.booking_id) {
@@ -766,12 +1159,47 @@ export async function markTransactionFailedOrExpired(params: {
           `UPDATE bookings SET payment_status = 'failed' WHERE id = $1`,
           [row.booking_id]
         );
+        // P9A — the session is dead, so the nights go back on sale now rather
+        // than sitting on hold until the sweep notices. The booking itself stays
+        // payable: if the dates are still free the guest can start a new session
+        // (which re-holds them), otherwise they get SOLD_OUT before paying.
+        await releaseBookingHoldsTx(tx, row.booking_id);
+        await tx.query('UPDATE bookings SET hold_expires_at = NULL WHERE id = $1', [row.booking_id]);
         await releaseBookingPromotionTx(tx, row.booking_id);
       }
     }
 
-    return { ok: true, transactionId: row.id, status: params.nextStatus };
+    return { ok: true, transactionId: row.id, status: params.nextStatus, bookingId: row.booking_id };
   });
+}
+
+/**
+ * P9A — provider webhook idempotency.
+ *
+ * Returns false when this provider event id was already accepted, so a retried
+ * delivery is acknowledged without re-running settlement side effects.
+ */
+export async function claimWebhookEvent(params: {
+  id: string;
+  provider: string;
+  eventType?: string | null;
+}): Promise<boolean> {
+  const eventId = params.id.trim();
+  if (!eventId) return true;
+  const res = await dbQuery<{ id: string }>(
+    `INSERT INTO webhook_events (id, provider, event_type)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
+    [eventId.slice(0, 200), params.provider, params.eventType?.slice(0, 120) ?? null],
+  );
+  if (res.rows[0]?.id) {
+    await dbQuery('UPDATE webhook_events SET processed_at = NOW() WHERE id = $1', [
+      res.rows[0].id,
+    ]);
+    return true;
+  }
+  return false;
 }
 
 export async function confirmSandboxTransaction(user: SessionUser, transactionId: string) {

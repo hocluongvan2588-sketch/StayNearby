@@ -2,7 +2,7 @@ import { getConfig } from '@/lib/config';
 import { AppError } from '@/lib/errors';
 import { errJson, okJson } from '@/lib/http';
 import { secureCompare } from '@/lib/secure-compare';
-import { finalizeTransactionPaid } from '@/modules/payments';
+import { claimWebhookEvent, finalizeTransactionPaid } from '@/modules/payments';
 
 /**
  * Webhook compatible with SePay / Casso / PayOS VietQR bank transfer notifications.
@@ -49,6 +49,21 @@ export async function POST(req: Request) {
     const match = transferText.match(/\b(VNM?\d{6,10})\b/);
     if (!match) {
       return okJson({ ignored: true, reason: 'No matching VietNomad reference code found.' });
+    }
+
+    // P9A — one bank notification = one settlement, even if the aggregator
+    // (SePay/Casso/PayOS) retries the same callback.
+    const eventKey =
+      payload.id !== undefined && payload.id !== null && String(payload.id).trim()
+        ? `vietqr:${String(payload.id).trim()}`
+        : `vietqr:${match[1]}:${payload.transferAmount ?? payload.amount ?? 0}:${transferText.slice(0, 60)}`;
+    const firstDelivery = await claimWebhookEvent({
+      id: eventKey,
+      provider: 'vietqr',
+      eventType: 'transfer',
+    });
+    if (!firstDelivery) {
+      return okJson({ received: true, duplicate: true });
     }
 
     const paidAmountVnd = Number(payload.transferAmount ?? payload.amount ?? 0);

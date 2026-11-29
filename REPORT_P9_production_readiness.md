@@ -1,6 +1,6 @@
 # REPORT P9 — Final Production Readiness Audit
 
-**Trạng thái:** audit **read-only**, feature freeze được giữ nguyên. Không sửa code, không thêm tính năng, không apply migration, không merge, không deploy.
+**Trạng thái:** audit read-only đã xong (gốc). **P9A đã vá toàn bộ P0 trong code** — xem §4A. Feature freeze vẫn giữ: không thêm tính năng kinh doanh, không merge, không deploy production, migration production chưa apply.
 **Ngày:** 2026-11-29 · **Branch:** `arena/4508123b-staynearby` (HEAD `2ea0e6b`, base `34b9cb7` của `main`)
 
 **Kết luận ngắn: NO-GO.** Có **4 lỗi P0** chặn launch, trong đó **3 lỗi đã tái hiện được bằng probe** trên chính code hiện tại (tiền bị giữ lại không hoàn, thu tiền hai lần, khách bị tính giá khác mức đã đồng ý). Không lỗi P0 nào nằm ở phần giao diện P7–P8; tất cả nằm ở **đường tiền** (price/quote lock + hoàn tiền) và **cấu hình bí mật**.
@@ -11,11 +11,11 @@
 
 | # | Mức | Vấn đề | Trạng thái bằng chứng |
 | --- | --- | --- | --- |
-| P0-01 | **P0** | Host đổi giá/điều kiện trong lúc khách checkout → booking và policy snapshot ghi theo giá **mới**, không hỏi lại khách | Probe: khách thấy **6.160.000 ₫**, booking ghi **6.899.200 ₫** (+739.200 ₫) |
-| P0-02 | **P0** | Hai khách trả tiền cho căn cuối: người thua bị **giữ tiền tại cổng thanh toán**, giao dịch ở DB vẫn `pending`, **0 refund**, **0 cảnh báo** | Probe: 660.000 ₫ `pending`, `refund_requests = 0` |
-| P0-03 | **P0** | Cùng một booking có thể có **2 giao dịch `paid`** (2 tab / 2 thiết bị) — tiền thứ hai bị giữ, không hoàn, không cảnh báo | Probe: 936.000 ₫ × 2 = `paid`, refund queue **0** |
-| P0-04 | **P0** | `AUTH_SECRET` có **fallback hardcode**; thiếu biến môi trường là giả được cookie admin | `src/lib/config.ts:65` |
-| P0-05 | **P0** | 0023/0024 **chưa từng chạy trên PostgreSQL thật**; deploy code trước migration sẽ làm hỏng booking/host/admin | Đọc schema thật: thiếu `stays.living_costs`, `stays.shared_area_sqm`, `stay_extension_requests.policy_snapshot` |
+| P0-01 | **P0** | Host đổi giá/điều kiện trong lúc khách checkout → booking và policy snapshot ghi theo giá **mới**, không hỏi lại khách | Probe: khách thấy **6.160.000 ₫**, booking ghi **6.899.200 ₫** (+739.200 ₫) · **P9A Fixed** (quote có chữ ký + 409 `QUOTE_CHANGED`) |
+| P0-02 | **P0** | Hai khách trả tiền cho căn cuối: người thua bị **giữ tiền tại cổng thanh toán**, giao dịch ở DB vẫn `pending`, **0 refund**, **0 cảnh báo** | Probe: 660.000 ₫ `pending`, `refund_requests = 0` · **P9A Fixed** (hold khi mở phiên + refund `inventory_conflict`) |
+| P0-03 | **P0** | Cùng một booking có thể có **2 giao dịch `paid`** (2 tab / 2 thiết bị) — tiền thứ hai bị giữ, không hoàn, không cảnh báo | Probe: 936.000 ₫ × 2 = `paid`, refund queue **0** · **P9A Fixed** (1 phiên mở/1 nghĩa vụ, webhook idempotent, refund `duplicate_payment`) |
+| P0-04 | **P0** | `AUTH_SECRET` có **fallback hardcode**; thiếu biến môi trường là giả được cookie admin | `src/lib/config.ts:65` · **P9A Fixed** (fail closed + runbook `docs/auth-secret-rotation.md`) |
+| P0-05 | **P0** | 0023/0024 **chưa từng chạy trên PostgreSQL thật**; deploy code trước migration sẽ làm hỏng booking/host/admin | Đọc schema thật: thiếu `stays.living_costs`, `stays.shared_area_sqm`, `stay_extension_requests.policy_snapshot` · **Open** — chờ P9C (cần anh duyệt staging) |
 
 Ngoài ra **12 mục P1** phải đóng trước launch (hoàn tiền không kiểm chứng được, thiếu Secure cookie, thiếu monitoring, thiếu backup, pool DB, fallback số WhatsApp giả…), **11 mục P2**, **5 mục P3**.
 
@@ -164,6 +164,97 @@ Trên Supabase thật các cột này **chưa tồn tại** (mục 2.2). Nếu d
 Ngoài ra: PGlite không kiểm chứng được isolation/lock/RLS/DDL trên dữ liệu lớn (đã ghi ở `PRODUCTION_READINESS.md` §6, T1–T6 vẫn "chờ").
 
 **Hướng xử lý:** theo kế hoạch ở §9. **Effort:** S để chạy, nhưng **cần anh duyệt môi trường**.
+
+---
+
+## 4A. P9A — vá toàn bộ P0 (trạng thái sau khi sửa)
+
+**Commit:** `a4fb8c0` · **Migration:** `supabase/migrations/0025_p9_payment_integrity.sql` (additive, đã apply **local**; **chưa** apply staging/production) · **Feature freeze:** giữ nguyên, không thêm tính năng kinh doanh nào.
+
+### 4A.1 Gate sau P9A
+
+| Gate | Kết quả |
+| --- | --- |
+| `npx tsc --noEmit` | 0 lỗi |
+| `npx eslint src tests` | **0 error**, 18 warning (toàn bộ là warning cũ) |
+| `npx vitest run` | **42 file / 377 test pass** — trong đó **22 test mới** của P9A |
+| `npm run build` | OK (build không cần `AUTH_SECRET`; runtime thì bắt buộc) |
+| `scripts/preflight-check.ts` | 10 PASS · 5 WARN · **0 FAIL** (RLS **80/80**) |
+| Smoke HTTP (dev server + PGlite) | login → `/api/bookings/quote` → `/api/bookings` 201 → phiên thanh toán **reuse** → webhook lần 1 settle, lần 2 `duplicate: true` → booking `RESERVED_LOCKED`/`paid` đúng số tiền đã báo giá |
+
+### 4A.2 P0-01 · Price / policy drift — **FIXED**
+
+- **Nguyên nhân gốc:** checkout không mang theo bất kỳ dấu vết nào của báo giá khách đã nhìn; server luôn tính lại từ dữ liệu *hiện tại* rồi tự ghi snapshot, nên giá mới "trôi" vào mà không ai được hỏi.
+- **Phương án:** báo giá do server phát hành và ký.
+  - `POST /api/bookings/quote` (`src/modules/checkout-quote.ts`) trả `{ quote, fingerprint, quoteToken, expiresAt, policy }`; `quoteToken` là HMAC over `{uid, fingerprint, selection, totals, iat, exp}` (`src/lib/quote-token.ts`, TTL 15 phút, version hoá).
+  - `POST /api/bookings` **bắt buộc** `quoteToken`; `assertQuoteUsable()` kiểm 3 lớp: đúng chủ phiên → đúng lựa chọn (stay/room/package/ngày/khách/extras/promo) → fingerprint tính lại **trùng** fingerprint đã ký.
+  - Lệch → **409 `QUOTE_CHANGED`** kèm quote mới + token mới + policy mới; **không** tạo booking, **không** ghi tiền. `acceptedPolicy: true` từ client không còn giá trị pháp lý.
+  - Booking ghi `quote_fingerprint`, `quote_version`, và `policy_snapshot.quote` (tổng tiền, phí online, tiền trả chủ, thời điểm báo giá).
+- **Regression test:** `tests/p9a-quote-integrity.test.ts` (6 ca) — báo giá khớp → booking khớp; host tăng giá → 409, **0 booking mới**; đổi cọc/chi phí sinh hoạt → 409; token của tài khoản khác → từ chối; đổi lựa chọn → từ chối; token hết hạn/bị sửa → `null`.
+- **Bằng chứng HTTP:** admin đổi `service_fee_rate` 12% → 13% sau khi khách đã xem báo giá:
+
+```
+quote (khách đã xem) : total 6.160.000 · online 660.000
+admin PATCH          : {"kind":"setting","key":"service_fee_rate","value":0.13} → 200
+POST /api/bookings   : 409 QUOTE_CHANGED
+                       quote mới: total 6.215.000 · online 715.000 · at check-in 5.500.000
+                       kèm quoteToken mới + expiresAt + policy (livingCosts, deposit, cancellationPolicy, minNights, nights, guests, houseRules)
+khách xác nhận lại   : 201 VN-153945 · snapshot onlineVnd = 715.000 = số tiền thu thật
+```
+- **UI:** `StayBookingWidget` gọi quote trước, khi 409 thì **bỏ tick** ô xác nhận, hiện khối "Giá / điều kiện vừa được cập nhật" với 3 con số mới (`data-testid="quote-changed"`). Không còn đường nào để đặt hàng mà không xem lại giá.
+
+### 4A.3 P0-02 · Bán hết chỗ trong lúc thanh toán — **FIXED**
+
+- **Nguyên nhân gốc:** tồn kho chỉ được khoá ở bước *xác nhận thanh toán*, sau khi tiền đã rời khách; khi khoá thất bại, cả transaction bị rollback về `pending` và không có nhánh refund.
+- **Phương án (tái dùng cơ chế lock/hold có sẵn, không hệ thống song song):**
+  - Mở phiên thanh toán = **giữ phòng**: `holdRoomNightsTx` + `bookings.hold_expires_at = NOW() + 20 phút` (`BOOKING_HOLD_MINUTES`), cùng transaction với insert `payment_transactions` (partial unique index `uniq_payment_open_booking_fee` bảo đảm 1 phiên mở/1 booking).
+  - Người thứ hai bị chặn **trước khi trả tiền** (`SOLD_OUT` khi mở phiên) — không còn cảnh "đã chuyển khoản rồi mới biết hết phòng".
+  - Nếu tiền vẫn đến mà không xác nhận được booking (`CONFLICT|SOLD_OUT|UNAVAILABLE` trong `markBookingPaidInTx`): giao dịch được **commit là `paid`** + `metadata.inventory_conflict`, tạo `refund_requests` (`reason='inventory_conflict'`) và notification cho khách — không còn rollback về `pending`.
+  - Hold lạc hậu được dọn bởi `expireAbandonedBookingHolds()` (lazy: mở phiên, tạo booking, webhook fail; cron: `extras-reminders`).
+- **Regression test:** `tests/p9a-payment-integrity.test.ts` — "records the payment and queues a refund when the last room went to someone else" (tiền vào, booking **không** confirmed, `payment_transactions.paid_at` có, 1 refund `requested` đúng số tiền, metadata `inventory_conflict`); `tests/p6-resilience.test.ts` cập nhật theo hợp đồng mới: khách thứ hai bị chặn **ở bước mở phiên**, người thắng vẫn `booked=1/held=0` sau khi trả.
+
+### 4A.4 P0-03 · Thanh toán trùng — **FIXED**
+
+- **Nguyên nhân gốc:** mỗi lần bấm "Thanh toán" sinh `reference_code` mới; `markBookingPaidInTx` thấy booking đã `paid` thì **return im lặng**, giao dịch thứ hai vẫn `paid`.
+- **Phương án 3 lớp:**
+  1. **Booking/phiên:** một phiên `pending` mở cho mỗi nghĩa vụ — lần gọi thứ hai **trả lại đúng phiên cũ** (`reused: true`, cùng QR/URL), áp dụng cho cả `booking_fee` và `stay_extension_fee`; đã có `paid` thì từ chối tạo phiên (`CONFLICT`).
+  2. **Webhook:** bảng `webhook_events` + `claimWebhookEvent()`; event id của provider được nhận đúng một lần, lần retry trả `{received:true, duplicate:true}` (Stripe `event.id`, VietQR `payload.id` hoặc hash nội dung chuyển khoản).
+  3. **Settlement:** booking đã được trả bởi giao dịch khác → giao dịch thứ hai vẫn ghi `paid` đầy đủ (không nuốt), booking **không** bị chạm, và `refund_requests` (`reason='duplicate_payment'`) + notification được tạo.
+- **Regression test:** "reuses the open session instead of minting a second one"; "refuses a new session once the booking is already paid"; "queues a refund for a second payment on an already-paid booking" (mô phỏng phiên cũ còn sót từ dữ liệu trước migration, tạo lại index sau test); "returns the same extension payment session on a retry"; "accepts a provider event id once and rejects the retry".
+- **Bằng chứng HTTP:**
+
+```
+POST /api/payments/checkout  #1 → 201 tx d6619781… pending 715.000
+POST /api/payments/checkout  #2 → 201 CÙNG tx d6619781… reused: true
+POST /api/webhooks/vietqr   #1 → 200 alreadyPaid:false, booking → RESERVED_LOCKED/paid
+POST /api/webhooks/vietqr   #2 (cùng id) → 200 duplicate:true, không settle lần hai
+```
+
+### 4A.5 P0-04 · AUTH_SECRET — **FIXED**
+
+- **Nguyên nhân gốc:** `process.env.AUTH_SECRET || 'vietnomad-dev-secret-change-in-production'` — repo public, nên thiếu biến = khoá công khai.
+- **Phương án:** bỏ hẳn fallback.
+  - Production: thiếu hoặc yếu (<32 ký tự / chứa `dev-secret|changeme|example|placeholder`) → **ném lỗi**, không ký được cookie. `assertAuthSecretReady()` được gọi trong `/api/health` để deployment fail-fast.
+  - Dev/test: sinh ngẫu nhiên một lần, lưu `.data/.auth-secret-dev` (`0600`, đã git-ignore).
+  - Secret được resolve **lazy** để `next build` không cần bí mật runtime (build vẫn xanh trên CI không có secret).
+  - Cookie: `Secure` khi base URL là https hoặc Vercel (đã có từ trước, nay có test).
+  - **Rotate/vô hiệu hoá phiên cũ:** `AUTH_SESSIONS_VALID_FROM` (ISO hoặc epoch) từ chối mọi token có `iat` trước mốc; runbook đầy đủ ở `docs/auth-secret-rotation.md`.
+- **Regression test:** `tests/p9a-auth-secret.test.ts` (8 ca): thiếu secret → fail closed; secret yếu → fail closed; secret mạnh + https → cookie `Secure`; quét source không còn fallback; dev sinh khoá ngẫu nhiên ổn định; `AUTH_SESSIONS_VALID_FROM` chặn token cũ; token ký khoá khác / payload bị sửa → `null`.
+- **Không có secret trong log/source:** không log giá trị; test quét `src/lib/config.ts` + `src/lib/auth/session.ts` để chặn tái phát.
+
+### 4A.6 P0-05 · Migration trên PostgreSQL thật — **OPEN (chờ P9C)**
+
+- 0025 đã viết và **apply local** (PGlite): `bookings.quote_fingerprint|quote_version|hold_expires_at` + `idx_bookings_hold_expiry`, `uniq_payment_open_booking_fee`, `uniq_payment_open_extension_fee`, `payment_transactions.idempotency_key` (+ unique), bảng `webhook_events` (RLS bật), kèm câu verify + rollback trong file.
+- Staging `du_lich` vẫn thiếu **0023/0024/0025**. Việc apply + test trên PostgreSQL thật thuộc **P9C** và **cần anh duyệt** (backup trước, kiểm thử restore).
+
+### 4A.7 Việc còn lại của P9A (không chặn P9B)
+
+| Việc | Trạng thái |
+| --- | --- |
+| Refund chỉ được coi là `completed` khi có bằng chứng tiền đã hoàn; không nuốt lỗi Stripe | **P9B** (P1) |
+| `Idempotency-Key` header cho `POST /api/payments/checkout` | Đã có index + reuse; header idempotency key dùng cho P9B |
+| RLS/least-privilege, pooling, monitoring, backup | **P9B** |
+| Apply 0023/0024/0025 lên staging + toàn bộ kịch bản P9C | **P9C** |
 
 ---
 

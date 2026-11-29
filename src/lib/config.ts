@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { existsSync } from 'node:fs';
+import crypto from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export interface AppConfig {
@@ -8,6 +9,10 @@ export interface AppConfig {
   databaseUrl: string;
   pgliteDataDir: string;
   authSecret: string;
+  /** Epoch (ms) before which every session token is rejected — secret rotation. */
+  authSessionsValidFrom: number;
+  /** Cookies must carry Secure outside local development. */
+  secureCookies: boolean;
   defaultLocale: 'en' | 'vi';
   isVercel: boolean;
   conciergeWhatsapp: string;
@@ -34,6 +39,91 @@ export interface AppConfig {
   applePrivateKey: string;
 }
 
+/**
+ * Session signing secret — P9A.
+ *
+ * There is deliberately NO hardcoded fallback: a repo-visible default secret
+ * lets anyone forge a session cookie for any account (including admin). In
+ * production the app refuses to start unless the secret is present and strong.
+ * Outside production a random secret is generated once and persisted under the
+ * git-ignored `.data/` directory, so local logins survive a restart.
+ */
+const DEV_SECRET_FILE = '.auth-secret-dev';
+
+function isWeakSecret(secret: string): boolean {
+  if (!secret) return true;
+  if (secret.length < 32) return true;
+  if (/dev-secret|change-in-production|changeme|example|placeholder|secret123/i.test(secret)) return true;
+  return false;
+}
+
+function readOrCreateDevSecret(): string {
+  const file = path.join(process.cwd(), '.data', DEV_SECRET_FILE);
+  try {
+    const existing = readFileSync(file, 'utf8').trim();
+    if (existing.length >= 32) return existing;
+  } catch {
+    // first run — fall through and create it
+  }
+  const created = crypto.randomBytes(48).toString('base64url');
+  try {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, created, { mode: 0o600 });
+  } catch {
+    // Read-only filesystem (serverless): the process-local secret below keeps
+    // local/dev sessions working for the lifetime of the instance.
+  }
+  return created;
+}
+
+let cachedDevSecret: string | null = null;
+
+function resolveAuthSecret(isProduction: boolean): string {
+  const configured = process.env.AUTH_SECRET?.trim() || '';
+  if (configured) {
+    if (isWeakSecret(configured) && isProduction) {
+      throw new Error(
+        'AUTH_SECRET is set but too weak for production (minimum 32 characters, no placeholder text). Generate one with `openssl rand -base64 48`.',
+      );
+    }
+    return configured;
+  }
+  if (isProduction) {
+    // Fail closed: never boot production with an implicit signing key.
+    throw new Error(
+      'AUTH_SECRET is required in production. Generate one with `openssl rand -base64 48` and set it in the deployment environment.',
+    );
+  }
+  if (!cachedDevSecret) cachedDevSecret = readOrCreateDevSecret();
+  return cachedDevSecret;
+}
+
+/** `AUTH_SESSIONS_VALID_FROM` (ISO date or epoch seconds) invalidates older sessions. */
+function resolveSessionsValidFrom(): number {
+  const raw = process.env.AUTH_SESSIONS_VALID_FROM?.trim();
+  if (!raw) return 0;
+  const asNumber = Number(raw);
+  if (Number.isFinite(asNumber) && asNumber > 0) {
+    // 10-digit values are seconds, 13-digit are milliseconds.
+    return asNumber > 10_000_000_000 ? asNumber : asNumber * 1000;
+  }
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * True when the configured public URL is https (or the app runs on Vercel), in
+ * which case session cookies must be `Secure`. Local http dev keeps working.
+ */
+function resolveSecureCookies(baseUrl: string, isVercel: boolean): boolean {
+  if (isVercel) return true;
+  try {
+    return new URL(baseUrl).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export function getConfig(): AppConfig {
   const isVercel = process.env.VERCEL === '1' || process.env.VERCEL === 'true';
   const databaseUrl =
@@ -57,14 +147,17 @@ export function getConfig(): AppConfig {
       ? '/tmp/vietnomad-uploads'
       : path.join(process.cwd(), '.data', 'uploads');
 
-  return {
+  const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || 'http://localhost:3000';
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  const config: AppConfig = {
     brandName: 'VietNomad Stays',
-    appBaseUrl:
-      process.env.NEXT_PUBLIC_APP_URL?.trim() || 'http://localhost:3000',
+    appBaseUrl,
     databaseUrl,
     pgliteDataDir,
-    authSecret:
-      process.env.AUTH_SECRET?.trim() || 'vietnomad-dev-secret-change-in-production',
+    authSecret: '',
+    authSessionsValidFrom: resolveSessionsValidFrom(),
+    secureCookies: resolveSecureCookies(appBaseUrl, isVercel),
     defaultLocale: process.env.NEXT_PUBLIC_DEFAULT_LOCALE === 'vi' ? 'vi' : 'en',
     isVercel,
     conciergeWhatsapp:
@@ -94,6 +187,26 @@ export function getConfig(): AppConfig {
     appleTeamId: process.env.APPLE_TEAM_ID?.trim() || '',
     applePrivateKey: process.env.APPLE_PRIVATE_KEY?.trim() || '',
   };
+
+  // Resolved on first use, not on import: `next build` prerenders pages in
+  // production mode, and the build machine must not need the runtime secret.
+  // Any code that actually signs or verifies a session still fails closed.
+  Object.defineProperty(config, 'authSecret', {
+    enumerable: true,
+    configurable: true,
+    get: () => resolveAuthSecret(isProduction),
+  });
+
+  return config;
+}
+
+/**
+ * Boot-time guard for deployment probes: touch the secret so a production
+ * instance without a strong AUTH_SECRET fails its health check instead of
+ * serving traffic it cannot secure.
+ */
+export function assertAuthSecretReady(): void {
+  getConfig().authSecret;
 }
 
 export function resolveMigrationsDir(): string {

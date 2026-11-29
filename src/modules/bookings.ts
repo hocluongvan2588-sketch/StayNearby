@@ -15,6 +15,7 @@ import {
 } from '@/lib/business-rules';
 import { AppError } from '@/lib/errors';
 import { calculateCancellationOutcome, calculateStayQuote } from '@/lib/pricing';
+import { hashQuoteTerms, QUOTE_TOKEN_VERSION } from '@/lib/quote-token';
 import { buildPolicySnapshot, parseHouseRules, parsePolicySnapshot } from '@/lib/stay-policy';
 import { parseLivingCosts } from '@/lib/living-costs';
 import { refundGatewayTransactionIfLive } from '@/lib/stripe-refund';
@@ -43,6 +44,19 @@ export interface CreateBookingInput {
     note?: string;
   }>;
   checkoutMode?: 'intent' | 'instant';
+  /**
+   * P9A — the signed quote the guest reviewed. When present, creation refuses
+   * to proceed if the listing no longer matches it.
+   */
+  quote?: {
+    token: string;
+    fingerprint: string;
+    totalVnd: number;
+    onlineVnd: number;
+    atCheckinVnd: number;
+    quotedAt: string;
+    expiresAt: string;
+  };
   promotionCode?: string;
   attributionSessionKey?: string;
   utmSource?: string;
@@ -267,6 +281,208 @@ export async function lockRoomNightsTx(
   }
 }
 
+/**
+ * P9A — hold inventory while the guest is on the payment page.
+ *
+ * Reuses the exact `room_night_locks.held_units` counter the extension flow
+ * already uses (no parallel inventory system). A hold is taken before the
+ * payment session is created, so a guest can never be charged for a room that
+ * sold out while they were typing their card.
+ */
+export async function holdRoomNightsTx(
+  tx: DbClient,
+  roomId: string,
+  unitsTotal: number,
+  nightDates: string[]
+): Promise<void> {
+  for (const dateIso of nightDates) {
+    await tx.query(
+      `INSERT INTO room_night_locks (id, room_id, stay_date, booked_units, blocked_units)
+       VALUES ($1, $2, $3::date, 0, 0)
+       ON CONFLICT (room_id, stay_date) DO NOTHING`,
+      [crypto.randomUUID(), roomId, dateIso]
+    );
+
+    const lockRes = await tx.query<{
+      id: string;
+      booked_units: number;
+      blocked_units: number;
+      held_units: number;
+    }>(
+      `SELECT id, booked_units, blocked_units, COALESCE(held_units, 0) AS held_units
+       FROM room_night_locks
+       WHERE room_id = $1 AND stay_date = $2::date
+       FOR UPDATE`,
+      [roomId, dateIso]
+    );
+    const lock = lockRes.rows[0];
+    if (
+      !lock ||
+      toNum(lock.booked_units) + toNum(lock.blocked_units) + toNum(lock.held_units) + 1 > unitsTotal
+    ) {
+      throw new AppError(
+        'SOLD_OUT',
+        `Selected dates include sold-out or blocked inventory (${dateIso}).`,
+        409,
+      );
+    }
+
+    await tx.query(
+      'UPDATE room_night_locks SET held_units = COALESCE(held_units, 0) + 1 WHERE id = $1',
+      [lock.id]
+    );
+  }
+}
+
+/** Release the holds a booking is currently sitting on (idempotent, floor 0). */
+export async function releaseBookingHoldsTx(tx: DbClient, bookingId: string): Promise<void> {
+  const res = await tx.query<{ room_id: string; check_in: string | Date; check_out: string | Date }>(
+    `SELECT room_id, check_in, check_out FROM bookings WHERE id = $1`,
+    [bookingId]
+  );
+  const booking = res.rows[0];
+  if (!booking) return;
+
+  const checkIn = toIsoDate(booking.check_in);
+  const checkOut = toIsoDate(booking.check_out);
+  for (const dateIso of enumerateStayNights(checkIn, checkOut)) {
+    await tx.query(
+      `UPDATE room_night_locks
+       SET held_units = GREATEST(0, COALESCE(held_units, 0) - 1)
+       WHERE room_id = $1 AND stay_date = $2::date AND COALESCE(held_units, 0) > 0`,
+      [booking.room_id, dateIso]
+    );
+  }
+  await tx.query('UPDATE bookings SET hold_expires_at = NULL WHERE id = $1', [bookingId]);
+}
+
+/**
+ * Turn the payment hold into a real booking. If the booking never got a hold
+ * (older session, or the hold was already released) this falls back to the
+ * regular availability lock, which still fails closed.
+ */
+export async function consumeBookingHoldTx(
+  tx: DbClient,
+  bookingId: string
+): Promise<void> {
+  const res = await tx.query<{
+    room_id: string;
+    check_in: string | Date;
+    check_out: string | Date;
+    units_total: number;
+    hold_expires_at: string | Date | null;
+  }>(
+    `SELECT b.room_id, b.check_in, b.check_out, r.units_total, b.hold_expires_at
+     FROM bookings b
+     JOIN stay_rooms r ON r.id = b.room_id
+     WHERE b.id = $1`,
+    [bookingId]
+  );
+  const booking = res.rows[0];
+  if (!booking) throw new AppError('NOT_FOUND', 'Booking not found.');
+
+  const nightDates = enumerateStayNights(toIsoDate(booking.check_in), toIsoDate(booking.check_out));
+  if (!booking.hold_expires_at) {
+    await lockRoomNightsTx(tx, booking.room_id, toNum(booking.units_total, 1), nightDates);
+    return;
+  }
+
+  for (const dateIso of nightDates) {
+    const lockRes = await tx.query<{ id: string; held_units: number }>(
+      `SELECT id, COALESCE(held_units, 0) AS held_units
+       FROM room_night_locks
+       WHERE room_id = $1 AND stay_date = $2::date
+       FOR UPDATE`,
+      [booking.room_id, dateIso]
+    );
+    const lock = lockRes.rows[0];
+    if (!lock || toNum(lock.held_units) <= 0) {
+      // Hold was lost (expired sweep, manual release): re-check capacity.
+      await lockRoomNightsTx(tx, booking.room_id, toNum(booking.units_total, 1), [dateIso]);
+      continue;
+    }
+    await tx.query(
+      `UPDATE room_night_locks
+       SET held_units = COALESCE(held_units, 0) - 1, booked_units = booked_units + 1
+       WHERE id = $1`,
+      [lock.id]
+    );
+  }
+  await tx.query('UPDATE bookings SET hold_expires_at = NULL WHERE id = $1', [bookingId]);
+}
+
+function toIsoDate(value: string | Date): string {
+  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+}
+
+/**
+ * P9A — release holds whose payment window lapsed, and close the abandoned
+ * bookings with them. Runs lazily on booking/payment paths and from the daily
+ * cron, so no room is ever held longer than the payment window.
+ */
+export async function expireAbandonedBookingHolds(limit = 25): Promise<number> {
+  const due = await dbQuery<{ id: string }>(
+    `SELECT id FROM bookings
+     WHERE hold_expires_at IS NOT NULL AND hold_expires_at <= NOW()
+       AND status = 'PENDING_PAYMENT'
+     ORDER BY hold_expires_at ASC
+     LIMIT $1`,
+    [limit]
+  );
+
+  let released = 0;
+  for (const row of due.rows) {
+    await dbTransaction(async (tx) => {
+      const lockRes = await tx.query<{ id: string; status: string }>(
+        'SELECT id, status FROM bookings WHERE id = $1 FOR UPDATE',
+        [row.id]
+      );
+      const booking = lockRes.rows[0];
+      if (!booking || booking.status !== 'PENDING_PAYMENT') {
+        // Paid (or otherwise moved on) between the sweep query and the lock.
+        await tx.query('UPDATE bookings SET hold_expires_at = NULL WHERE id = $1', [row.id]);
+        return;
+      }
+
+      const paidRes = await tx.query<{ id: string }>(
+        `SELECT id FROM payment_transactions
+         WHERE booking_id = $1 AND status = 'paid' LIMIT 1`,
+        [row.id]
+      );
+      if (paidRes.rows[0]) {
+        await tx.query('UPDATE bookings SET hold_expires_at = NULL WHERE id = $1', [row.id]);
+        return;
+      }
+
+      await releaseBookingHoldsTx(tx, row.id);
+      await tx.query(
+        `UPDATE bookings
+         SET status = 'cancelled',
+             booking_status = 'expired',
+             payment_status = 'failed',
+             cancelled_at = COALESCE(cancelled_at, NOW()),
+             hold_expires_at = NULL
+         WHERE id = $1`,
+        [row.id]
+      );
+      await tx.query(
+        `UPDATE payment_transactions
+         SET status = 'failed'
+         WHERE booking_id = $1 AND purpose = 'booking_fee' AND status = 'pending'`,
+        [row.id]
+      );
+      await logBookingEventTx(tx, {
+        bookingId: row.id,
+        actorRole: 'system',
+        eventType: 'payment_window_expired',
+        summary: 'The payment window closed before the booking fee arrived; the held dates were released.',
+      });
+      released += 1;
+    });
+  }
+  return released;
+}
+
 async function verifyAvailabilityReadOnlyTx(
   tx: DbClient,
   roomId: string,
@@ -327,28 +543,62 @@ export async function logBookingEventTx(
   );
 }
 
-export async function createStayBooking(user: SessionUser, input: CreateBookingInput) {
-  if (!isValidUuid(input.stayId) || !isValidUuid(input.roomId) || !isValidUuid(input.packageId)) {
-    throw new AppError('VALIDATION_ERROR', 'Invalid stay, room, or package identifier.');
-  }
-  if (!isValidIsoDate(input.checkIn)) {
-    throw new AppError('VALIDATION_ERROR', 'Check-in date must be YYYY-MM-DD.');
-  }
-  const todayVn = getTodayIsoVietnam();
-  if (input.checkIn < todayVn) {
-    throw new AppError('VALIDATION_ERROR', 'Check-in date cannot be in the past.');
-  }
-  assertStayNightsBounds(input.nights);
+/**
+ * P9A — one pricing path for both the quote endpoint and booking creation.
+ *
+ * Everything the guest's price depends on is read here and hashed into
+ * `fingerprint`: package rates, night overrides, fee rates, promo, and the
+ * whole policy snapshot (house rules, living costs, deposit). A quote token
+ * carries that hash; if anything moved between "review" and "confirm" the
+ * booking is refused instead of being silently re-priced.
+ */
+export interface BookingQuoteContext {
+  meta: {
+    stay_id: string;
+    host_id: string;
+    status: string;
+    business_model: 'booking_flow';
+    is_instant_book: boolean;
+    default_min_nights: number | null;
+    cancellation_policy: 'flexible' | 'moderate' | 'strict';
+    house_rules: unknown;
+    pet_friendly: boolean;
+    checkin_from: string | null;
+    checkout_before: string | null;
+    living_costs: unknown;
+    room_id: string;
+    max_guests: number;
+    units_total: number;
+    pkg_id: string;
+    is_listed: boolean;
+    valid_from: string | Date;
+    valid_to: string | Date;
+    wholesale_7_vnd: string | number;
+    wholesale_14_vnd: string | number;
+    wholesale_21_vnd: string | number;
+    wholesale_30_vnd: string | number;
+    compare_30_vnd: string | number | null;
+    extra_night_vnd: string | number;
+  };
+  quote: ReturnType<typeof calculateStayQuote>;
+  nightDates: string[];
+  checkOut: string;
+  platformConfig: Awaited<ReturnType<typeof getPlatformFeeConfig>>;
+  validatedPromo: ValidatedPromotionRecord | null;
+  fingerprint: string;
+  policySnapshot: ReturnType<typeof buildPolicySnapshot>;
+}
 
+export async function loadBookingQuoteContext(
+  query: DbClient,
+  user: SessionUser,
+  input: CreateBookingInput,
+  options: { lockUser: boolean; lockPromo: boolean },
+): Promise<BookingQuoteContext> {
   const checkOut = addDaysIso(input.checkIn, input.nights);
   const nightDates = enumerateStayNights(input.checkIn, checkOut);
-  const checkoutMode = input.checkoutMode ?? 'intent';
 
-  // P6 §6: a hold whose window already passed must not block this booking.
-  await releaseExpiredExtensionHolds([input.roomId]);
-
-  return dbTransaction(async (tx) => {
-    const rowRes = await tx.query<{
+  const rowRes = await query.query<{
       stay_id: string;
       host_id: string;
       status: string;
@@ -390,124 +640,261 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
       [input.stayId, input.roomId, input.packageId]
     );
 
-    const meta = rowRes.rows[0];
-    if (!meta) {
-      throw new AppError('NOT_FOUND', 'Stay, room, or package not found.');
-    }
-    if (meta.status !== 'live' || !meta.is_listed) {
-      throw new AppError('UNAVAILABLE', 'This stay package is currently unlisted.');
-    }
-    if (input.guestsCount < 1 || input.guestsCount > toNum(meta.max_guests)) {
-      throw new AppError(
-        'VALIDATION_ERROR',
-        `Room accommodates up to ${meta.max_guests} guests.`
-      );
-    }
 
-    const validFrom =
-      meta.valid_from instanceof Date
-        ? meta.valid_from.toISOString().slice(0, 10)
-        : String(meta.valid_from).slice(0, 10);
-    const validTo =
-      meta.valid_to instanceof Date
-        ? meta.valid_to.toISOString().slice(0, 10)
-        : String(meta.valid_to).slice(0, 10);
-
-    if (input.checkIn < validFrom || input.checkIn > validTo) {
-      throw new AppError(
-        'UNAVAILABLE',
-        `Package is only open for check-ins from ${validFrom} to ${validTo}.`
-      );
-    }
-
-    const platformConfig = await getPlatformFeeConfig(tx);
-
-    const lockOverridesRes = await tx.query<{
-      stay_date: string | Date;
-      custom_nightly_vnd: string | number | null;
-      min_nights: number | null;
-    }>(
-      `SELECT stay_date, custom_nightly_vnd, min_nights
-       FROM room_night_locks
-       WHERE room_id = $1 AND stay_date >= $2::date AND stay_date < $3::date`,
-      [meta.room_id, input.checkIn, checkOut]
+  const meta = rowRes.rows[0];
+  if (!meta) {
+    throw new AppError('NOT_FOUND', 'Stay, room, or package not found.');
+  }
+  if (meta.status !== 'live' || !meta.is_listed) {
+    throw new AppError('UNAVAILABLE', 'This stay package is currently unlisted.');
+  }
+  if (input.guestsCount < 1 || input.guestsCount > toNum(meta.max_guests)) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Room accommodates up to ${meta.max_guests} guests.`
     );
-    const lockMap = new Map<string, { customNightlyVnd: number | null; minNights: number | null }>();
-    const lockMinNights: number[] = [];
-    for (const row of lockOverridesRes.rows) {
-      const dt =
-        row.stay_date instanceof Date
-          ? row.stay_date.toISOString().slice(0, 10)
-          : String(row.stay_date).slice(0, 10);
-      const minN = row.min_nights ? clampHostMinNights(row.min_nights) : null;
-      if (minN) lockMinNights.push(minN);
-      lockMap.set(dt, {
-        customNightlyVnd:
-          row.custom_nightly_vnd !== null && row.custom_nightly_vnd !== undefined
-            ? toNum(row.custom_nightly_vnd)
-            : null,
-        minNights: minN,
-      });
-    }
-    const requiredMinNights = resolveEffectiveMinNights({
-      platformMinNights: platformConfig.defaultMinNights,
-      stayMinNights: meta.default_min_nights,
-      lockMinNights,
+  }
+
+  const validFrom =
+    meta.valid_from instanceof Date
+      ? meta.valid_from.toISOString().slice(0, 10)
+      : String(meta.valid_from).slice(0, 10);
+  const validTo =
+    meta.valid_to instanceof Date
+      ? meta.valid_to.toISOString().slice(0, 10)
+      : String(meta.valid_to).slice(0, 10);
+
+  if (input.checkIn < validFrom || input.checkIn > validTo) {
+    throw new AppError(
+      'UNAVAILABLE',
+      `Package is only open for check-ins from ${validFrom} to ${validTo}.`
+    );
+  }
+
+  const platformConfig = await getPlatformFeeConfig(query);
+
+  const lockOverridesRes = await query.query<{
+    stay_date: string | Date;
+    custom_nightly_vnd: string | number | null;
+    min_nights: number | null;
+  }>(
+    `SELECT stay_date, custom_nightly_vnd, min_nights
+     FROM room_night_locks
+     WHERE room_id = $1 AND stay_date >= $2::date AND stay_date < $3::date`,
+    [meta.room_id, input.checkIn, checkOut]
+  );
+  const lockMap = new Map<string, { customNightlyVnd: number | null; minNights: number | null }>();
+  const lockMinNights: number[] = [];
+  for (const row of lockOverridesRes.rows) {
+    const dt =
+      row.stay_date instanceof Date
+        ? row.stay_date.toISOString().slice(0, 10)
+        : String(row.stay_date).slice(0, 10);
+    const minN = row.min_nights ? clampHostMinNights(row.min_nights) : null;
+    if (minN) lockMinNights.push(minN);
+    lockMap.set(dt, {
+      customNightlyVnd:
+        row.custom_nightly_vnd !== null && row.custom_nightly_vnd !== undefined
+          ? toNum(row.custom_nightly_vnd)
+          : null,
+      minNights: minN,
     });
-    if (input.nights < requiredMinNights) {
-      throw new AppError(
-        'VALIDATION_ERROR',
-        `Selected dates require a minimum stay of ${requiredMinNights} nights.`
-      );
-    }
-
-    const nightOverridesVnd = nightDates.map((dt) => lockMap.get(dt)?.customNightlyVnd ?? null);
-
-    const userRes = await tx.query<{
-      membership_tier: 'free' | 'premium';
-      reward_credit_vnd: string | number;
-      vat_tax_id: string | null;
-    }>(
-      'SELECT membership_tier, reward_credit_vnd, vat_tax_id FROM users WHERE id = $1 FOR UPDATE',
-      [user.id]
+  }
+  const requiredMinNights = resolveEffectiveMinNights({
+    platformMinNights: platformConfig.defaultMinNights,
+    stayMinNights: meta.default_min_nights,
+    lockMinNights,
+  });
+  if (input.nights < requiredMinNights) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Selected dates require a minimum stay of ${requiredMinNights} nights.`
     );
-    const freshUser = userRes.rows[0];
-    if (!freshUser) {
-      throw new AppError('UNAUTHORIZED', 'Account not found.');
-    }
+  }
 
-    let validatedPromo: ValidatedPromotionRecord | null = null;
-    if (input.promotionCode?.trim()) {
-      validatedPromo = await validatePromotionTx(tx, {
-        code: input.promotionCode,
-        nights: input.nights,
-        userId: user.id,
-        lockForUpdate: true,
-      });
-    }
+  const nightOverridesVnd = nightDates.map((dt) => lockMap.get(dt)?.customNightlyVnd ?? null);
 
-    const quote = calculateStayQuote({
-      pkg: {
-        wholesale7Vnd: toNum(meta.wholesale_7_vnd),
-        wholesale14Vnd: toNum(meta.wholesale_14_vnd),
-        wholesale21Vnd: toNum(meta.wholesale_21_vnd),
-        wholesale30Vnd: toNum(meta.wholesale_30_vnd),
-        compare30Vnd: meta.compare_30_vnd ? toNum(meta.compare_30_vnd) : null,
-        extraNightVnd: toNum(meta.extra_night_vnd),
-      },
+  const userRes = await query.query<{
+    membership_tier: 'free' | 'premium';
+    reward_credit_vnd: string | number;
+    vat_tax_id: string | null;
+  }>(
+    `SELECT membership_tier, reward_credit_vnd, vat_tax_id FROM users WHERE id = $1${
+      options.lockUser ? ' FOR UPDATE' : ''
+    }`,
+    [user.id]
+  );
+  const freshUser = userRes.rows[0];
+  if (!freshUser) {
+    throw new AppError('UNAUTHORIZED', 'Account not found.');
+  }
+
+  let validatedPromo: ValidatedPromotionRecord | null = null;
+  if (input.promotionCode?.trim()) {
+    validatedPromo = await validatePromotionTx(query, {
+      code: input.promotionCode,
       nights: input.nights,
-      businessModel: 'booking_flow',
-      isPremiumMember: freshUser.membership_tier === 'premium',
-      applyVatFree: input.applyVatFree,
-      vatTaxId: freshUser.vat_tax_id,
-      availableRewardCreditVnd: toNum(freshUser.reward_credit_vnd),
-      useRewardCredit: input.useRewardCredit,
-      nightOverridesVnd,
+      userId: user.id,
+      lockForUpdate: options.lockPromo,
+    });
+  }
+
+  const quote = calculateStayQuote({
+    pkg: {
+      wholesale7Vnd: toNum(meta.wholesale_7_vnd),
+      wholesale14Vnd: toNum(meta.wholesale_14_vnd),
+      wholesale21Vnd: toNum(meta.wholesale_21_vnd),
+      wholesale30Vnd: toNum(meta.wholesale_30_vnd),
+      compare30Vnd: meta.compare_30_vnd ? toNum(meta.compare_30_vnd) : null,
+      extraNightVnd: toNum(meta.extra_night_vnd),
+    },
+    nights: input.nights,
+    businessModel: 'booking_flow',
+    isPremiumMember: freshUser.membership_tier === 'premium',
+    applyVatFree: input.applyVatFree,
+    vatTaxId: freshUser.vat_tax_id,
+    availableRewardCreditVnd: toNum(freshUser.reward_credit_vnd),
+    useRewardCredit: input.useRewardCredit,
+    nightOverridesVnd,
+    serviceFeeRate: platformConfig.serviceFeeRate,
+    vatDiscountRate: platformConfig.vatDiscountRate,
+    premiumRewardRate: platformConfig.premiumRewardRate,
+    promotion: validatedPromo,
+  });
+
+  const policySnapshot = buildPolicySnapshot({
+    houseRules: parseHouseRules(meta.house_rules),
+    petFriendly: Boolean(meta.pet_friendly),
+    checkinFrom: meta.checkin_from ?? '',
+    checkoutBefore: meta.checkout_before ?? '',
+    minNights: toNum(meta.default_min_nights) || input.nights,
+    livingCosts: parseLivingCosts(meta.living_costs),
+    nights: input.nights,
+    guests: input.guestsCount,
+    cancellationPolicy: meta.cancellation_policy,
+    payment: {
+      onlineVnd: quote.feeOnlineVnd,
+      atCheckinVnd: quote.payAtCheckinVnd,
+    },
+  });
+
+  // Fingerprint = every input that decides the price plus every agreed term.
+  const fingerprint = hashQuoteTerms({
+    v: 1,
+    stayId: meta.stay_id,
+    roomId: meta.room_id,
+    packageId: meta.pkg_id,
+    checkIn: input.checkIn,
+    nights: input.nights,
+    guests: input.guestsCount,
+    pkg: {
+      w7: toNum(meta.wholesale_7_vnd),
+      w14: toNum(meta.wholesale_14_vnd),
+      w21: toNum(meta.wholesale_21_vnd),
+      w30: toNum(meta.wholesale_30_vnd),
+      compare30: meta.compare_30_vnd ? toNum(meta.compare_30_vnd) : null,
+      extraNight: toNum(meta.extra_night_vnd),
+    },
+    nightOverridesVnd,
+    rates: {
       serviceFeeRate: platformConfig.serviceFeeRate,
       vatDiscountRate: platformConfig.vatDiscountRate,
       premiumRewardRate: platformConfig.premiumRewardRate,
-      promotion: validatedPromo,
+    },
+    promo: validatedPromo
+      ? { id: validatedPromo.id, code: validatedPromo.code, discount: quote.promotionDiscountVnd }
+      : null,
+    // Volatile fields (capturedAt) are deliberately excluded: the fingerprint
+    // must be identical for two reads of the same terms.
+    policy: {
+      houseRules: policySnapshot.houseRules,
+      petFriendly: policySnapshot.petFriendly,
+      checkinFrom: policySnapshot.checkinFrom,
+      checkoutBefore: policySnapshot.checkoutBefore,
+      minNights: policySnapshot.minNights,
+      cancellationPolicy: policySnapshot.cancellationPolicy,
+      livingCosts: policySnapshot.livingCosts,
+      nights: policySnapshot.nights,
+      guests: policySnapshot.guests,
+      policyVersion: policySnapshot.policyVersion,
+    },
+    totals: {
+      wholesaleTotalVnd: quote.wholesaleTotalVnd,
+      serviceFeeVnd: quote.serviceFeeVnd,
+      vatDiscountVnd: quote.vatDiscountVnd,
+      rewardCreditUsedVnd: quote.rewardCreditUsedVnd,
+      totalStayVnd: quote.totalStayVnd,
+      feeOnlineVnd: quote.feeOnlineVnd,
+      payAtCheckinVnd: quote.payAtCheckinVnd,
+    },
+  });
+
+  return {
+    meta,
+    quote,
+    nightDates,
+    checkOut,
+    platformConfig,
+    validatedPromo,
+    fingerprint,
+    policySnapshot,
+  };
+}
+
+/**
+ * Read-only pricing for the checkout review step (no writes, no locks).
+ */
+export async function priceStayBooking(user: SessionUser, input: CreateBookingInput) {
+  assertBookingSelection(input);
+  await releaseExpiredExtensionHolds([input.roomId]);
+  return loadBookingQuoteContext({ query: dbQuery }, user, input, {
+    lockUser: false,
+    lockPromo: false,
+  });
+}
+
+function assertBookingSelection(input: CreateBookingInput) {
+  if (!isValidUuid(input.stayId) || !isValidUuid(input.roomId) || !isValidUuid(input.packageId)) {
+    throw new AppError('VALIDATION_ERROR', 'Invalid stay, room, or package identifier.');
+  }
+  if (!isValidIsoDate(input.checkIn)) {
+    throw new AppError('VALIDATION_ERROR', 'Check-in date must be YYYY-MM-DD.');
+  }
+  const todayVn = getTodayIsoVietnam();
+  if (input.checkIn < todayVn) {
+    throw new AppError('VALIDATION_ERROR', 'Check-in date cannot be in the past.');
+  }
+  assertStayNightsBounds(input.nights);
+}
+
+export async function createStayBooking(user: SessionUser, input: CreateBookingInput) {
+  assertBookingSelection(input);
+
+  const checkoutMode = input.checkoutMode ?? 'intent';
+
+  // P6 §6: a hold whose window already passed must not block this booking.
+  await releaseExpiredExtensionHolds([input.roomId]);
+  // P9A — same for abandoned checkout sessions (they hold the same counter).
+  await expireAbandonedBookingHolds().catch(() => undefined);
+
+  return dbTransaction(async (tx) => {
+    const ctx = await loadBookingQuoteContext({ query: tx.query }, user, input, {
+      lockUser: true,
+      lockPromo: true,
     });
+    const { meta, quote, nightDates, checkOut, platformConfig, validatedPromo } = ctx;
+
+    // The route already verified the signed quote; this is defence in depth so
+    // no internal caller can create a booking at a price the guest never saw.
+    if (input.quote) {
+      if (input.quote.fingerprint !== ctx.fingerprint) {
+        throw new AppError(
+          'QUOTE_CHANGED',
+          'The price or terms changed while you were reviewing them.',
+          409,
+        );
+      }
+    }
 
     if (validatedPromo) {
       await tx.query(
@@ -593,7 +980,7 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
         service_fee_vnd, vat_discount_vnd, reward_credit_used_vnd, guest_total_vnd,
         booking_fee_online_vnd, pay_at_checkin_vnd, payment_intent_id, paid_at,
         reward_credit_earned_vnd, cancellation_policy, guest_note,
-        extras_selection, policy_snapshot
+        extras_selection, policy_snapshot, quote_fingerprint, quote_version
       ) VALUES (
         $1,$2,$3,$4,$5,$6,'booking_flow',
         $7,$8,'upcoming',$9,$10,'none',
@@ -603,7 +990,7 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
         $26,$27,$28,$29,
         $30,$31,$32,$33,
         $34,$35,$36,
-        $37,$38
+        $37,$38,$39,$40
       )`,
       [
         bookingId,
@@ -643,25 +1030,22 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
         meta.cancellation_policy,
         (input.guestNote ?? '').trim(),
         JSON.stringify(input.extrasSelection ?? null),
-        JSON.stringify(
-          buildPolicySnapshot({
-            houseRules: parseHouseRules(meta.house_rules),
-            petFriendly: Boolean(meta.pet_friendly),
-            checkinFrom: meta.checkin_from ?? '',
-            checkoutBefore: meta.checkout_before ?? '',
-            minNights: toNum(meta.default_min_nights) || input.nights,
-            // P8 — the snapshot freezes the declared costs and the exact
-            // nights/guests used, so a later host edit never rewrites it.
-            livingCosts: parseLivingCosts(meta.living_costs),
-            nights: input.nights,
-            guests: input.guestsCount,
-            cancellationPolicy: meta.cancellation_policy,
-            payment: {
-              onlineVnd: quote.feeOnlineVnd,
-              atCheckinVnd: quote.payAtCheckinVnd,
-            },
-          })
-        ),
+        // P8 froze the declared costs; P9A adds the signed quote the guest
+        // ticked, so the record proves exactly which numbers were accepted.
+        JSON.stringify({
+          ...ctx.policySnapshot,
+          quote: {
+            version: QUOTE_TOKEN_VERSION,
+            fingerprint: ctx.fingerprint,
+            quotedAt: input.quote?.quotedAt ?? new Date().toISOString(),
+            expiresAt: input.quote?.expiresAt ?? null,
+            totalVnd: quote.totalStayVnd,
+            onlineVnd: quote.feeOnlineVnd,
+            atCheckinVnd: quote.payAtCheckinVnd,
+          },
+        }),
+        ctx.fingerprint,
+        QUOTE_TOKEN_VERSION,
       ]
     );
 
@@ -806,8 +1190,9 @@ export async function markBookingPaidInTx(
       ? b.check_out.toISOString().slice(0, 10)
       : String(b.check_out).slice(0, 10);
 
-  const nightDates = enumerateStayNights(checkInIso, checkOutIso);
-  await lockRoomNightsTx(tx, b.room_id, toNum(b.units_total, 1), nightDates);
+  // P9A — the session already holds these nights; convert the hold into a
+  // booking instead of double-counting capacity.
+  await consumeBookingHoldTx(tx, b.id);
 
   const usedCredit = toNum(b.reward_credit_used_vnd);
   const earnedCredit = toNum(b.reward_credit_earned_vnd);

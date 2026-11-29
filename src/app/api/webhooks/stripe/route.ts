@@ -2,6 +2,7 @@ import { getConfig } from '@/lib/config';
 import { AppError } from '@/lib/errors';
 import { errJson, okJson } from '@/lib/http';
 import {
+  claimWebhookEvent,
   finalizeTransactionPaid,
   markTransactionFailedOrExpired,
   verifyStripeWebhookSignature,
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
     }
 
     const event = JSON.parse(rawBody) as {
+      id?: string;
       type?: string;
       data?: {
         object?: {
@@ -38,6 +40,16 @@ export async function POST(req: Request) {
         };
       };
     };
+
+    // P9A — acknowledge a retried delivery once; settlement must not run twice.
+    const firstDelivery = await claimWebhookEvent({
+      id: `stripe:${event.id ?? ''}`,
+      provider: 'stripe',
+      eventType: event.type ?? null,
+    });
+    if (!firstDelivery) {
+      return okJson({ received: true, duplicate: true });
+    }
 
     const session = event.data?.object;
     const transactionId = session?.metadata?.transactionId || session?.client_reference_id;

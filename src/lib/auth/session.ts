@@ -27,6 +27,8 @@ export interface SessionUser {
 
 interface TokenPayload {
   uid: string;
+  /** Issued at (ms). Used to invalidate sessions after a secret rotation. */
+  iat: number;
   exp: number;
 }
 
@@ -58,17 +60,46 @@ function verifyToken(token: string): TokenPayload | null {
     if (!parsed.uid || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) {
       return null;
     }
+    // Rotation: AUTH_SESSIONS_VALID_FROM invalidates every token issued before
+    // it (e.g. after a leaked secret is replaced). Tokens minted before `iat`
+    // existed are treated as older than any rotation cut-off.
+    const validFrom = getConfig().authSessionsValidFrom;
+    if (validFrom > 0) {
+      const issuedAt = typeof parsed.iat === 'number' ? parsed.iat : 0;
+      if (issuedAt < validFrom) return null;
+    }
     return parsed;
   } catch {
     return null;
   }
 }
 
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
+
 export function createSessionCookieValue(userId: string): string {
+  const now = Date.now();
   return signToken({
     uid: userId,
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 14,
+    iat: now,
+    exp: now + 1000 * SESSION_TTL_SECONDS,
   });
+}
+
+/** Cookie attributes for the session token (Secure outside local dev). */
+export function sessionCookieOptions(): {
+  httpOnly: true;
+  sameSite: 'lax';
+  path: '/';
+  maxAge: number;
+  secure: boolean;
+} {
+  return {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_TTL_SECONDS,
+    secure: getConfig().secureCookies,
+  };
 }
 
 export async function loadUserById(userId: string): Promise<SessionUser | null> {
@@ -111,6 +142,14 @@ export async function loadUserById(userId: string): Promise<SessionUser | null> 
     vatTaxId: row.vat_tax_id,
     phone: row.phone,
   };
+}
+
+/**
+ * Verifies a raw session cookie value (signature, expiry, rotation cut-off).
+ * Exposed so the auth guarantees can be tested without a Next request context.
+ */
+export function verifySessionCookieValue(raw: string): TokenPayload | null {
+  return verifyToken(raw);
 }
 
 export async function getCurrentUser(): Promise<SessionUser | null> {
