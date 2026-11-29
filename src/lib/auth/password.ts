@@ -7,7 +7,9 @@ export function hashPassword(password: string): string {
   return `${salt}:${derived}`;
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
+export function verifyPassword(password: string, storedHash: string | null): boolean {
+  // OAuth-created accounts have no local password hash.
+  if (!storedHash) return false;
   if (
     storedHash.startsWith('$2a$') ||
     storedHash.startsWith('$2b$') ||

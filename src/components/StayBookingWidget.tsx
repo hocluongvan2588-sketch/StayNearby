@@ -31,6 +31,7 @@ import { calculateStayQuote, type PromotionAdjustmentInput } from '@/lib/pricing
 import type { StayDetail } from '@/modules/catalog';
 import { GatewayCheckoutPanel } from './GatewayCheckoutPanel';
 import { usePreferences } from './PreferencesProvider';
+import { useAuthedAction } from './AuthProvider';
 
 interface AppliedPromoPreview {
   code: string;
@@ -183,6 +184,7 @@ export function StayBookingWidget({
   }, [stay.id, stay.slug]);
 
   const [submitting, setSubmitting] = useState(false);
+  const runAuthed = useAuthedAction();
   const [error, setError] = useState('');
   const [pendingBooking, setPendingBooking] = useState<{
     bookingId: string;
@@ -333,21 +335,26 @@ export function StayBookingWidget({
     setPromoError('');
   }
 
-  async function handleStartReservation() {
-    if (!user) {
-      // Auth starts the booking flow — save the selection first, restore it
-      // after login. No booking or inventory lock happens at login.
-      try {
-        window.sessionStorage.setItem(
-          draftKey,
-          JSON.stringify({ roomId, checkIn, baseTier, extraNights, guestsCount, serviceSelections })
-        );
-      } catch {
-        // Storage unavailable — best effort
-      }
-      window.location.assign(`/login?next=/stays/${stay.slug}`);
-      return;
+  function saveBookingDraft() {
+    // Persist the selection so even a reload mid-auth can restore it.
+    // No booking or inventory lock happens at login.
+    try {
+      window.sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({ roomId, checkIn, baseTier, extraNights, guestsCount, serviceSelections })
+      );
+    } catch {
+      // Storage unavailable — best effort
     }
+  }
+
+  function handleStartReservation() {
+    // Signed out → open the in-page auth modal; the same submit resumes
+    // after login with every selection and typed value intact.
+    runAuthed(startReservation, saveBookingDraft);
+  }
+
+  async function startReservation() {
     if (!selectedRoom || !selectedPkg) return;
     setSubmitting(true);
     setError('');

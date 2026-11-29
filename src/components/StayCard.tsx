@@ -13,6 +13,7 @@ import {
 import { formatCountNoun, formatPropertyTypeLabel } from '@/lib/i18n';
 import type { StayCardItem } from '@/modules/catalog';
 import { usePreferences } from './PreferencesProvider';
+import { useAuthedAction } from './AuthProvider';
 
 /**
  * Minimal, consistent stay card (Airbnb/Booking-informed, mobile-first):
@@ -34,6 +35,7 @@ export function StayCard({
   const { locale, formatMoney } = usePreferences();
   const [saved, setSaved] = useState(initialSaved);
   const [saving, setSaving] = useState(false);
+  const runAuthed = useAuthedAction();
 
   // Photo carousel (app-standard card): hero first, then gallery, deduped.
   // Cards are keyed by stay.id upstream, so state resets on stay change; the
@@ -91,13 +93,7 @@ export function StayCard({
       ? stay.wifiDownloadMbps
       : null;
 
-  async function handleSaveToggle(e: React.MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!isAuthenticated) {
-      window.location.assign(`/login?next=/stays/${stay.slug}`);
-      return;
-    }
+  async function saveNow() {
     setSaving(true);
     try {
       const res = await fetch('/api/saved', {
@@ -110,6 +106,18 @@ export function StayCard({
     } finally {
       setSaving(false);
     }
+  }
+
+  function handleSaveToggle(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    // Signed in (server prop or the fresh context user) saves right away;
+    // otherwise the in-page auth modal resumes this exact save after login.
+    if (isAuthenticated) {
+      void saveNow();
+      return;
+    }
+    runAuthed(saveNow);
   }
 
   return (

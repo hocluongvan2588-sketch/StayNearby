@@ -7,6 +7,7 @@ import { getDestinations, getLifestyles } from '@/modules/catalog';
 import { getPublishedCmsContents } from '@/modules/cms';
 import { getPlatformFeeConfig } from '@/modules/platform-settings';
 import { PreferencesProvider } from '@/components/PreferencesProvider';
+import { AuthProvider } from '@/components/AuthProvider';
 import { AppShellSwitch } from '@/components/shells/AppShellSwitch';
 
 export const metadata: Metadata = {
@@ -38,14 +39,16 @@ export default async function RootLayout({
           initialCurrency={prefs.currency}
           platformConfig={platformConfig}
         >
-          <AppShellSwitch
-            user={user}
-            destinations={destinations}
-            lifestyles={lifestyles}
-            announcement={announcements[0] ?? null}
-          >
-            {children}
-          </AppShellSwitch>
+          <AuthProvider initialUser={user}>
+            <AppShellSwitch
+              user={user}
+              destinations={destinations}
+              lifestyles={lifestyles}
+              announcement={announcements[0] ?? null}
+            >
+              {children}
+            </AppShellSwitch>
+          </AuthProvider>
         </PreferencesProvider>
       </body>
     </html>

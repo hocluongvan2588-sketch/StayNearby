@@ -25,6 +25,13 @@ export interface AppConfig {
   supabaseServiceRoleKey: string;
   supabaseStorageBucket: string;
   localUploadsDir: string;
+  googleClientId: string;
+  googleClientSecret: string;
+  appleClientId: string;
+  appleClientSecret: string;
+  appleKeyId: string;
+  appleTeamId: string;
+  applePrivateKey: string;
 }
 
 export function getConfig(): AppConfig {
@@ -79,6 +86,13 @@ export function getConfig(): AppConfig {
     supabaseStorageBucket:
       process.env.SUPABASE_STORAGE_BUCKET?.trim() || 'stay-photos',
     localUploadsDir,
+    googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() || '',
+    googleClientSecret: process.env.GOOGLE_CLIENT_SECRET?.trim() || '',
+    appleClientId: process.env.APPLE_CLIENT_ID?.trim() || '',
+    appleClientSecret: process.env.APPLE_CLIENT_SECRET?.trim() || '',
+    appleKeyId: process.env.APPLE_KEY_ID?.trim() || '',
+    appleTeamId: process.env.APPLE_TEAM_ID?.trim() || '',
+    applePrivateKey: process.env.APPLE_PRIVATE_KEY?.trim() || '',
   };
 }
 

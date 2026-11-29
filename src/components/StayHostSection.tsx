@@ -6,6 +6,7 @@ import { CheckCircle2, Loader2, MessageSquare, Send, ShieldCheck, X } from 'luci
 import type { SessionUser } from '@/lib/auth/session';
 import { localizeGuestError } from '@/lib/error-copy';
 import { formatCountryLabel, formatHostDisplayName, type Locale } from '@/lib/i18n';
+import { useAuthedAction } from './AuthProvider';
 
 interface HostMessageItem {
   id: string;
@@ -49,6 +50,7 @@ export function StayHostSection({
   const [sending, setSending] = useState(false);
   const [sentNotice, setSentNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const runAuthed = useAuthedAction();
 
   const initials = displayName
     .split(/\s+/)
@@ -203,6 +205,12 @@ export function StayHostSection({
                 </p>
                 <Link
                   href={`/login?next=${encodeURIComponent(`/stays/${staySlug}`)}`}
+                  onClick={(e) => {
+                    // Stay on this page: open the auth modal instead, then the
+                    // thread form appears in place (typed draft is preserved).
+                    e.preventDefault();
+                    runAuthed(() => {});
+                  }}
                   className="inline-flex w-full items-center justify-center rounded-xl bg-[#164E3F] px-5 py-3 text-sm font-semibold text-white hover:bg-[#0F392E]"
                 >
                   {isVi ? 'Đăng nhập để nhắn tin' : 'Log in to message host'}
