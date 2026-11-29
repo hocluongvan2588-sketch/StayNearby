@@ -99,7 +99,7 @@ beforeAll(async () => {
   delete process.env.NEXT_PUBLIC_CONCIERGE_WHATSAPP;
   delete process.env.NEXT_PUBLIC_APP_URL;
   delete process.env.ADMIN_MFA_REQUIRED;
-  delete process.env.LISTING_COMPLETENESS_ENFORCED_FROM;
+  delete process.env.LISTING_COMPLETENESS_ENFORCED;
   await closeDb();
   await ensureDbReady();
 
@@ -380,7 +380,7 @@ describe('P9B P1-09 / P1-10 — no invented contacts, no localhost in production
   it('explains a listing that has not declared area/costs once enforcement is on', async () => {
     const room = await newRoom();
     await dbQuery('UPDATE stays SET area_sqm = NULL WHERE id = $1', [stayId]);
-    process.env.LISTING_COMPLETENESS_ENFORCED_FROM = '2020-01-01';
+    process.env.LISTING_COMPLETENESS_ENFORCED = '1';
     try {
       await expect(
         createStayBooking(guest, {
@@ -392,10 +392,24 @@ describe('P9B P1-09 / P1-10 — no invented contacts, no localhost in production
           guestsCount: 1,
           checkoutMode: 'intent',
         }),
-      ).rejects.toThrow(/declared area and living costs/i);
+      ).rejects.toThrow(/has not declared its area and living costs/i);
     } finally {
       await dbQuery('UPDATE stays SET area_sqm = 42 WHERE id = $1', [stayId]);
-      delete process.env.LISTING_COMPLETENESS_ENFORCED_FROM;
+      delete process.env.LISTING_COMPLETENESS_ENFORCED;
     }
+  });
+});
+
+describe('P9C F-01 — the BOS actor context is admin-only', () => {
+  it('refuses to build a Super Admin context for a host or guest', async () => {
+    // The legacy fallback (no staff profile → super_admin) used to be reachable
+    // for any session user; the module now asserts the role itself, so a future
+    // caller cannot hand a host the whole BOS.
+    await expect(getAdminActorContext(host)).rejects.toThrow(/admin role required/i);
+    await expect(getAdminActorContext(guest)).rejects.toThrow(/admin role required/i);
+
+    const actor = await getAdminActorContext(adminUser);
+    expect(actor.roleSlug).toBe('super_admin');
+    expect(actor.hasPiiAccess).toBe(true);
   });
 });

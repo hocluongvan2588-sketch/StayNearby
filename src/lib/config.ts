@@ -39,8 +39,11 @@ export interface AppConfig {
   applePrivateKey: string;
   /** Admin accounts must enrol TOTP before touching the BOS (P9B P1-06). */
   adminMfaRequired: boolean;
-  /** ISO date from which listings missing declared costs/area stop taking bookings. */
-  listingCompletenessEnforcedFrom: string;
+  /**
+   * P1-12 (anh chốt): a live listing must declare area + living costs before it
+   * can take bookings. No transition window — enforcement is on in production.
+   */
+  listingCompletenessRequired: boolean;
 }
 
 /**
@@ -137,6 +140,19 @@ function resolveAdminMfaRequired(isProduction: boolean): boolean {
   return isProduction;
 }
 
+/**
+ * Declared costs + area are a launch gate, not a nice-to-have: guests cannot be
+ * shown "chưa khai báo" prices and then be asked to pay. Enforced in production
+ * by default; `LISTING_COMPLETENESS_ENFORCED=0` exists only for scripted demos
+ *** and is flagged by preflight.
+ */
+function resolveListingCompletenessRequired(isProduction: boolean): boolean {
+  const raw = process.env.LISTING_COMPLETENESS_ENFORCED?.trim().toLowerCase();
+  if (raw === '0' || raw === 'false' || raw === 'off') return false;
+  if (raw === '1' || raw === 'true' || raw === 'on') return true;
+  return isProduction;
+}
+
 /** `AUTH_SESSIONS_VALID_FROM` (ISO date or epoch seconds) invalidates older sessions. */
 function resolveSessionsValidFrom(): number {
   const raw = process.env.AUTH_SESSIONS_VALID_FROM?.trim();
@@ -227,8 +243,7 @@ export function getConfig(): AppConfig {
     appleTeamId: process.env.APPLE_TEAM_ID?.trim() || '',
     applePrivateKey: process.env.APPLE_PRIVATE_KEY?.trim() || '',
     adminMfaRequired: resolveAdminMfaRequired(isProduction),
-    listingCompletenessEnforcedFrom:
-      process.env.LISTING_COMPLETENESS_ENFORCED_FROM?.trim() || '',
+    listingCompletenessRequired: resolveListingCompletenessRequired(isProduction),
   };
 
   // Resolved on first use, not on import: `next build` prerenders pages in

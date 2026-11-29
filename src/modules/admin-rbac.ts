@@ -330,6 +330,14 @@ export async function ensureSystemRolesSeeded(): Promise<void> {
 }
 
 export async function getAdminActorContext(user: SessionUser): Promise<AdminActorContext> {
+  // P9C F-01 — the legacy fallback below promotes any user without a staff
+  // profile to super_admin. Every current call site already checks
+  // `role === 'admin'` first; this makes the contract hold inside the module so
+  // a future caller cannot hand a guest or host a full BOS context.
+  if (user.role !== 'admin') {
+    throw new AppError('FORBIDDEN', 'Admin role required.');
+  }
+
   await ensureSystemRolesSeeded();
 
   const staffRes = await dbQuery<{

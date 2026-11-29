@@ -316,12 +316,15 @@ async function checkP9bHardening() {
     `SELECT COUNT(*)::int AS count FROM stays
      WHERE status = 'live' AND (area_sqm IS NULL OR living_costs IS NULL)`,
   );
-  const enforcedFrom = getConfig().listingCompletenessEnforcedFrom;
+  const required = getConfig().listingCompletenessRequired;
+  const missingCount = incomplete.rows[0]?.count ?? 0;
   add(
     'listings: declared costs & area',
-    (incomplete.rows[0]?.count ?? 0) === 0 ? 'PASS' : 'WARN',
-    `${incomplete.rows[0]?.count ?? 0} live listings missing area/living costs` +
-      (enforcedFrom ? ` · bookings blocked from ${enforcedFrom}` : ' · no enforcement date set'),
+    missingCount === 0 ? 'PASS' : isProdTarget && required ? 'FAIL' : 'WARN',
+    `${missingCount} live listings missing area/living costs` +
+      (required
+        ? ' · these listings refuse new bookings until the host declares them'
+        : ' · enforcement OFF (demo mode)'),
   );
 }
 

@@ -846,16 +846,14 @@ export async function loadBookingQuoteContext(
  * Read-only pricing for the checkout review step (no writes, no locks).
  */
 /**
- * P9B P1-12 — listings that never declared their area/living costs must not keep
- * taking bookings past the date ops committed to. The switch is a date
- * (`LISTING_COMPLETENESS_ENFORCED_FROM`), not a flag, so it can be announced to
- * hosts in advance and flips on its own.
+ * P9B P1-12 — a listing that never declared its private area and living costs
+ * cannot take bookings: the guest would be shown "not declared" prices and then
+ * be asked to pay for them. Enforced by default in production/launch targets;
+ * `LISTING_COMPLETENESS_ENFORCED=0` exists only for scripted demos and shows up
+ * as a preflight WARN.
  */
 export async function assertListingDeclarationsComplete(stayId: string): Promise<void> {
-  const enforcedFrom = getConfig().listingCompletenessEnforcedFrom;
-  if (!enforcedFrom) return;
-  const startMs = Date.parse(`${enforcedFrom}T00:00:00Z`);
-  if (!Number.isFinite(startMs) || Date.now() < startMs) return;
+  if (!getConfig().listingCompletenessRequired) return;
 
   const res = await dbQuery<{ area_sqm: string | number | null; living_costs: unknown }>(
     'SELECT area_sqm, living_costs FROM stays WHERE id = $1',
@@ -873,7 +871,7 @@ export async function assertListingDeclarationsComplete(stayId: string): Promise
 
   throw new AppError(
     'UNAVAILABLE',
-    'This stay is finalising its declared area and living costs and cannot take new bookings yet. Please check back or pick another stay.',
+    'This stay has not declared its area and living costs yet, so it cannot take bookings. The host must complete the listing first.',
     409,
   );
 }
