@@ -6,13 +6,12 @@ import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronUp,
   Loader2,
   MessageCircle,
   Minus,
   Plus,
-  ScrollText,
-  ShieldCheck,
   Sparkles,
   Tag,
   X,
@@ -30,12 +29,11 @@ import { localizeGuestError } from '@/lib/error-copy';
 import { formatCancellationPolicyLabel, formatCountNoun, formatStayDateLabel } from '@/lib/i18n';
 import { calculateStayQuote, type PromotionAdjustmentInput } from '@/lib/pricing';
 import type { StayDetail } from '@/modules/catalog';
-import { buildPolicyGroups } from '@/lib/stay-policy';
 import { computeLivingCostSummary } from '@/lib/living-costs';
 import { StayPolicyButton as StayPolicyDialogButton } from './StayPolicyGroups';
 import { GatewayCheckoutPanel } from './GatewayCheckoutPanel';
 import { usePreferences } from './PreferencesProvider';
-import { useAuthedAction } from './AuthProvider';
+import { useAuth, useAuthedAction } from './AuthProvider';
 
 interface AppliedPromoPreview {
   code: string;
@@ -199,6 +197,9 @@ export function StayBookingWidget({
 
   const [submitting, setSubmitting] = useState(false);
   const runAuthed = useAuthedAction();
+  // Same in-page quick sign-in dialog on every breakpoint (mobile sheet and
+  // desktop dialog share one AuthModal), so no surface sends guests to /login.
+  const { openAuth } = useAuth();
   const [error, setError] = useState('');
   const [pendingBooking, setPendingBooking] = useState<{
     bookingId: string;
@@ -227,6 +228,29 @@ export function StayBookingWidget({
     }, 80);
     return () => window.clearTimeout(timer);
   }, [pendingBooking]);
+
+  // Presentation-only state: the compact card never grows into a long form.
+  // Choosing dates/guests happens in the card (desktop) or the bottom sheet
+  // (mobile); promo code, host note, member perks and payment live in the
+  // checkout step, which opens in the same responsive overlay on both.
+  const [bookingOverlayOpen, setBookingOverlayOpen] = useState(false);
+  const [overlayStage, setOverlayStage] = useState<'select' | 'checkout'>('select');
+  const [showPriceDetails, setShowPriceDetails] = useState(false);
+
+  // Lock the page behind the overlay and let Escape close it.
+  useEffect(() => {
+    if (!bookingOverlayOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setBookingOverlayOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [bookingOverlayOpen]);
 
   const selectedRoom = stay.rooms.find((r) => r.id === roomId) ?? defaultRoom;
   const selectedPkg = selectedRoom?.packages[0] ?? defaultPkg;
@@ -315,10 +339,6 @@ export function StayBookingWidget({
         : {}),
     }),
     [stay, minNights, quote, totalNights, guestsCount]
-  );
-  const checkoutPolicySummary = useMemo(
-    () => buildPolicyGroups(checkoutPolicy, locale),
-    [checkoutPolicy, locale]
   );
   // P8 — every mandatory figure the guest can know before booking. Usage-based
   // lines are listed but never added to a total we cannot guarantee.
@@ -529,77 +549,75 @@ export function StayBookingWidget({
     isVi
   );
 
-  return (
-    <aside className="sticky top-24 space-y-5 rounded-2xl border border-[#E5DFD3] bg-white p-6 shadow-lg">
-      {/* App-standard checkout progress:1 choose stay →2 pay →3 done */}
-      <div className="flex items-center gap-1.5" aria-hidden="true">
-        {(isVi ? ['Kỳ ở', 'Thanh toán', 'Hoàn tất'] : ['Dates', 'Payment', 'Done']).map(
-          (label, i) => {
-            const stepNum = i + 1;
-            const done = currentStep > stepNum;
-            const active = currentStep === stepNum;
-            return (
-              <div key={label} className="flex min-w-0 flex-1 items-center gap-1.5">
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-                    done || active
-                      ? 'bg-[#164E3F] text-white'
-                      : 'border border-[#D4CEC2] bg-white text-[#A39C90]'
-                  }`}
-                >
-                  {done ? <CheckCircle2 className="h-3 w-3" /> : stepNum}
-                </span>
-                <span
-                  className={`truncate text-[11px] ${
-                    active
-                      ? 'font-semibold text-[#164E3F]'
-                      : done
-                        ? 'font-medium text-[#164E3F]'
-                        : 'text-[#A39C90]'
-                  }`}
-                >
-                  {label}
-                </span>
-                {i < 2 && <span className="h-px min-w-2 flex-1 bg-[#E5DFD3]" />}
-              </div>
-            );
-          }
-        )}
-      </div>
+  const nightsLabel = formatCountNoun(totalNights, 'night', 'nights', 'đêm', locale);
+  const guestsLabel = formatCountNoun(guestsCount, 'guest', 'guests', 'khách', locale);
+  const dateRange = `${formatStayDateLabel(checkIn, locale)} → ${formatStayDateLabel(checkOut, locale)}`;
+  const fieldLabel =
+    'block text-[10px] font-semibold uppercase tracking-wider text-[#53635D]';
 
-      {/* Price Header */}
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-baseline gap-1.5">
-            <span className="text-[26px] font-semibold tracking-tight text-[#17221E]">
-              {formatMoney(quote.totalStayVnd)}
-            </span>
-            <span className="text-sm text-[#53635D]">
-              {isVi ? `cho ${totalNights} đêm` : `for ${totalNights} nights`}
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-[#53635D]">
-            {formatMoney(quote.perNightDisplayVnd)} / {isVi ? 'đêm' : 'night'}
-          </p>
-        </div>
+  function openBookingOverlay(nextStage: 'select' | 'checkout') {
+    setOverlayStage(nextStage);
+    setBookingOverlayOpen(true);
+  }
 
-        {quote.weeklySavingsPct > 0 && (
-          <span className="shrink-0 rounded-full bg-[#FAEDE5] px-2.5 py-1 text-xs font-semibold text-[#C25E28]">
-            {isVi ? `Tiết kiệm ${quote.weeklySavingsPct}%` : `Save ${quote.weeklySavingsPct}%`}
+  function closeBookingOverlay() {
+    setBookingOverlayOpen(false);
+  }
+
+  const reserveLabel = confirmed
+    ? isVi
+      ? 'Đã đặt chỗ'
+      : 'Booked'
+    : pendingBooking
+      ? isVi
+        ? 'Tiếp tục thanh toán'
+        : 'Continue to payment'
+      : stay.isInstantBook
+        ? isVi
+          ? 'Đặt chỗ'
+          : 'Reserve'
+        : isVi
+          ? 'Gửi yêu cầu đặt chỗ'
+          : 'Request to book';
+
+  /* ---------------------------------------------------------------- */
+  /* Price header                                                      */
+  /* ---------------------------------------------------------------- */
+  const priceHeader = (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline gap-x-1.5">
+          <span className="text-[28px] font-semibold leading-none tracking-tight text-[#17221E]">
+            {formatMoney(quote.totalStayVnd)}
           </span>
-        )}
+          <span className="text-sm text-[#53635D]">
+            {isVi ? `cho ${totalNights} đêm` : `for ${totalNights} nights`}
+          </span>
+        </div>
+        <p className="mt-1.5 text-xs text-[#53635D]">
+          {formatMoney(quote.perNightDisplayVnd)} / {isVi ? 'đêm' : 'night'}
+        </p>
       </div>
+      {quote.weeklySavingsPct > 0 && (
+        <span className="shrink-0 rounded-full bg-[#FAEDE5] px-2.5 py-1 text-[11px] font-semibold text-[#C25E28]">
+          {isVi ? `Tiết kiệm ${quote.weeklySavingsPct}%` : `Save ${quote.weeklySavingsPct}%`}
+        </span>
+      )}
+    </div>
+  );
 
-      {/* Room type selector if multiple rooms */}
+  /* ---------------------------------------------------------------- */
+  /* Dates, length, guests (the only chooser left in the card)         */
+  /* ---------------------------------------------------------------- */
+  const selectionGrid = (
+    <div className="space-y-2.5">
       {stay.rooms.length > 1 && (
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-[#53635D]">
-            {isVi ? 'Loại phòng' : 'Room option'}
-          </label>
+        <label className="block">
+          <span className={fieldLabel}>{isVi ? 'Loại phòng' : 'Room option'}</span>
           <select
             value={roomId}
             onChange={(e) => setRoomId(e.target.value)}
-            className="min-h-[44px] w-full rounded-xl border border-[#D4CEC2] bg-white px-3.5 py-2 text-sm font-medium text-[#17221E] outline-none focus:border-[#164E3F]"
+            className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D4CEC2] bg-white px-3 text-[13px] font-medium text-[#17221E] outline-none focus:border-[#164E3F]"
           >
             {stay.rooms.map((r) => (
               <option key={r.id} value={r.id}>
@@ -608,115 +626,64 @@ export function StayBookingWidget({
               </option>
             ))}
           </select>
-        </div>
+        </label>
       )}
 
-      {/* Duration selector */}
-      <div>
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 text-xs">
-          <span className="font-semibold text-[#53635D]">
-            {isVi ? 'Thời gian lưu trú' : 'Stay duration'}
-          </span>
+      <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-[#D4CEC2] bg-white">
+        <label className="block border-b border-r border-[#D4CEC2] px-3.5 py-2.5">
+          <span className={fieldLabel}>{isVi ? 'Nhận phòng' : 'Check-in'}</span>
+          <input
+            type="date"
+            min={getTodayIsoVietnam()}
+            value={checkIn}
+            onChange={(e) => setCheckIn(e.target.value)}
+            className="mt-0.5 w-full bg-transparent text-[13px] font-semibold text-[#17221E] outline-none"
+          />
+        </label>
+
+        <div className="border-b border-[#D4CEC2] px-3.5 py-2.5">
+          <span className={fieldLabel}>{isVi ? 'Trả phòng' : 'Check-out'}</span>
+          <p className="mt-0.5 truncate text-[13px] font-semibold text-[#17221E]">
+            {formatStayDateLabel(checkOut, locale)}
+          </p>
+          <p className="text-[11px] text-[#53635D]">{nightsLabel}</p>
+        </div>
+
+        <label className="block border-r border-[#D4CEC2] px-3.5 py-2.5">
+          <span className={fieldLabel}>{isVi ? 'Kỳ lưu trú' : 'Stay length'}</span>
+          <select
+            value={baseTier}
+            onChange={(e) => setBaseTier(Number(e.target.value) as StayPackageTier)}
+            className="mt-0.5 w-full bg-transparent text-[13px] font-semibold text-[#17221E] outline-none"
+          >
+            {STAY_PACKAGE_TIERS.map((tier) => {
+              const tierQ = calculateStayQuote({
+                pkg: selectedPkg,
+                nights: Math.max(tier, minNights),
+                serviceFeeRate: platformConfig.serviceFeeRate,
+                vatDiscountRate: platformConfig.vatDiscountRate,
+                premiumRewardRate: platformConfig.premiumRewardRate,
+              });
+              return (
+                <option key={tier} value={tier}>
+                  {isVi ? `${tier} đêm` : `${tier} nights`} · {formatMoney(tierQ.totalStayVnd)}
+                </option>
+              );
+            })}
+          </select>
           {minNights > POLICY_MIN_NIGHTS && (
-            <span className="font-semibold text-[#164E3F]">
+            <p className="text-[11px] text-[#164E3F]">
               {isVi ? `Tối thiểu ${minNights} đêm` : `Minimum ${minNights} nights`}
-            </span>
+            </p>
           )}
-          <span className="text-[#53635D]">
-            {formatStayDateLabel(checkIn, locale)} → {formatStayDateLabel(checkOut, locale)}
-          </span>
-        </div>
-        <div className="grid grid-cols-4 gap-1.5">
-          {STAY_PACKAGE_TIERS.map((tier) => {
-            const tierQ = calculateStayQuote({
-              pkg: selectedPkg,
-              nights: Math.max(tier, minNights),
-              serviceFeeRate: platformConfig.serviceFeeRate,
-              vatDiscountRate: platformConfig.vatDiscountRate,
-              premiumRewardRate: platformConfig.premiumRewardRate,
-            });
-            const active = baseTier === tier;
-            return (
-              <button
-                key={tier}
-                type="button"
-                onClick={() => setBaseTier(tier)}
-                className={`min-h-[50px] rounded-xl border px-1 py-2 text-center transition ${
-                  active
-                    ? 'border-[#164E3F] bg-[#164E3F] text-white'
-                    : 'border-[#E5DFD3] bg-[#FAF8F3] text-[#17221E] hover:border-[#164E3F]/50'
-                }`}
-              >
-                <div className="text-[11px] font-semibold leading-tight">
-                  {isVi ? `${tier} đêm` : `${tier} nights`}
-                </div>
-                {/* Amount stays on one line (10px + nowrap) so "đ" never
-                    wraps inside the4-up tier chip. */}
-                <div
-                  className={`mt-0.5 whitespace-nowrap text-[10px] leading-tight tracking-tighter tabular-nums ${
-                    active ? 'text-[#DCECE5]' : 'text-[#53635D]'
-                  }`}
-                >
-                  {formatMoney(tierQ.totalStayVnd)}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Unified Check-in / Extra nights / Guests box */}
-      <div className="divide-y divide-[#D4CEC2] overflow-hidden rounded-xl border border-[#D4CEC2]">
-        <div className="grid grid-cols-2 divide-x divide-[#D4CEC2]">
-          <label className="block px-3.5 py-2.5">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#53635D]">
-              {isVi ? 'Nhận phòng' : 'Check-in'}
-            </span>
-            <input
-              type="date"
-              min={getTodayIsoVietnam()}
-              value={checkIn}
-              onChange={(e) => setCheckIn(e.target.value)}
-              className="mt-0.5 w-full bg-transparent text-xs font-semibold text-[#17221E] outline-none"
-            />
-          </label>
-
-          <div className="px-3.5 py-2.5">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#53635D]">
-              {isVi ? 'Thêm đêm lẻ' : 'Extra nights'}
-            </span>
-            <div className="mt-0.5 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setExtraNights((n) => Math.max(extraNightsFloor, n - 1))}
-                className="rounded p-1 text-[#53635D] hover:bg-[#FAF8F3] hover:text-[#17221E]"
-                aria-label="Decrease extra nights"
-              >
-                <Minus className="h-3.5 w-3.5" />
-              </button>
-              <span className="text-xs font-semibold tabular-nums text-[#17221E]">
-                +{effectiveExtraNights}
-              </span>
-              <button
-                type="button"
-                onClick={() => setExtraNights((n) => Math.min(60, n + 1))}
-                className="rounded p-1 text-[#53635D] hover:bg-[#FAF8F3] hover:text-[#17221E]"
-                aria-label="Increase extra nights"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
+        </label>
 
         <label className="block px-3.5 py-2.5">
-          <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#53635D]">
-            {isVi ? 'Số khách' : 'Guests'}
-          </span>
+          <span className={fieldLabel}>{isVi ? 'Số khách' : 'Guests'}</span>
           <select
             value={guestsCount}
             onChange={(e) => setGuestsCount(Number(e.target.value))}
-            className="mt-0.5 w-full bg-transparent text-xs font-semibold text-[#17221E] outline-none"
+            className="mt-0.5 w-full bg-transparent text-[13px] font-semibold text-[#17221E] outline-none"
           >
             {Array.from({ length: selectedRoom.maxGuests }, (_, i) => i + 1).map((g) => (
               <option key={g} value={g}>
@@ -727,66 +694,533 @@ export function StayBookingWidget({
         </label>
       </div>
 
-      {/* Stay Extras (spec §6): optional services, default off, never changes
-          the online total — the host confirms them after booking. */}
-      {availableServices.length > 0 && !confirmed && !pendingBooking && (
-        <div className="space-y-2.5 border-t border-[#E5DFD3] px-3.5 pt-3.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#53635D]">
-            {isVi ? 'Dịch vụ bổ sung (tùy chọn)' : 'Additional services (optional)'}
-          </p>
-          <div className="space-y-2">
-            {availableServices.map((s) => {
-              const checked = serviceSelections.includes(s.id);
-              const priceText = s.isIncluded
-                ? isVi
-                  ? 'Đã bao gồm'
-                  : 'Included'
-                : s.priceVnd === null
-                  ? isVi
-                    ? 'Theo yêu cầu'
-                    : 'By quote'
-                  : s.priceVnd === 0
-                    ? isVi
-                      ? 'Miễn phí'
-                      : 'Free'
-                    : `${s.priceVnd.toLocaleString(isVi ? 'vi-VN' : 'en-US')}₫/${
-                        isVi
-                          ? { day: 'ngày', week: 'tuần', month: 'tháng', trip: 'chuyến', visit: 'lần', quote: 'yêu cầu' }[s.priceUnit] ?? s.priceUnit
-                          : { day: 'day', week: 'week', month: 'month', trip: 'trip', visit: 'visit', quote: 'quote' }[s.priceUnit] ?? s.priceUnit
-                      }`;
-              const desc = isVi ? s.descriptionVi : s.descriptionEn;
-              return (
-                <label
-                  key={s.id}
-                  className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] p-3 transition hover:border-[#FF5A1F]/40"
-                >
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#FF5A1F]"
-                    checked={checked}
-                    onChange={() =>
-                      setServiceSelections((prev) =>
-                        checked ? prev.filter((id) => id !== s.id) : [...prev, s.id]
-                      )
-                    }
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-baseline justify-between gap-x-2">
-                      <span className="text-xs font-semibold text-[#17221E]">
-                        {isVi ? s.nameVi : s.nameEn}
-                      </span>
-                      <span className="text-xs font-medium text-[#53635D]">{priceText}</span>
-                    </span>
-                    {desc && (
-                      <span className="mt-0.5 block text-[11px] leading-snug text-[#53635D]">
-                        {desc}
-                      </span>
-                    )}
-                  </span>
-                </label>
-              );
-            })}
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-[#FAF8F3] px-3.5 py-2">
+        <span className="text-xs font-medium text-[#53635D]">
+          {isVi ? 'Thêm đêm lẻ' : 'Extra nights'}
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setExtraNights((n) => Math.max(extraNightsFloor, n - 1))}
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#D4CEC2] bg-white text-[#53635D] transition hover:text-[#17221E]"
+            aria-label={isVi ? 'Giảm đêm lẻ' : 'Decrease extra nights'}
+          >
+            <Minus className="h-3.5 w-3.5" />
+          </button>
+          <span className="w-8 text-center text-[13px] font-semibold tabular-nums text-[#17221E]">
+            +{effectiveExtraNights}
+          </span>
+          <button
+            type="button"
+            onClick={() => setExtraNights((n) => Math.min(60, n + 1))}
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#D4CEC2] bg-white text-[#53635D] transition hover:text-[#17221E]"
+            aria-label={isVi ? 'Tăng đêm lẻ' : 'Increase extra nights'}
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  /* ---------------------------------------------------------------- */
+  /* The one place that states the payment split (never repeated)      */
+  /* ---------------------------------------------------------------- */
+  const paymentSplit = (
+    <div className="space-y-1.5 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-3 text-[13px]">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-[#53635D]">
+          {isVi ? 'Thanh toán online hôm nay' : 'Due online today'}
+        </span>
+        <strong className="font-semibold text-[#164E3F]">{formatMoney(quote.feeOnlineVnd)}</strong>
+      </div>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-[#53635D]">
+          {isVi ? 'Trả chủ nhà khi nhận phòng' : 'Pay host at check-in'}
+        </span>
+        <span className="font-semibold text-[#17221E]">
+          {formatMoney(dueAtCheckinTotalVnd)}
+        </span>
+      </div>
+      {costSummary.fixedTotalVnd > 0 && (
+        <p className="text-[11px] text-[#53635D]">
+          {isVi
+            ? `Đã gồm ${formatMoney(costSummary.fixedTotalVnd)} phí bắt buộc.`
+            : `Includes ${formatMoney(costSummary.fixedTotalVnd)} of mandatory fees.`}
+        </p>
+      )}
+      {costSummary.hasUsage && (
+        <p className="text-[11px] text-[#53635D]">
+          {isVi
+            ? 'Điện, nước… tính theo đồng hồ thực tế khi trả phòng.'
+            : 'Electricity, water… metered at check-out.'}
+        </p>
+      )}
+      {costSummary.deposit && (
+        <p className="text-[11px] text-[#53635D]">
+          {isVi
+            ? `Cọc hoàn lại ${formatMoney(costSummary.deposit.amountVnd)}, không nằm trong tổng trên.`
+            : `Refundable deposit ${formatMoney(costSummary.deposit.amountVnd)}, not part of the totals above.`}
+        </p>
+      )}
+    </div>
+  );
+
+  /* ---------------------------------------------------------------- */
+  /* Full breakdown — disclosure, no duplicate payment split           */
+  /* ---------------------------------------------------------------- */
+  const priceBreakdown = (
+    <div className="space-y-2 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] p-3.5 text-[13px]">
+      <div className="flex items-center justify-between gap-3 text-[#53635D]">
+        <span>
+          {isVi ? `Tiền thuê (${totalNights} đêm)` : `Rent (${totalNights} nights)`}
+        </span>
+        <span className="text-[#17221E]">{formatMoney(quote.wholesaleTotalVnd)}</span>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 text-[#53635D]">
+        <span>{isVi ? 'Phí dịch vụ VietNomad' : 'VietNomad service fee'}</span>
+        <span className="text-[#17221E]">{formatMoney(quote.serviceFeeVnd)}</span>
+      </div>
+
+      {quote.promotionDiscountVnd > 0 && (
+        <div className="flex items-center justify-between gap-3 font-medium text-[#164E3F]">
+          <span>
+            {isVi ? `Mã ưu đãi ${quote.promotionCode}` : `Promo ${quote.promotionCode}`}
+          </span>
+          <span>-{formatMoney(quote.promotionDiscountVnd)}</span>
+        </div>
+      )}
+
+      {quote.vatDiscountVnd > 0 && (
+        <div className="flex items-center justify-between gap-3 font-medium text-[#164E3F]">
+          <span>{isVi ? 'Giảm VAT hội viên' : 'VAT-free savings'}</span>
+          <span>-{formatMoney(quote.vatDiscountVnd)}</span>
+        </div>
+      )}
+
+      {quote.rewardCreditUsedVnd > 0 && (
+        <div className="flex items-center justify-between gap-3 font-medium text-[#C25E28]">
+          <span>{isVi ? 'Dùng tiền thưởng' : 'Reward credit'}</span>
+          <span>-{formatMoney(quote.rewardCreditUsedVnd)}</span>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-3 border-t border-[#E5DFD3] pt-2 font-semibold text-[#17221E]">
+        <span>{isVi ? 'Tiền thuê + phí VietNomad' : 'Rent + VietNomad fee'}</span>
+        <span>{formatMoney(quote.totalStayVnd)}</span>
+      </div>
+
+      {costSummary.lines
+        .filter((line) => line.kind === 'fixed' && line.amountVnd && line.amountVnd > 0)
+        .map((line) => (
+          <div key={line.key} className="flex items-start justify-between gap-3 text-[#53635D]">
+            <span>
+              {isVi ? line.labelVi : line.labelEn}
+              <span className="block text-[11px] text-[#6B7A73]">
+                {isVi ? line.detailVi : line.detailEn}
+              </span>
+            </span>
+            <span className="shrink-0">{formatMoney(line.amountVnd ?? 0)}</span>
           </div>
+        ))}
+
+      <div className="flex items-center justify-between gap-3 border-t border-[#E5DFD3] pt-2 font-semibold text-[#17221E]">
+        <span>
+          {costSummary.hasUsage
+            ? isVi
+              ? 'Tổng xác định trước'
+              : 'Predetermined total'
+            : isVi
+              ? 'Tổng chi phí kỳ lưu trú'
+              : 'Total stay cost'}
+        </span>
+        <span>{formatMoney(predeterminedTotalVnd)}</span>
+      </div>
+
+      {costSummary.hasUsage && (
+        <p className="text-[11px] leading-relaxed text-[#53635D]">
+          {isVi
+            ? 'Chưa gồm các khoản theo mức sử dụng (điện, nước…). Bạn trả theo đồng hồ thực tế khi trả phòng.'
+            : 'Excludes usage-based charges (electricity, water…). You pay those on the actual meter reading at check-out.'}
+        </p>
+      )}
+
+      {costSummary.usageLines.length > 0 && (
+        <div className="rounded-lg border border-[#E5DFD3] bg-white p-2.5 text-[11px]">
+          <div className="font-semibold text-[#17221E]">
+            {isVi ? 'Khoản theo mức sử dụng' : 'Usage-based charges'}
+          </div>
+          <ul className="mt-1 space-y-0.5 text-[#53635D]">
+            {costSummary.usageLines.map((line) => (
+              <li key={line.key}>
+                <span className="font-medium text-[#17221E]">
+                  {isVi ? line.labelVi : line.labelEn}
+                </span>
+                {' · '}
+                {isVi ? line.detailVi : line.detailEn}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {costSummary.deposit && (
+        <div className="rounded-lg border border-[#E5DFD3] bg-white p-2.5 text-[11px]">
+          <div className="flex items-center justify-between gap-3 font-semibold text-[#17221E]">
+            <span>{isVi ? 'Cọc hoàn lại' : 'Refundable deposit'}</span>
+            <span>{formatMoney(costSummary.deposit.amountVnd)}</span>
+          </div>
+          <p className="mt-0.5 text-[#53635D]">
+            {isVi
+              ? 'Không nằm trong tổng trên, được hoàn lại sau khi trả phòng.'
+              : 'Not part of the totals above; refunded after check-out.'}
+          </p>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-3 rounded-lg bg-[#E7F1EC] px-3 py-2 font-semibold text-[#164E3F]">
+        <span>{isVi ? 'Chuẩn bị khi nhận phòng' : 'Prepare at check-in'}</span>
+        <span>{formatMoney(prepareAtCheckinVnd)}</span>
+      </div>
+
+      <p className="text-[11px] leading-relaxed text-[#53635D]">
+        {isVi
+          ? 'Phí online giữ chỗ cho bạn. Đây không phải tiền đặt cọc và không được trừ vào tiền thuê.'
+          : 'The online fee reserves your dates. It is not a deposit and is not deducted from your rent.'}
+      </p>
+
+      {quote.rewardCreditEarnedVnd > 0 && (
+        <p className="text-[11px] font-medium text-[#A67C2E]">
+          + {formatMoney(quote.rewardCreditEarnedVnd)}{' '}
+          {isVi
+            ? `tiền thưởng (${premiumRewardPct}%) sau khi xác nhận`
+            : `earned in ${premiumRewardPct}% reward credit`}
+        </p>
+      )}
+    </div>
+  );
+
+  const priceDisclosure = (
+    <div>
+      <button
+        type="button"
+        onClick={() => setShowPriceDetails((v) => !v)}
+        aria-expanded={showPriceDetails}
+        className="flex w-full items-center justify-between gap-2 py-0.5 text-[13px] font-semibold text-[#17221E] transition hover:text-[#164E3F]"
+      >
+        <span className="underline underline-offset-4">
+          {isVi ? 'Xem chi tiết giá' : 'See price details'}
+        </span>
+        {showPriceDetails ? (
+          <ChevronUp className="h-4 w-4 text-[#53635D]" />
+        ) : (
+          <ChevronDown className="h-4 w-4 text-[#53635D]" />
+        )}
+      </button>
+      {showPriceDetails && <div className="mt-2.5">{priceBreakdown}</div>}
+    </div>
+  );
+
+  /* ---------------------------------------------------------------- */
+  /* Policy links (cancellation + house rules collapse into dialogs)   */
+  /* ---------------------------------------------------------------- */
+  const policyLinks = (
+    <div className="space-y-2 border-t border-[#E5DFD3] pt-3 text-[11px] leading-relaxed text-[#53635D]">
+      <p>
+        {isVi ? 'Hủy: ' : 'Cancellation: '}
+        <span className="font-medium text-[#17221E]">
+          {formatCancellationPolicyLabel(stay.cancellationPolicy, locale)}
+        </span>
+      </p>
+      <StayPolicyDialogButton
+        policy={checkoutPolicy}
+        locale={locale}
+        label={isVi ? 'Xem chính sách hủy & nội quy' : 'Read cancellation policy & house rules'}
+        className="inline-flex items-center gap-1 font-semibold text-[#164E3F] underline-offset-4 hover:underline"
+      />
+      {conciergeHref && (
+        <a
+          href={conciergeHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-1.5 font-medium text-[#164E3F] hover:underline"
+        >
+          <MessageCircle className="h-3.5 w-3.5" />
+          {isVi ? 'Cần tư vấn? Nhắn hỗ trợ' : 'Questions? Chat with support'}
+        </a>
+      )}
+    </div>
+  );
+
+  /* ---------------------------------------------------------------- */
+  /* Primary CTA                                                       */
+  /* ---------------------------------------------------------------- */
+  const primaryCta = (
+    <div className="space-y-2">
+      <button
+        type="button"
+        onClick={() => openBookingOverlay('checkout')}
+        className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#164E3F] px-5 text-sm font-semibold text-white transition hover:bg-[#0F392E]"
+      >
+        {reserveLabel}
+      </button>
+      <p className="text-center text-[11px] text-[#53635D]">
+        {confirmed
+          ? isVi
+            ? 'Xem chi tiết đặt chỗ và địa chỉ nhận phòng trong mục Chuyến đi.'
+            : 'See your booking details and check-in address under Trips.'
+          : pendingBooking
+            ? isVi
+              ? 'Đơn đang chờ thanh toán — mở lại để hoàn tất.'
+              : 'Your reservation is awaiting payment — reopen to finish.'
+            : isVi
+              ? 'Bạn chưa bị trừ tiền ở bước này.'
+              : 'You won’t be charged yet.'}
+      </p>
+      {!user && !confirmed && !pendingBooking && (
+        <p className="text-center text-[11px] text-[#53635D]">
+          {isVi ? 'Đã có tài khoản?' : 'Already have an account?'}{' '}
+          <button
+            type="button"
+            onClick={() => openAuth({ mode: 'login' })}
+            className="font-semibold text-[#164E3F] underline underline-offset-2"
+          >
+            {isVi ? 'Đăng nhập nhanh' : 'Sign in'}
+          </button>
+        </p>
+      )}
+    </div>
+  );
+
+  // The payment split is stated exactly once per surface: inside the checkout
+  // step. The desktop card keeps it as the pre-booking answer to "what do I pay
+  // today?"; on mobile the sheet opens straight into checkout, so it is skipped
+  // there and the amounts appear a single time.
+  const renderSelectionPanel = (showPaymentSplit: boolean) => (
+    <div className="space-y-4">
+      {priceHeader}
+      {selectionGrid}
+      {showPaymentSplit && paymentSplit}
+      {priceDisclosure}
+      {primaryCta}
+      {policyLinks}
+    </div>
+  );
+
+  /* ---------------------------------------------------------------- */
+  /* Checkout step: progress, options, consent, payment                */
+  /* ---------------------------------------------------------------- */
+  const progressBar = (
+    <div className="flex items-center gap-1.5" aria-hidden="true">
+      {(isVi ? ['Kỳ ở', 'Thanh toán', 'Hoàn tất'] : ['Dates', 'Payment', 'Done']).map(
+        (label, i) => {
+          const stepNum = i + 1;
+          const done = currentStep > stepNum;
+          const active = currentStep === stepNum;
+          return (
+            <div key={label} className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                  done || active
+                    ? 'bg-[#164E3F] text-white'
+                    : 'border border-[#D4CEC2] bg-white text-[#A39C90]'
+                }`}
+              >
+                {done ? <CheckCircle2 className="h-3 w-3" /> : stepNum}
+              </span>
+              <span
+                className={`truncate text-[11px] ${
+                  active
+                    ? 'font-semibold text-[#164E3F]'
+                    : done
+                      ? 'font-medium text-[#164E3F]'
+                      : 'text-[#A39C90]'
+                }`}
+              >
+                {label}
+              </span>
+              {i < 2 && <span className="h-px min-w-2 flex-1 bg-[#E5DFD3]" />}
+            </div>
+          );
+        }
+      )}
+    </div>
+  );
+
+  const checkoutOptions = (
+    <div className="space-y-3 rounded-xl border border-[#E5DFD3] bg-white p-3.5">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#53635D]">
+        {isVi ? 'Ưu đãi & ghi chú' : 'Offers & notes'}
+      </p>
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={promoInput}
+          onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+          placeholder={isVi ? 'Mã giảm giá (VD: NOMAD14)' : 'Promo code (e.g. NOMAD14)'}
+          disabled={Boolean(appliedPromo) || promoLoading}
+          className="min-h-[38px] flex-1 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3 py-1.5 font-mono text-xs uppercase outline-none focus:border-[#164E3F]"
+        />
+        {appliedPromo ? (
+          <button
+            type="button"
+            onClick={handleRemovePromo}
+            className="inline-flex items-center gap-1 rounded-xl border border-[#E5DFD3] px-3 py-1.5 text-xs font-semibold text-[#53635D] hover:bg-[#FAF8F3]"
+          >
+            <X className="h-3.5 w-3.5" />
+            {isVi ? 'Gỡ' : 'Remove'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleApplyPromo}
+            disabled={promoLoading || !promoInput.trim()}
+            className="inline-flex items-center gap-1 rounded-xl bg-[#164E3F] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0F392E] disabled:opacity-50"
+          >
+            {promoLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {isVi ? 'Áp dụng' : 'Apply'}
+          </button>
+        )}
+      </div>
+      {appliedPromo && quote.promotionDiscountVnd > 0 && (
+        <p className="text-xs font-medium text-[#164E3F]">
+          {isVi
+            ? `Đã áp dụng ${appliedPromo.code}: giảm ${formatMoney(quote.promotionDiscountVnd)}.`
+            : `Applied ${appliedPromo.code}: saving ${formatMoney(quote.promotionDiscountVnd)}.`}
+        </p>
+      )}
+      {effectivePromoError && (
+        <p className="text-xs font-medium text-[#C25E28]">{effectivePromoError}</p>
+      )}
+
+      <input
+        type="text"
+        value={guestNote}
+        onChange={(e) => setGuestNote(e.target.value)}
+        placeholder={
+          isVi
+            ? 'Ghi chú cho chủ nhà (giờ bay, yêu cầu thêm...)'
+            : 'Note for host (arrival time, preferences...)'
+        }
+        className="min-h-[38px] w-full rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3 py-1.5 text-xs outline-none focus:border-[#164E3F]"
+      />
+
+      {user && (user.vatTaxId || user.rewardCreditVnd > 0) && (
+        <div className="space-y-2 pt-1 text-xs">
+          {user.membershipTier === 'premium' && user.vatTaxId && (
+            <label className="flex cursor-pointer items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-medium text-[#164E3F]">
+                <Sparkles className="h-3.5 w-3.5 text-[#A67C2E]" />
+                {isVi
+                  ? `Miễn VAT (${user.vatTaxId})`
+                  : `VAT-free invoice (${user.vatTaxId})`}
+              </span>
+              <input
+                type="checkbox"
+                checked={applyVatFree}
+                onChange={(e) => setApplyVatFree(e.target.checked)}
+                className="accent-[#164E3F]"
+              />
+            </label>
+          )}
+          {user.rewardCreditVnd > 0 && (
+            <label className="flex cursor-pointer items-center justify-between gap-2">
+              <span className="font-medium text-[#17221E]">
+                {isVi
+                  ? `Dùng tiền thưởng (${formatMoney(user.rewardCreditVnd)})`
+                  : `Use reward credit (${formatMoney(user.rewardCreditVnd)})`}
+              </span>
+              <input
+                type="checkbox"
+                checked={useRewardCredit}
+                onChange={(e) => setUseRewardCredit(e.target.checked)}
+                className="accent-[#164E3F]"
+              />
+            </label>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const extrasBlock = availableServices.length > 0 && !confirmed && !pendingBooking && (
+    <div className="rounded-xl border border-[#E5DFD3] bg-white p-3.5">
+      <button
+        type="button"
+        onClick={() => setShowExtras((v) => !v)}
+        aria-expanded={showExtras}
+        className="flex w-full items-center justify-between gap-2 text-xs font-semibold text-[#17221E]"
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <Tag className="h-3.5 w-3.5 text-[#53635D]" />
+          {isVi ? 'Dịch vụ bổ sung (tùy chọn)' : 'Additional services (optional)'}
+          {serviceSelections.length > 0 && (
+            <span className="rounded-full bg-[#E7F1EC] px-1.5 py-0.5 text-[10px] font-semibold text-[#164E3F]">
+              {serviceSelections.length}
+            </span>
+          )}
+        </span>
+        {showExtras ? (
+          <ChevronUp className="h-4 w-4 text-[#53635D]" />
+        ) : (
+          <ChevronDown className="h-4 w-4 text-[#53635D]" />
+        )}
+      </button>
+
+      {showExtras && (
+        <div className="mt-3 space-y-2">
+          {availableServices.map((s) => {
+            const checked = serviceSelections.includes(s.id);
+            const priceText = s.isIncluded
+              ? isVi
+                ? 'Đã bao gồm'
+                : 'Included'
+              : s.priceVnd === null
+                ? isVi
+                  ? 'Theo yêu cầu'
+                  : 'By quote'
+                : s.priceVnd === 0
+                  ? isVi
+                    ? 'Miễn phí'
+                    : 'Free'
+                  : `${s.priceVnd.toLocaleString(isVi ? 'vi-VN' : 'en-US')}₫/${
+                      isVi
+                        ? { day: 'ngày', week: 'tuần', month: 'tháng', trip: 'chuyến', visit: 'lần', quote: 'yêu cầu' }[s.priceUnit] ?? s.priceUnit
+                        : { day: 'day', week: 'week', month: 'month', trip: 'trip', visit: 'visit', quote: 'quote' }[s.priceUnit] ?? s.priceUnit
+                    }`;
+            const desc = isVi ? s.descriptionVi : s.descriptionEn;
+            return (
+              <label
+                key={s.id}
+                className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] p-3 transition hover:border-[#FF5A1F]/40"
+              >
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#FF5A1F]"
+                  checked={checked}
+                  onChange={() =>
+                    setServiceSelections((prev) =>
+                      checked ? prev.filter((id) => id !== s.id) : [...prev, s.id]
+                    )
+                  }
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                    <span className="text-xs font-semibold text-[#17221E]">
+                      {isVi ? s.nameVi : s.nameEn}
+                    </span>
+                    <span className="text-xs font-medium text-[#53635D]">{priceText}</span>
+                  </span>
+                  {desc && (
+                    <span className="mt-0.5 block text-[11px] leading-snug text-[#53635D]">
+                      {desc}
+                    </span>
+                  )}
+                </span>
+              </label>
+            );
+          })}
           <p className="text-[11px] leading-relaxed text-[#53635D]">
             {isVi
               ? 'Chủ nhà sẽ xác nhận dịch vụ sau khi bạn đặt chỗ. Thanh toán trực tiếp cho bên cung cấp.'
@@ -794,8 +1228,82 @@ export function StayBookingWidget({
           </p>
         </div>
       )}
+    </div>
+  );
 
-      {/* Primary Action / Payment Flow */}
+  const checkoutPanel = (
+    <div className="space-y-4">
+      <div className="pr-8">
+        <button
+          type="button"
+          onClick={() => setOverlayStage('select')}
+          className="mb-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#53635D] transition hover:text-[#164E3F]"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+          {isVi ? 'Chỉnh sửa kỳ ở' : 'Edit dates'}
+        </button>
+        <h2 className="text-base font-semibold text-[#17221E]">
+          {isVi ? 'Xác nhận & thanh toán' : 'Confirm and pay'}
+        </h2>
+      </div>
+
+      {/* App-standard checkout progress: 1 choose stay → 2 pay → 3 done.
+          Only the checkout step shows it. */}
+      {progressBar}
+
+      <div className="rounded-xl bg-[#FAF8F3] px-3.5 py-2.5 text-[13px] text-[#53635D]">
+        <span className="font-semibold text-[#17221E]">{dateRange}</span>
+        {' · '}
+        {nightsLabel}
+        {' · '}
+        {guestsLabel}
+        {stay.rooms.length > 1 && (
+          <>
+            {' · '}
+            {isVi ? selectedRoom.nameVi : selectedRoom.nameEn}
+          </>
+        )}
+      </div>
+
+      {/* Once the payment panel is on screen it owns the amounts — the split
+          is never repeated next to it. */}
+      {!pendingBooking && !confirmed && paymentSplit}
+
+      {priceBreakdown}
+
+      {checkoutOptions}
+
+      {extrasBlock}
+
+      {quoteChanged && (
+        <div
+          className="rounded-xl border border-[#E0A63C] bg-[#FFF8E8] px-3.5 py-3 text-xs leading-relaxed text-[#6B4A12]"
+          data-testid="quote-changed"
+        >
+          <p className="font-semibold">
+            {isVi ? 'Giá / điều kiện vừa được cập nhật' : 'The price or terms were just updated'}
+          </p>
+          <ul className="mt-1.5 space-y-0.5">
+            <li>
+              {isVi ? 'Tổng tiền thuê' : 'Rental total'}: {formatMoney(quoteChanged.totalVnd)}
+            </li>
+            <li>
+              {isVi ? 'Phí nền tảng trả online' : 'Platform fee paid online'}:{' '}
+              {formatMoney(quoteChanged.onlineVnd)}
+            </li>
+            <li>
+              {isVi ? 'Trả chủ nhà khi nhận phòng' : 'Pay host at check-in'}:{' '}
+              {formatMoney(quoteChanged.atCheckinVnd)}
+            </li>
+          </ul>
+          <p className="mt-1.5">
+            {isVi
+              ? 'Vui lòng tích lại ô xác nhận để đặt với mức giá mới.'
+              : 'Tick the confirmation box again to book at the new price.'}
+          </p>
+        </div>
+      )}
+
       {error && (
         <div className="flex items-start gap-2 rounded-xl bg-[#FAEDE5] p-3 text-xs font-medium text-[#C25E28]">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -803,36 +1311,34 @@ export function StayBookingWidget({
         </div>
       )}
 
-      {pendingBooking && (
+      {pendingBooking ? (
         <div ref={paymentPanelRef}>
-        <GatewayCheckoutPanel
-          purpose="booking_fee"
-          bookingId={pendingBooking.bookingId}
-          amountVnd={pendingBooking.feeOnlineVnd}
-          title={
-            isVi
-              ? `Thanh toán giữ chỗ (${pendingBooking.bookingCode})`
-              : `Pay reservation fee (${pendingBooking.bookingCode})`
-          }
-          subtitle={
-            isVi
-              ? `Số tiền trả hôm nay là phí dịch vụ để giữ chỗ. Phần ${formatMoney(pendingBooking.payAtCheckinVnd)} trả cho chủ nhà khi nhận phòng.`
-              : `You pay the service fee today to reserve your dates. Pay ${formatMoney(pendingBooking.payAtCheckinVnd)} to your host at check-in.`
-          }
-          onPaid={() => {
-            setConfirmed({
-              bookingCode: pendingBooking.bookingCode,
-              status: 'RESERVED_LOCKED',
-              feePaidOnlineVnd: pendingBooking.feeOnlineVnd,
-              payAtCheckinVnd: pendingBooking.payAtCheckinVnd,
-            });
-            setPendingBooking(null);
-          }}
-        />
+          <GatewayCheckoutPanel
+            purpose="booking_fee"
+            bookingId={pendingBooking.bookingId}
+            amountVnd={pendingBooking.feeOnlineVnd}
+            title={
+              isVi
+                ? `Thanh toán giữ chỗ (${pendingBooking.bookingCode})`
+                : `Pay reservation fee (${pendingBooking.bookingCode})`
+            }
+            subtitle={
+              isVi
+                ? 'Số tiền trả hôm nay là phí dịch vụ để giữ chỗ. Phần còn lại bạn trả cho chủ nhà khi nhận phòng.'
+                : 'You pay the service fee today to reserve your dates. The rest is paid to your host at check-in.'
+            }
+            onPaid={() => {
+              setConfirmed({
+                bookingCode: pendingBooking.bookingCode,
+                status: 'RESERVED_LOCKED',
+                feePaidOnlineVnd: pendingBooking.feeOnlineVnd,
+                payAtCheckinVnd: pendingBooking.payAtCheckinVnd,
+              });
+              setPendingBooking(null);
+            }}
+          />
         </div>
-      )}
-
-      {confirmed ? (
+      ) : confirmed ? (
         <div className="space-y-3 rounded-xl border border-[#164E3F]/30 bg-[#E7F1EC] p-4 text-xs text-[#17221E]">
           <div className="flex items-center gap-2 font-semibold text-[#164E3F]">
             <CheckCircle2 className="h-4 w-4" />
@@ -853,59 +1359,7 @@ export function StayBookingWidget({
           </Link>
         </div>
       ) : (
-        !pendingBooking && (
-          <>
-          {/* Price-before-CTA summary (Booking/Airbnb pattern) */}
-          <div className="space-y-1 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#53635D]">
-                {isVi ? 'Thanh toán online hôm nay' : 'Due online today'}
-              </span>
-              <strong className="text-[#164E3F]">{formatMoney(quote.feeOnlineVnd)}</strong>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#53635D]">
-                {isVi ? 'Trả chủ nhà khi nhận phòng' : 'Pay host at check-in'}
-              </span>
-              <span className="font-medium text-[#17221E]">
-                {formatMoney(dueAtCheckinTotalVnd)}
-              </span>
-            </div>
-            {costSummary.fixedTotalVnd > 0 && (
-              <div className="flex items-center justify-between gap-2 text-[#53635D]">
-                <span>{isVi ? 'Đã gồm phí bắt buộc' : 'Includes mandatory fees'}</span>
-                <span>+{formatMoney(costSummary.fixedTotalVnd)}</span>
-              </div>
-            )}
-          </div>
-          {quoteChanged && (
-            <div
-              className="rounded-xl border border-[#E0A63C] bg-[#FFF8E8] px-3.5 py-3 text-xs leading-relaxed text-[#6B4A12]"
-              data-testid="quote-changed"
-            >
-              <p className="font-semibold">
-                {isVi ? 'Giá / điều kiện vừa được cập nhật' : 'The price or terms were just updated'}
-              </p>
-              <ul className="mt-1.5 space-y-0.5">
-                <li>
-                  {isVi ? 'Tổng tiền thuê' : 'Rental total'}: {formatMoney(quoteChanged.totalVnd)}
-                </li>
-                <li>
-                  {isVi ? 'Phí nền tảng trả online' : 'Platform fee paid online'}:{' '}
-                  {formatMoney(quoteChanged.onlineVnd)}
-                </li>
-                <li>
-                  {isVi ? 'Trả chủ nhà khi nhận phòng' : 'Pay host at check-in'}:{' '}
-                  {formatMoney(quoteChanged.atCheckinVnd)}
-                </li>
-              </ul>
-              <p className="mt-1.5">
-                {isVi
-                  ? 'Vui lòng tích lại ô xác nhận để đặt với mức giá mới.'
-                  : 'Tick the confirmation box again to book at the new price.'}
-              </p>
-            </div>
-          )}
+        <>
           <label className="flex items-start gap-2.5 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-3 text-xs leading-relaxed text-[#3C4A44]">
             <input
               type="checkbox"
@@ -941,346 +1395,94 @@ export function StayBookingWidget({
                 ? 'Gửi yêu cầu đặt chỗ'
                 : 'Request to book'}
           </button>
-          </>
-        )
-      )}
-
-      {/* Mandatory Transparent Breakdown (Never Hidden) */}
-      <div className="space-y-2.5 border-t border-[#E5DFD3] pt-4 text-sm">
-        <div className="flex items-center justify-between text-[#53635D]">
-          <span>
-            {isVi
-              ? `Tiền thuê chỗ ở (${totalNights} đêm)`
-              : `Stay rent (${totalNights} nights)`}
-          </span>
-          <span className="text-[#17221E]">{formatMoney(quote.wholesaleTotalVnd)}</span>
-        </div>
-
-        <div className="flex items-center justify-between text-[#53635D]">
-          <span>
-            {isVi ? 'Phí dịch vụ VietNomad' : 'VietNomad service fee'}
-          </span>
-          <span className="text-[#17221E]">{formatMoney(quote.serviceFeeVnd)}</span>
-        </div>
-
-        {quote.promotionDiscountVnd > 0 && (
-          <div className="flex items-center justify-between font-medium text-[#164E3F]">
-            <span>
-              {isVi ? `Mã ưu đãi ${quote.promotionCode}` : `Promo ${quote.promotionCode}`}
-            </span>
-            <span>-{formatMoney(quote.promotionDiscountVnd)}</span>
-          </div>
-        )}
-
-        {quote.vatDiscountVnd > 0 && (
-          <div className="flex items-center justify-between font-medium text-[#164E3F]">
-            <span>{isVi ? 'Giảm VAT hội viên' : 'VAT-free savings'}</span>
-            <span>-{formatMoney(quote.vatDiscountVnd)}</span>
-          </div>
-        )}
-
-        {quote.rewardCreditUsedVnd > 0 && (
-          <div className="flex items-center justify-between font-medium text-[#C25E28]">
-            <span>{isVi ? 'Dùng tiền thưởng' : 'Reward credit'}</span>
-            <span>-{formatMoney(quote.rewardCreditUsedVnd)}</span>
-          </div>
-        )}
-
-        <div className="flex items-center justify-between border-t border-[#E5DFD3] pt-3 text-[#17221E]">
-          <span className="font-semibold">{isVi ? 'Tổng tiền thuê & phí VietNomad' : 'Rent + VietNomad fee'}</span>
-          <span className="font-semibold">{formatMoney(quote.totalStayVnd)}</span>
-        </div>
-
-        {/* P8 — mandatory fees the host declared, computed for this stay. */}
-        {costSummary.lines
-          .filter((line) => line.kind === 'fixed' && line.amountVnd && line.amountVnd > 0)
-          .map((line) => (
-            <div key={line.key} className="flex items-start justify-between gap-3 text-[#53635D]">
-              <span>
-                {isVi ? line.labelVi : line.labelEn}
-                <span className="block text-[11px] text-[#6B7A73]">
-                  {isVi ? line.detailVi : line.detailEn}
-                </span>
-              </span>
-              <span className="shrink-0">{formatMoney(line.amountVnd ?? 0)}</span>
-            </div>
-          ))}
-
-        <div className="flex items-center justify-between border-t border-[#E5DFD3] pt-3 text-base font-semibold text-[#17221E]">
-          <span>
-            {costSummary.hasUsage
-              ? isVi
-                ? 'Tổng xác định trước'
-                : 'Predetermined total'
-              : isVi
-                ? 'Tổng chi phí kỳ lưu trú'
-                : 'Total stay cost'}
-          </span>
-          <span>{formatMoney(predeterminedTotalVnd)}</span>
-        </div>
-        {costSummary.hasUsage && (
-          <p className="text-xs text-[#53635D]">
-            {isVi
-              ? 'Con số này chưa gồm các khoản tính theo mức sử dụng (điện, nước…). Bạn trả theo đồng hồ thực tế khi trả phòng.'
-              : 'This excludes usage-based charges (electricity, water…). You pay those on the actual meter reading at check-out.'}
-          </p>
-        )}
-
-        {costSummary.usageLines.length > 0 && (
-          <div className="rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] p-3 text-xs">
-            <div className="font-semibold text-[#17221E]">
-              {isVi ? 'Khoản theo mức sử dụng' : 'Usage-based charges'}
-            </div>
-            <ul className="mt-1 space-y-1 text-[#53635D]">
-              {costSummary.usageLines.map((line) => (
-                <li key={line.key}>
-                  <span className="font-medium text-[#17221E]">
-                    {isVi ? line.labelVi : line.labelEn}
-                  </span>
-                  {' · '}
-                  {isVi ? line.detailVi : line.detailEn}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {costSummary.fixedTotalVnd > 0 && (
-          <div className="flex items-center justify-between text-[#53635D]">
-            <span>
-              {isVi ? 'Phí bắt buộc xác định trước (đã cộng ở trên)' : 'Mandatory fees (already included above)'}
-            </span>
-            <span>{formatMoney(costSummary.fixedTotalVnd)}</span>
-          </div>
-        )}
-
-        <div className="space-y-1.5 border-t border-[#E5DFD3] pt-3">
-          <div className="flex items-center justify-between font-semibold text-[#164E3F]">
-            <span>{isVi ? 'Thanh toán online hôm nay' : 'Due online today'}</span>
-            <span>{formatMoney(quote.feeOnlineVnd)}</span>
-          </div>
-          <div className="flex items-center justify-between text-[#17221E]">
-            <span>
+          {!user && (
+            <p className="text-center text-[11px] text-[#53635D]">
               {isVi
-                ? 'Trả trực tiếp chủ nhà khi nhận phòng (gồm phí đến hạn lúc nhận phòng)'
-                : 'Pay host at check-in (incl. fees due at check-in)'}
-            </span>
-            <span className="font-medium">{formatMoney(dueAtCheckinTotalVnd)}</span>
-          </div>
-          {costSummary.dueDuringStayVnd > 0 && (
-            <div className="flex items-center justify-between text-[#17221E]">
-              <span>{isVi ? 'Trong thời gian ở' : 'During the stay'}</span>
-              <span className="font-medium">{formatMoney(costSummary.dueDuringStayVnd)}</span>
-            </div>
-          )}
-          {costSummary.dueAtCheckoutVnd > 0 && (
-            <div className="flex items-center justify-between text-[#17221E]">
-              <span>{isVi ? 'Khi trả phòng' : 'At check-out'}</span>
-              <span className="font-medium">{formatMoney(costSummary.dueAtCheckoutVnd)}</span>
-            </div>
-          )}
-        </div>
-
-        {costSummary.deposit && (
-          <div className="rounded-xl border border-[#E5DFD3] bg-white p-3 text-xs">
-            <div className="flex items-center justify-between font-semibold text-[#17221E]">
-              <span>{isVi ? 'Cọc hoàn lại' : 'Refundable deposit'}</span>
-              <span>{formatMoney(costSummary.deposit.amountVnd)}</span>
-            </div>
-            <p className="mt-1 text-[#53635D]">
-              {isVi
-                ? 'Không nằm trong tổng trên, được hoàn lại sau khi trả phòng.'
-                : 'Not part of the totals above; refunded after check-out.'}
+                ? 'Bạn sẽ đăng nhập nhanh một lần — lựa chọn và ghi chú được giữ nguyên.'
+                : 'You’ll sign in once — your selection and notes are kept.'}
             </p>
-          </div>
-        )}
-
-        <div className="flex items-center justify-between rounded-xl bg-[#E7F1EC] px-3.5 py-2.5 font-semibold text-[#164E3F]">
-          <span>{isVi ? 'Chuẩn bị khi nhận phòng' : 'Prepare at check-in'}</span>
-          <span>{formatMoney(prepareAtCheckinVnd)}</span>
-        </div>
-
-        <p className="text-xs text-[#53635D]">
-          {isVi
-            ? 'Phí online giữ chỗ cho bạn. Đây không phải tiền đặt cọc và không được trừ vào tiền thuê.'
-            : 'The online fee reserves your dates. It is not a deposit and is not deducted from your rent.'}
-        </p>
-
-        {quote.rewardCreditEarnedVnd > 0 && (
-          <p className="text-xs font-medium text-[#A67C2E]">
-            + {formatMoney(quote.rewardCreditEarnedVnd)}{' '}
-            {isVi
-              ? `tiền thưởng (${premiumRewardPct}%) sau khi xác nhận`
-              : `earned in ${premiumRewardPct}% reward credit`}
-          </p>
-        )}
-      </div>
-
-      {/* Progressive Disclosure for Promo Code, Guest Note, Member Options */}
-      <div className="border-t border-[#E5DFD3] pt-3">
-        <button
-          type="button"
-          onClick={() => setShowExtras((v) => !v)}
-          className="flex w-full items-center justify-between py-1 text-xs font-semibold text-[#17221E] hover:text-[#164E3F]"
-        >
-          <span className="inline-flex items-center gap-1.5">
-            <Tag className="h-3.5 w-3.5 text-[#53635D]" />
-            {isVi
-              ? 'Mã giảm giá, ghi chú & tùy chọn hội viên'
-              : 'Promo code, host note & member perks'}
-          </span>
-          {showExtras ? (
-            <ChevronUp className="h-4 w-4 text-[#53635D]" />
-          ) : (
-            <ChevronDown className="h-4 w-4 text-[#53635D]" />
           )}
-        </button>
-
-        {(showExtras || appliedPromo || guestNote) && (
-          <div className="mt-3 space-y-3">
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={promoInput}
-                onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                placeholder={isVi ? 'Mã giảm giá (VD: NOMAD14)' : 'Promo code (e.g. NOMAD14)'}
-                disabled={Boolean(appliedPromo) || promoLoading}
-                className="min-h-[38px] flex-1 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3 py-1.5 font-mono text-xs uppercase outline-none focus:border-[#164E3F]"
-              />
-              {appliedPromo ? (
-                <button
-                  type="button"
-                  onClick={handleRemovePromo}
-                  className="inline-flex items-center gap-1 rounded-xl border border-[#E5DFD3] px-3 py-1.5 text-xs font-semibold text-[#53635D] hover:bg-[#FAF8F3]"
-                >
-                  <X className="h-3.5 w-3.5" />
-                  {isVi ? 'Gỡ' : 'Remove'}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleApplyPromo}
-                  disabled={promoLoading || !promoInput.trim()}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#164E3F] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0F392E] disabled:opacity-50"
-                >
-                  {promoLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  {isVi ? 'Áp dụng' : 'Apply'}
-                </button>
-              )}
-            </div>
-            {appliedPromo && quote.promotionDiscountVnd > 0 && (
-              <div className="text-xs font-medium text-[#164E3F]">
-                {isVi
-                  ? `Đã áp dụng ${appliedPromo.code}: giảm ${formatMoney(quote.promotionDiscountVnd)}.`
-                  : `Applied ${appliedPromo.code}: saving ${formatMoney(quote.promotionDiscountVnd)}.`}
-              </div>
-            )}
-            {effectivePromoError && (
-              <div className="text-xs font-medium text-[#C25E28]">
-                {effectivePromoError}
-              </div>
-            )}
-
-            <input
-              type="text"
-              value={guestNote}
-              onChange={(e) => setGuestNote(e.target.value)}
-              placeholder={
-                isVi
-                  ? 'Ghi chú cho chủ nhà (giờ bay, yêu cầu thêm...)'
-                  : 'Note for host (arrival time, preferences...)'
-              }
-              className="min-h-[38px] w-full rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3 py-1.5 text-xs outline-none focus:border-[#164E3F]"
-            />
-
-            {user && (user.vatTaxId || user.rewardCreditVnd > 0) && (
-              <div className="space-y-2 pt-1 text-xs">
-                {user.membershipTier === 'premium' && user.vatTaxId && (
-                  <label className="flex cursor-pointer items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 font-medium text-[#164E3F]">
-                      <Sparkles className="h-3.5 w-3.5 text-[#A67C2E]" />
-                      {isVi
-                        ? `Miễn VAT (${user.vatTaxId})`
-                        : `VAT-free invoice (${user.vatTaxId})`}
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={applyVatFree}
-                      onChange={(e) => setApplyVatFree(e.target.checked)}
-                      className="accent-[#164E3F]"
-                    />
-                  </label>
-                )}
-                {user.rewardCreditVnd > 0 && (
-                  <label className="flex cursor-pointer items-center justify-between gap-2">
-                    <span className="font-medium text-[#17221E]">
-                      {isVi
-                        ? `Dùng tiền thưởng (${formatMoney(user.rewardCreditVnd)})`
-                        : `Use reward credit (${formatMoney(user.rewardCreditVnd)})`}
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={useRewardCredit}
-                      onChange={(e) => setUseRewardCredit(e.target.checked)}
-                      className="accent-[#164E3F]"
-                    />
-                  </label>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Clear Cancellation & Concierge Terms */}
-      <div className="space-y-3 border-t border-[#E5DFD3] pt-3 text-xs text-[#53635D]">
-        <div className="flex items-start gap-2">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#164E3F]" />
-          <span>
+          <p className="text-center text-[11px] text-[#53635D]">
             {isVi
-              ? `Chính sách hủy: ${formatCancellationPolicyLabel(stay.cancellationPolicy, locale)}. Kiểm tra phòng trước khi thanh toán tiền thuê cho chủ nhà.`
-              : `Cancellation: ${formatCancellationPolicyLabel(stay.cancellationPolicy, locale)} policy. Inspect the stay at check-in before paying rent to the host.`}
-          </span>
-        </div>
+              ? 'Phí online giữ chỗ cho bạn; tiền thuê trả trực tiếp chủ nhà khi nhận phòng.'
+              : 'The online fee holds your dates; rent is paid to the host at check-in.'}
+          </p>
+        </>
+      )}
+    </div>
+  );
 
-        {/*
-          P7 — the guest sees the same policy lines the booking will snapshot.
-          Amounts come from the live quote, so the payment split is never invented.
-        */}
-        <div className="flex items-start gap-2">
-          <ScrollText className="mt-0.5 h-4 w-4 shrink-0 text-[#164E3F]" aria-hidden="true" />
-          <div className="min-w-0 space-y-1">
-            <span className="block">
-              {isVi
-                ? 'Bằng việc đặt phòng, bạn đồng ý với nội quy và điều kiện thuê của chỗ ở này.'
-                : 'By booking, you agree to this stay’s house rules and rental conditions.'}
-            </span>
-            <span className="block text-[#17221E]">
-              {checkoutPolicySummary.rules
-                .slice(0, 3)
-                .map((row) => row.label)
-                .join(' · ')}
-            </span>
-            <StayPolicyDialogButton
-              policy={checkoutPolicy}
-              locale={locale}
-              label={isVi ? 'Xem nội quy & điều kiện đầy đủ' : 'Read the full house rules'}
-            />
+  return (
+    <>
+      {/* Desktop: compact sticky card. Mobile: bottom bar opens the sheet. */}
+      <aside
+        className="hidden rounded-2xl border border-[#E5DFD3] bg-white p-5 shadow-[0_18px_44px_-34px_rgba(23,34,30,0.55)] lg:sticky lg:top-24 lg:block lg:p-6"
+      >
+        {renderSelectionPanel(true)}
+      </aside>
+
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5DFD3] bg-white/95 px-4 py-2.5 backdrop-blur lg:hidden">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="truncate text-[15px] font-semibold text-[#17221E]">
+              {formatMoney(quote.totalStayVnd)}
+              <span className="ml-1 text-[12px] font-normal text-[#53635D]">
+                / {nightsLabel}
+              </span>
+            </div>
+            <div className="truncate text-[11px] text-[#53635D]">{dateRange}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              openBookingOverlay(pendingBooking || confirmed ? 'checkout' : 'select')
+            }
+            className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl bg-[#164E3F] px-5 text-sm font-semibold text-white transition hover:bg-[#0F392E]"
+          >
+            {reserveLabel}
+          </button>
+        </div>
+      </div>
+
+      {bookingOverlayOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            overlayStage === 'checkout'
+              ? isVi
+                ? 'Xác nhận & thanh toán'
+                : 'Confirm and pay'
+              : isVi
+                ? 'Đặt chỗ'
+                : 'Reserve'
+          }
+          className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6"
+        >
+          <button
+            type="button"
+            aria-label={isVi ? 'Đóng' : 'Close'}
+            onClick={closeBookingOverlay}
+            className="absolute inset-0 h-full w-full cursor-default bg-black/50 backdrop-blur-sm"
+          />
+          <div className="relative z-10 flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-white shadow-2xl sm:max-h-[88vh] sm:max-w-lg sm:rounded-2xl">
+            <div className="flex shrink-0 items-center justify-end px-3 pb-1 pt-3 sm:px-4 sm:pt-4">
+              <button
+                type="button"
+                onClick={closeBookingOverlay}
+                aria-label={isVi ? 'Đóng' : 'Close'}
+                autoFocus
+                className="rounded-full border border-[#E5DFD3] bg-white p-2 text-[#53635D] transition hover:text-[#17221E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#164E3F]/40"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-8 sm:px-6">
+              {overlayStage === 'checkout' ? checkoutPanel : renderSelectionPanel(false)}
+            </div>
           </div>
         </div>
-
-        {conciergeHref && (
-          <a
-            href={conciergeHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 font-semibold text-[#164E3F] hover:underline"
-          >
-            <MessageCircle className="h-3.5 w-3.5" />
-            {isVi ? 'Cần tư vấn nhanh? Nhắn hỗ trợ qua WhatsApp' : 'Questions? Chat with booking support on WhatsApp'}
-          </a>
-        )}
-      </div>
-    </aside>
+      )}
+    </>
   );
 }
