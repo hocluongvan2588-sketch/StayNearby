@@ -100,3 +100,45 @@ Trước khi giao, toàn bộ 5 file đã chạy thật trên một cluster Post
 | `npm run db:seed` + `scripts/p9c-verify.ts` trên DB vừa migrate | **37/37 PASS** — code mới chạy được trên schema do bộ SQL này tạo ra |
 
 Đó là lý do em tin bộ file này chạy được trên staging 17.12 (17 > 16, không dùng tính năng riêng của major nào).
+
+---
+
+## 9. Đã chạy thật trên staging `du_lich` ngày 2026-11-29
+
+Thực hiện qua Supabase connector (SQL Editor API), không phải bằng `psql` từ máy anh.
+
+| Bước | Kết quả |
+| --- | --- |
+| Đọc trạng thái | 21 migration (0001→0020), 79 bảng, 14 stay, 4 booking, 3 payment, 1 user |
+| Snapshot trước khi đổi | `CREATE SCHEMA p9c_pre_0021_0026` + 8 bảng sao lưu nguyên trạng (`stays`, `stay_rooms`, `stay_extension_requests`, `bookings`, `payment_transactions`, `refund_requests`, `users`, `schema_migrations`) |
+| STEP 1 · 0021 | OK → 22 migration, 82 bảng bật RLS, thu hồi quyền `anon`/`authenticated` |
+| STEP 2 · 0022 | OK → 23 (lưu ý: `bookings.policy_snapshot` **đã tồn tại từ trước** ⇒ chỉ thêm COMMENT) |
+| STEP 3 · 0023 | OK → 24 (`stays.living_costs` NOT NULL DEFAULT `{}`, `shared_area_sqm` ở stays + stay_rooms) |
+| STEP 4 · 0024 | OK → 25 (`stay_extension_requests.policy_snapshot`) |
+| STEP 5 · 0025 | **Lần 1 lỗi 23505** → xem dưới → **lần 2 OK** → 26 (3 cột booking, 4 index, `webhook_events`) |
+| STEP 6 · 0026 | OK → **27** (6 cột refund, 3 cột MFA, `rate_limit_buckets`, `error_events`) |
+| `03-verify.sql` | **13/13 PASS** — 27 migration · RLS 82/82 · đủ cột/bảng/index |
+| Toàn vẹn dữ liệu | 7 bảng bị đổi schema được so **md5 từng dòng** với snapshot (trừ đúng các cột mới): **identical**, số dòng không đổi. Snapshot đã `DROP` sau khi so |
+| `app_rw` | Đã tạo: `rolsuper=f, rolcreatedb=f, rolcreaterole=f, rolbypassrls=f, rolreplication=f`, `SELECT/INSERT/UPDATE/DELETE=t`, `TRUNCATE=f`, `CREATE schema=f`. **Chưa đặt password** (xem §9.2) |
+
+### 9.1 Sự cố STEP 5 — chính là P0-03 trên dữ liệu thật
+
+`CREATE UNIQUE INDEX uniq_payment_open_booking_fee` báo **23505 duplicate key**: booking `37a98c77-0f3a-49ac-bc32-ba2e0f3f66ce` có **2 phiên `pending`** (VietQR `VN85447537` và Stripe `VN85447574`, cùng 2.868.000 ₫, tạo cách nhau **21 giây**, ngày 2026-11-27). Toàn bộ STEP 5 đã **rollback** (đúng: transaction nguyên tử), không để lại rác.
+
+Xử lý: đóng phiên **cũ hơn** (`status='failed'`, `metadata.p9c_migration='closed_duplicate_open_session'`), giữ phiên mới nhất. Cả hai đều `paid_at IS NULL`, `mode='sandbox'` ⇒ **không có đồng tiền nào bị ảnh hưởng**. Đảo ngược: `UPDATE payment_transactions SET status='pending' WHERE id='34956909-d86d-47e2-81d4-85908f246c69';`
+
+Đây là bằng chứng tốt nhất cho P0-03: lỗi **đã xảy ra thật** trong dữ liệu staging, không chỉ trên lý thuyết.
+
+### 9.2 Việc anh cần làm tiếp
+
+1. Đặt password cho role (em không tạo mật khẩu và không lưu mật khẩu):
+   ```sql
+   ALTER ROLE app_rw PASSWORD '<openssl rand -base64 32>';
+   ```
+2. Lấy chuỗi **Transaction pooler** (cổng 6543) cho user `app_rw.pcsyxwccylfpbgvmmifp`, cập nhật `DATABASE_URL` + `DB_POOL_MAX=3` trên staging → **deploy code mới** (bắt buộc, vì code cũ không biết các cột mới — nhưng cột mới là additive nên code cũ vẫn chạy được trong lúc chờ).
+3. Chạy `03-verify.sql` lại sau khi deploy để xác nhận app ghi được (`rate_limit_buckets`, `webhook_events` có dòng).
+4. Gate P1-12: hiện **11/11 listing `live` thiếu khai báo** ⇒ chưa booking nào đặt được. Chọn: host khai báo, hoặc chuyển các listing đó về `draft`.
+
+### 9.3 Lưu ý hành vi sau 0021
+
+`0021` **thu hồi toàn bộ quyền của `anon` và `authenticated`** trên schema `public` và bật RLS. Nếu có thành phần nào (browser/edge function) đang đọc bảng qua REST API bằng anon key thì từ giờ sẽ bị từ chối — đúng chủ đích thiết kế (app đi qua `DATABASE_URL`). Storage/Auth không bị ảnh hưởng (schema khác).

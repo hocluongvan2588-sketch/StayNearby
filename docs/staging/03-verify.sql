@@ -1,7 +1,8 @@
 -- ============================================================================
 -- P9C · staging — END-STATE verification (read-only)
 -- ============================================================================
--- Run AFTER 01-apply-0021-0026.sql. Every row below must read `true` / the
+-- Run AFTER 01-apply-0021-0026.sql. Every subquery is pinned to schema `public`
+-- so a temporary snapshot schema cannot confuse the counts. Every row below must read `true` / the
 -- expected number. Send the output back: it is the acceptance evidence that
 -- replaces "ran fine on my machine".
 -- ============================================================================
@@ -31,34 +32,34 @@ WITH checks AS (
          (SELECT COUNT(*) = 1 FROM information_schema.columns
            WHERE table_schema='public' AND table_name='bookings' AND column_name='policy_snapshot'),
          (SELECT data_type FROM information_schema.columns
-           WHERE table_name='bookings' AND column_name='policy_snapshot')
+           WHERE table_schema='public' AND table_name='bookings' AND column_name='policy_snapshot')
 
   UNION ALL SELECT 'stays.living_costs NOT NULL DEFAULT {}',
          (SELECT COUNT(*) = 1 FROM information_schema.columns
-           WHERE table_name='stays' AND column_name='living_costs'
+           WHERE table_schema='public' AND table_name='stays' AND column_name='living_costs'
              AND data_type='jsonb' AND is_nullable='NO' AND column_default LIKE '%{}%'),
          (SELECT COALESCE(column_default,'-') FROM information_schema.columns
-           WHERE table_name='stays' AND column_name='living_costs')
+           WHERE table_schema='public' AND table_name='stays' AND column_name='living_costs')
 
   UNION ALL SELECT 'stays.shared_area_sqm + stay_rooms.shared_area_sqm',
          (SELECT COUNT(*) = 2 FROM information_schema.columns
-           WHERE (table_name='stays' OR table_name='stay_rooms') AND column_name='shared_area_sqm'),
+           WHERE table_schema='public' AND (table_name='stays' OR table_name='stay_rooms') AND column_name='shared_area_sqm'),
          (SELECT string_agg(table_name, ',') FROM information_schema.columns
-           WHERE (table_name='stays' OR table_name='stay_rooms') AND column_name='shared_area_sqm')
+           WHERE table_schema='public' AND (table_name='stays' OR table_name='stay_rooms') AND column_name='shared_area_sqm')
 
   UNION ALL SELECT 'stay_extension_requests.policy_snapshot',
          (SELECT COUNT(*) = 1 FROM information_schema.columns
-           WHERE table_name='stay_extension_requests' AND column_name='policy_snapshot'),
+           WHERE table_schema='public' AND table_name='stay_extension_requests' AND column_name='policy_snapshot'),
          (SELECT data_type FROM information_schema.columns
-           WHERE table_name='stay_extension_requests' AND column_name='policy_snapshot')
+           WHERE table_schema='public' AND table_name='stay_extension_requests' AND column_name='policy_snapshot')
 
   -- 0025: quote integrity + one open obligation + webhook idempotency
   UNION ALL SELECT 'bookings.quote_fingerprint / quote_version / hold_expires_at',
          (SELECT COUNT(*) = 3 FROM information_schema.columns
-           WHERE table_name='bookings'
+           WHERE table_schema='public' AND table_name='bookings'
              AND column_name IN ('quote_fingerprint','quote_version','hold_expires_at')),
          (SELECT string_agg(column_name, ',') FROM information_schema.columns
-           WHERE table_name='bookings'
+           WHERE table_schema='public' AND table_name='bookings'
              AND column_name IN ('quote_fingerprint','quote_version','hold_expires_at'))
 
   UNION ALL SELECT '3 P9 indexes',
@@ -69,7 +70,7 @@ WITH checks AS (
 
   UNION ALL SELECT 'payment_transactions.idempotency_key + unique index',
          (SELECT COUNT(*) = 1 FROM information_schema.columns
-           WHERE table_name='payment_transactions' AND column_name='idempotency_key')
+           WHERE table_schema='public' AND table_name='payment_transactions' AND column_name='idempotency_key')
          AND (SELECT COUNT(*) = 1 FROM pg_indexes WHERE indexname='uniq_payment_idempotency_key'),
          (SELECT COUNT(*)::text FROM pg_indexes WHERE indexname='uniq_payment_idempotency_key')
 
@@ -83,19 +84,19 @@ WITH checks AS (
   -- 0026: refund proof columns
   UNION ALL SELECT '6 refund_requests proof columns',
          ((SELECT COUNT(*) = 6 FROM information_schema.columns
-            WHERE table_name='refund_requests'
+            WHERE table_schema='public' AND table_name='refund_requests'
               AND column_name IN ('refund_reference','refund_evidence_urls','provider_refund_id',
                                   'refund_error','refund_attempts','completed_by'))),
          (SELECT COUNT(*)::text FROM information_schema.columns
-           WHERE table_name='refund_requests'
+           WHERE table_schema='public' AND table_name='refund_requests'
              AND column_name IN ('refund_reference','refund_evidence_urls','provider_refund_id',
                                  'refund_error','refund_attempts','completed_by'))
 
   UNION ALL SELECT 'users.mfa_* columns',
          (SELECT COUNT(*) = 3 FROM information_schema.columns
-           WHERE table_name='users' AND column_name IN ('mfa_secret','mfa_enabled_at','mfa_last_step')),
+           WHERE table_schema='public' AND table_name='users' AND column_name IN ('mfa_secret','mfa_enabled_at','mfa_last_step')),
          (SELECT string_agg(column_name, ',') FROM information_schema.columns
-           WHERE table_name='users' AND column_name IN ('mfa_secret','mfa_enabled_at','mfa_last_step'))
+           WHERE table_schema='public' AND table_name='users' AND column_name IN ('mfa_secret','mfa_enabled_at','mfa_last_step'))
 )
 SELECT check_name, CASE WHEN ok THEN 'PASS' ELSE 'FAIL' END AS result, actual
 FROM checks;
