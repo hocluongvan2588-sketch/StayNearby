@@ -1,9 +1,9 @@
 # REPORT P9 — Final Production Readiness Audit
 
-**Trạng thái:** audit read-only đã xong (gốc). **P9A đã vá toàn bộ P0, P9B đã vá 11/12 mục P1** — xem §4A và §5A. Feature freeze vẫn giữ: không thêm tính năng kinh doanh, không merge, không deploy production, migration production chưa apply.
-**Ngày:** 2026-11-29 · **Branch:** `arena/4508123b-staynearby` (HEAD `2ea0e6b`, base `34b9cb7` của `main`)
+**Trạng thái:** **P9A + P9B + P9C xong trên code và trên PostgreSQL thật (local)** — xem §4A, §5A, §5B. Feature freeze vẫn giữ: không thêm tính năng kinh doanh, không merge, không deploy production, **staging chưa bị ghi bất cứ gì**.
+**Ngày:** 2026-11-29 · **Branch:** `arena/4508123b-staynearby` (HEAD `6baff8f`, base `34b9cb7` của `main`) · P9B `9a6a396` · P9A `714a914`
 
-**Kết luận ngắn: NO-GO.** Có **4 lỗi P0** chặn launch, trong đó **3 lỗi đã tái hiện được bằng probe** trên chính code hiện tại (tiền bị giữ lại không hoàn, thu tiền hai lần, khách bị tính giá khác mức đã đồng ý). Không lỗi P0 nào nằm ở phần giao diện P7–P8; tất cả nằm ở **đường tiền** (price/quote lock + hoàn tiền) và **cấu hình bí mật**.
+**Kết luận ngắn (sau P9C): code GO, triển khai vẫn NO-GO.** 4 lỗi P0 và 12/12 mục P1 đã đóng; toàn bộ được kiểm lại trên **PostgreSQL thật** (19.0 và 16.2, 37/37 check) và có diễn tập backup/restore thật. Nhưng **staging `du_lich` vẫn đi sau 6 migration (0001→0020)** và 11/11 listing `live` ở đó **chưa khai báo diện tích/chi phí** → deploy bây giờ sẽ hỏng booking/host/admin, và gate P1-12 sẽ chặn mọi booking đầu tiên. Danh sách việc tối thiểu để Soft Launch: **§5B.6 + checklist §14**.
 
 ---
 
@@ -15,9 +15,9 @@
 | P0-02 | **P0** | Hai khách trả tiền cho căn cuối: người thua bị **giữ tiền tại cổng thanh toán**, giao dịch ở DB vẫn `pending`, **0 refund**, **0 cảnh báo** | Probe: 660.000 ₫ `pending`, `refund_requests = 0` · **P9A Fixed** (hold khi mở phiên + refund `inventory_conflict`) |
 | P0-03 | **P0** | Cùng một booking có thể có **2 giao dịch `paid`** (2 tab / 2 thiết bị) — tiền thứ hai bị giữ, không hoàn, không cảnh báo | Probe: 936.000 ₫ × 2 = `paid`, refund queue **0** · **P9A Fixed** (1 phiên mở/1 nghĩa vụ, webhook idempotent, refund `duplicate_payment`) |
 | P0-04 | **P0** | `AUTH_SECRET` có **fallback hardcode**; thiếu biến môi trường là giả được cookie admin | `src/lib/config.ts:65` · **P9A Fixed** (fail closed + runbook `docs/auth-secret-rotation.md`) |
-| P0-05 | **P0** | 0023/0024 **chưa từng chạy trên PostgreSQL thật**; deploy code trước migration sẽ làm hỏng booking/host/admin | Đọc schema thật: thiếu `stays.living_costs`, `stays.shared_area_sqm`, `stay_extension_requests.policy_snapshot` · **Open** — chờ P9C (cần anh duyệt staging) |
+| P0-05 | **P0** | Migration **chưa từng chạy trên PostgreSQL thật**; deploy code trước migration sẽ làm hỏng booking/host/admin | **Code: FIXED/PROVEN (P9C)** — 27 migration apply sạch trên PG 19.0 và 16.2, 37/37 check. **Staging: OPEN** — `du_lich` mới có 0001→0020, thiếu 0021–0026 (F-04), chưa có dump lưu ngoài nên chưa được phép migrate |
 
-Ngoài ra **12 mục P1** phải đóng trước launch (hoàn tiền không kiểm chứng được, thiếu Secure cookie, thiếu monitoring, thiếu backup, pool DB, fallback số WhatsApp giả…), **11 mục P2**, **5 mục P3**.
+Ngoài ra **12/12 mục P1** đã đóng (P9B + P9C), **11 mục P2**, **5 mục P3** — P2/P3 nằm sau Launch theo feature freeze.
 
 ---
 
@@ -273,13 +273,13 @@ POST /api/webhooks/vietqr   #2 (cùng id) → 200 duplicate:true, không settle 
 | P1-09 | **Fallback số WhatsApp giả** `84901234567` ở 7 chỗ (config + 3 mapper server + 2 component). Listing không có `host_whatsapp` → nút "Nhắn chủ nhà" mở chat với **số không tồn tại/người lạ** | 6 chỗ nêu trên · **P9B Fixed** | Không có số → **ẩn nút**, không bịa số; config production bắt buộc | S |
 | P1-10 | **`NEXT_PUBLIC_APP_URL` fallback `http://localhost:3000`** → sitemap 34 URL localhost, URL quay về của Stripe cũng localhost nếu quên biến | `src/lib/config.ts:63`, `src/app/sitemap.ts` · **P9B Fixed** | Fail-closed khi production; thêm vào preflight | S |
 | P1-11 | **Pool DB 10 connection/lambda + kết nối bằng role `postgres` (superuser, bypassrls)** | `src/lib/db/index.ts:43`; preflight `application role` · **P9B Fixed** (code + role SQL); chuyển role ở môi trường thật thuộc P9C | Dùng transaction pooler của Supabase (port 6543) + `max` 3–5; tạo role riêng `app_rw` (không superuser) và chuyển `DATABASE_URL` sang role đó | S (cấu hình) + M (verify quyền) |
-| P1-12 | **Chưa có mốc chuyển tiếp cho listing cũ thiếu khai báo** (đúng điểm anh yêu cầu chốt trước launch). Trên Supabase thật: **14/14 listing `area_sqm` NULL** | query `du_lich`; Admin badge có từ P8 · **P9B: gate đã code, chờ anh chốt ngày** | Anh chốt deadline (ví dụ "từ D+30: tạm dừng nhận booking mới"); em thêm cờ + job nhắc + màn hình cho Admin | S (sau khi có ngày) |
+| P1-12 | **Listing cũ thiếu khai báo diện tích/chi phí vẫn nhận booking** | query `du_lich`; Admin badge có từ P8 · **P9C Fixed theo quyết định của anh: không có giai đoạn chuyển tiếp** — `listingCompletenessRequired` bật mặc định ở production/launch target, listing `live` thiếu khai báo **không nhận booking** (chặn ở cả quote lẫn create); preflight **FAIL** ở production target nếu còn listing thiếu, **WARN** khi bị tắt cho demo | Không cần mốc ngày. Việc còn lại là **vận động host khai báo** (xem §5B F-04) | S (xong) |
 
 ---
 
 ## 5A. P9B — 12 mục P1 (trạng thái sau khi sửa)
 
-**Commit:** `7f2c6dd` · **Migration:** `supabase/migrations/0026_p9_hardening.sql` (additive, apply **local**; staging/production chờ P9C) · **Không phát sinh chi phí hạ tầng mới.**
+**Commit:** `9a6a396` · **Migration:** `supabase/migrations/0026_p9_hardening.sql` (additive, apply **local**; staging/production chờ P9C) · **Không phát sinh chi phí hạ tầng mới.**
 
 ### 5A.1 Gate sau P9B
 
@@ -342,12 +342,91 @@ POST /api/webhooks/vietqr   #2 (cùng id) → 200 duplicate:true, không settle 
 
 | Việc | Giai đoạn |
 | --- | --- |
-| Apply 0023/0024/0025/0026 lên staging + diễn tập restore + chuyển `DATABASE_URL` sang `app_rw`/pooler | **P9C** (cần anh duyệt) |
-| Đặt `LISTING_COMPLETENESS_ENFORCED_FROM` + thông báo host | chờ anh chốt ngày |
+| Apply 0021–0026 lên staging + chuyển `DATABASE_URL` sang `app_rw`/pooler | **P9C — chưa chạy trên staging**, xem §5B.4 F-04 |
+| ~~Đặt `LISTING_COMPLETENESS_ENFORCED_FROM`~~ → đã thay bằng cờ `listingCompletenessRequired` (bật mặc định) | **Xong ở P9C** |
 | Sentry/APM trả phí, PITR Supabase | **Deferred** (chi phí) |
 | 11 mục P2, 5 mục P3 | sau khi P0/P1 verified |
 
 ---
+
+---
+
+## 5B. P9C — nghiệm thu trên PostgreSQL thật (code + dữ liệu)
+
+**Commit:** `6baff8f` · **Script:** `scripts/p9c-verify.ts` · **Bằng chứng máy đọc:** `artifacts/p9c-verify.json` (gitignore) · **Không phát sinh chi phí mới.**
+
+### 5B.1 Môi trường kiểm chứng
+
+| Hạng mục | Chi tiết |
+| --- | --- |
+| PostgreSQL 19.0 | `embedded-postgres@19.0.0-beta.20`, `initdb` mới ở `/tmp/pgdata`, port 5433, db `vietnomad` — **cluster trắng**, không phải DB dev |
+| PostgreSQL 16.2 | binary `pgserver` (PyPI) ở `/tmp/pgsrv`, `initdb` mới ở `/tmp/pgdrill`, port 5434 — để có `pg_dump`/`pg_restore`/`psql` đúng major (xem F-02) |
+| Migration | `npm run db:migrate` apply **đủ 27 file** (0001 → 0026) trên **cả hai** cluster, đúng thứ tự, không lỗi; `npm run db:seed` OK |
+| Script kiểm | `DATABASE_URL=… P9C_ALLOW_WRITES=yes npx tsx scripts/p9c-verify.ts` — từ chối chạy nếu không có `P9C_ALLOW_WRITES=yes`, từ chối host không phải localhost nếu không có `P9C_ALLOW_REMOTE=yes` (chỉ dùng cho staging) |
+
+**Kết quả: 37/37 PASS trên PostgreSQL 19.0 và 37/37 PASS trên PostgreSQL 16.2.**
+
+### 5B.2 Nội dung đã kiểm (37 check)
+
+| Nhóm | Kiểm gì | Kết quả |
+| --- | --- | --- |
+| `schema` (5) | 27 migration đã apply; đủ 13 cột P9 (`quote_fingerprint`, `refund_reference`, `mfa_*`, `idempotency_key`…); 3 bảng P9 (`webhook_events`, `error_events`, `rate_limit_buckets`); 3 index (`uniq_payment_open_booking_fee`, `uniq_payment_open_extension_fee`, `idx_bookings_hold_expiry`); **RLS bật trên 82/82 bảng** | PASS |
+| `P0-01` (3) | Host đổi giá sau khi khách xem giá → `createStayBooking` ném `QUOTE_CHANGED` "The price or terms changed…"; quote mới phản ánh giá mới; token ký HMAC gắn đúng `uid` | PASS |
+| `P0-02` (2) | Mở phiên thanh toán cho căn cuối → `held_units=1, booked_units=0`; khi phòng bị người khác lấy trước lúc tiền vào → giao dịch ghi `paid`, `refund_requests=1` đúng số tiền, **booking không được xác nhận** | PASS |
+| `P0-03` (4) | Tab thứ hai dùng lại đúng phiên (1 phiên mở/booking); booking đã trả tiền thì **không tạo được phiên mới**; phiên cũ còn sót bị trả tiền → `refund_requests` `duplicate_payment`, không xác nhận lần hai; webhook id nhận 1 lần, retry bị bỏ | PASS |
+| `P0-04` (2) | Ở `NODE_ENV=production`: thiếu `AUTH_SECRET` → ném lỗi; `AUTH_SECRET` quá ngắn → ném lỗi; secret đủ mạnh → nhận; thiếu `NEXT_PUBLIC_APP_URL` hoặc `http://` → ném lỗi | PASS |
+| `P1-01` (2) | `processRefundRequest(decision='completed')` không reference/receipt → `VALIDATION_ERROR`; có `VCB-P9C-0001` → ghi `completed` + lưu reference | PASS |
+| `P1-02` (1) | Hoàn tiền chuyển khoản thật (`mode='live'`, VietQR): `refund_status='processing'`, `payment_status='paid'`, sinh `refund_requests` `approved` cho ops — **không tự nhận đã hoàn** | PASS |
+| `P1-03` (1) | Stripe trả 402 `card_declined`: outcome `failed`, giao dịch **vẫn `paid`**, `metadata.refundError` được lưu | PASS |
+| `P1-04` (1) | `listPaymentsNeedingReview()` trả về đúng các khoản "đã trả tiền nhưng booking chưa settled" và refund đang chờ | PASS |
+| `P1-06` (3) | TOTP đúng → OK, sai → từ chối; rate limit dùng **Postgres** (`store='db'`, request thứ 3 vượt `max=2` bị chặn); admin chưa qua 2FA → `FORBIDDEN` | PASS |
+| `workflow` (5) | Booking → trả phí online → `RESERVED_LOCKED/paid` → **xin gia hạn → host duyệt → khách chốt quote → trả phí gia hạn** (retry dùng lại phiên) → check-out +1 đêm, `nights=8` → **check-in hai chiều** (`in_house`) → **host check-out** (`checked_out`) | PASS |
+| `ops` (3) | `getHostOperationsData(host)` đọc được trên Postgres thật; `getAdminOperationsData(adminActor)` đọc được; **tài khoản host bị từ chối** khi vào board admin | PASS |
+| `P1-11` (2) | `app_rw`: không superuser, không `bypassrls`, không `createdb`; có `SELECT/INSERT/UPDATE/DELETE` trên bảng; **`CREATE TABLE` bị từ chối**; RLS áp dụng (không bypass) | PASS |
+| `P1-12` (2) | Listing chưa khai báo diện tích/chi phí: gate chặn ở `assertListingDeclarationsComplete` **và** chặn thật ở `createStayBooking` (`UNAVAILABLE`, thông điệp "has not declared its area and living costs") | PASS |
+| `inventory` (1) | Không có `room_night_locks` âm hoặc vượt `units_total` sau toàn bộ luồng trên | PASS |
+
+Ghi chú trung thực: các booking/listing dùng trong script là **fixture tổng hợp, tên `P9C …`, bị xoá ở cuối lượt chạy** (dọn dẹp tự động), và khai báo `living_costs` dùng `EMPTY_LIVING_COSTS` (mọi khoản "undeclared", không bịa giá). Không có dữ liệu nào của khách thật bị dùng hay bịa thêm.
+
+### 5B.3 Diễn tập backup / restore thật (P1-08)
+
+| Bước | Lệnh | Kết quả |
+| --- | --- | --- |
+| Backup | `DATABASE_URL=…:5434/vietnomad BACKUP_DIR=./backups BACKUP_PASSPHRASE=… npm run db:backup` | `pg_dump -Fc` → mã hoá AES-256 → `vietnomad-20261129T150110Z.dump.gpg` (**334.192 bytes**, trước mã hoá 334.168), `manifest.json` có `sha256=82e8a68e…`, retention 14 ngày, `umask 077` |
+| Restore | `RESTORE_DATABASE_URL=…:5434/vietnomad_restore RESTORE_CONFIRM=yes npm run db:restore -- backups/…dump.gpg` | Giải mã → `DROP SCHEMA public CASCADE` → `pg_restore --exit-on-error` → in evidence: `bookings 7`, `payment_transactions 8`, `refund_requests 4`, `users 5`, `room_night_locks 57`, `schema_migrations 27` |
+| Kiểm toàn vẹn | `md5(string_agg(row::text …))` trên **source** vs **bản restore** | `bookings`, `users`, `payment_transactions` **trùng md5 tuyệt đối**; 82 bảng ở cả hai bên |
+| Chặn sai thao tác | 3 lần chạy sai | thiếu `RESTORE_CONFIRM` → `exit 1`; `RESTORE_DATABASE_URL` = `DATABASE_URL` → `exit 1` ("refusing"); thiếu `BACKUP_PASSPHRASE` → `exit 1` |
+| Gate preflight | `npx tsx scripts/preflight-check.ts` | `PASS ops: last database backup — manifest is 0.0h old (target: < 26h)` → tổng **13 pass · 8 warn · 0 fail** (trước P9C: 12/9/0) |
+
+**Giới hạn của sandbox (ghi rõ để không hiểu sai bằng chứng):** máy này **không có `gpg`** (chỉ có `openssl`), nên bước mã hoá được chạy qua một shim `gpg` gọi `openssl enc -aes-256-cbc -pbkdf2` (đặt ở `/tmp`, **không nằm trong repo**). Luồng script, manifest, kiểm tra artefact và restore là thật; **máy chủ backup thật vẫn phải có `gnupg`** — đó là một mục trong checklist §14.
+
+### 5B.4 Phát hiện mới trong P9C
+
+| # | Mức | Phát hiện | Xử lý |
+| --- | --- | --- | --- |
+| F-01 | **P1 (đã vá)** | `getAdminActorContext()` cấp context `super_admin` cho **bất kỳ** user nào không có `admin_staff_profiles` (fallback "legacy admin"). Hiện 3 call site đều đã tự kiểm `user.role === 'admin'` nên **chưa khai thác được**, nhưng đây là bẫy: một call site mới quên kiểm là host/nomad có toàn quyền BOS | Đã thêm guard `if (user.role !== 'admin') throw FORBIDDEN` **trong** module + test hồi quy (`tests/p9b-hardening.test.ts`, 13/13) |
+| F-02 | Chặn vận hành | `pg_dump`/`pg_restore` **không có** trong image Node; sandbox chỉ có `postgres`/`initdb`/`pg_ctl` | Đã lấy binary `pgserver` (PyPI) cho diễn tập. **Máy chủ backup production phải cài `postgresql-client` + `gnupg`** |
+| F-03 | Chặn vận hành | `pg_dump` **phải cùng hoặc cao hơn major** của server. Staging là **PostgreSQL 17.12**, nên `pg_dump 16` **không dump được** (báo lỗi server version) | Checklist §14: cài `postgresql-client-17` (hoặc mới hơn) trên máy chạy backup; đừng dùng client 16 |
+| F-04 | **NO-GO** | **Staging `du_lich` đi sau 6 migration**: `schema_migrations` chỉ có **0001 → 0020** (21 dòng, gồm cả `0011_oauth_login_providers`). Thiếu **0021 RLS hardening, 0022 policy snapshot, 0023 living costs/area, 0024 extension policy snapshot, 0025 payment integrity, 0026 hardening** → thiếu `stays.living_costs`, `stays.shared_area_sqm`, `stay_extension_requests.policy_snapshot`, `bookings.quote_fingerprint`, `payment_transactions.idempotency_key`, 3 bảng P9; **role `app_rw` chưa tồn tại**; 79/79 bảng có RLS nhưng đang kết nối bằng `postgres` (bypass RLS) | **Không apply gì ở P9C** (xem §5B.5). Đây chính là P0-05: **deploy code hiện tại lên staging trước khi migrate sẽ làm hỏng booking/host/admin** |
+| F-05 | Ghi chú thiết kế | Trên staging, `stays.living_costs` là **NOT NULL** (mặc định `{}`), nên "chưa khai báo" = `area_sqm IS NULL` **hoặc** `living_costs = '{}'`. Gate P1-12 kiểm đúng cả hai; 11/11 listing `live` trên staging đang ở trạng thái này | Gate đã đúng; việc còn lại là **host khai báo thật**, không nới gate |
+
+### 5B.5 Vì sao P9C **không** ghi vào staging
+
+Anh đặt điều kiện: chỉ chạm staging **sau khi** chứng minh môi trường biệt lập **và** đã có backup thành công. Trong sandbox này:
+
+1. **Không thể backup staging**: `pg_dump` cần kết nối TCP tới `*.supabase.co`, mà sandbox chỉ mở ra `github.com`/`codeload`/`api.github.com`/`registry.npmjs.org`/`pypi.org`/`files.pythonhosted.org`. Connector Supabase chỉ chạy SQL, không trả về file dump → **không có artefact restore được**.
+2. **Gói hiện tại (Free) không có backup tự động/PITR** để dựa vào (PITR là Pro — anh đã để **Deferred**).
+3. Vì vậy mọi thay đổi schema trên staging lúc này sẽ **không có đường lùi**, trái đúng điều kiện anh đặt.
+
+→ P9C dừng ở mức **đọc** staging (read-only: `schema_migrations`, `information_schema`, `pg_class`, `pg_roles`) và **không ghi một dòng nào**. Toàn bộ bằng chứng "chạy được" ở §5B.2–5B.3 đến từ 2 cluster PostgreSQL thật dựng mới trong sandbox.
+
+### 5B.6 Kết luận GO / NO-GO
+
+| Câu hỏi | Trả lời |
+| --- | --- |
+| Code có sẵn sàng cho dữ liệu thật? | **CÓ.** 4 P0 + 11/12 P1 đã vá và **được kiểm lại trên PostgreSQL thật** (2 major version), 37/37 check, có test hồi quy |
+| Có được deploy production ngay? | **KHÔNG.** Staging còn thiếu 0021–0026 (F-04) và chưa chuyển `app_rw`; chưa có backup tự động đã kiểm chứng trên staging; 11/11 listing `live` chưa khai báo diện tích/chi phí → **gate P1-12 sẽ chặn toàn bộ booking đầu tiên** |
+| Điều kiện tối thiểu để **Soft Launch**: | (1) apply 0021–0026 lên staging theo đúng thứ tự, **sau** khi có dump lưu ngoài; (2) chạy `scripts/p9c-verify.ts` trên staging với `P9C_ALLOW_REMOTE=yes`; (3) tạo `app_rw` + chuyển `DATABASE_URL` qua pooler; (4) host khai báo diện tích/chi phí cho listing `live` (hoặc chuyển các listing đó về `draft`); (5) cron backup + 1 lần diễn tập restore trên hạ tầng thật |
 
 ## 6. P2 — sau launch nếu kiểm soát được
 
@@ -400,7 +479,9 @@ Không phải chỉ liệt kê lỗi; các điểm sau **đã kiểm bằng bằ
 
 ---
 
-## 9. Kế hoạch migration (0023, 0024) — chờ anh duyệt
+## 9. Kế hoạch migration (0021 → 0026) — chờ anh duyệt
+
+> **Cập nhật P9C:** phạm vi không còn là 0023/0024. Staging đang ở **0020**, nên cần apply **0021 RLS hardening, 0022 policy snapshot, 0023 living costs/area, 0024 extension policy snapshot, 0025 payment integrity, 0026 hardening**. Trình tự đầy đủ + verify + rollback: **§14.2**; điều kiện tiên quyết (dump lưu ngoài) ở **§14.1**.
 
 ### 9.1 Blocker hiện tại
 - 0023/0024 **chưa chạy** ở bất kỳ PostgreSQL thật nào.
@@ -483,31 +564,108 @@ Lưu ý: dữ liệu khai báo chi phí sẽ mất — nên export `stays.id, li
 
 ---
 
-## 12. Kết luận Go / No-Go
+## 12. Kết luận Go / No-Go (cập nhật sau P9C)
 
-**NO-GO ở trạng thái hiện tại.** Điều kiện để Go:
+**Code: GO.** Bốn P0 và mười hai P1 đã đóng, có test hồi quy, và đã được kiểm lại trên PostgreSQL thật:
 
-**Bắt buộc (P0):**
-1. Chặn drift giá/điều kiện khi checkout (P0-01) + test.
-2. Không để tiền bị treo khi hết phòng (P0-02) + test.
-3. Chặn & hoàn tiền thanh toán trùng (P0-03) + test.
-4. `AUTH_SECRET` fail-closed (P0-04).
-5. 0023/0024 chạy trên PostgreSQL thật + deploy migration trước code (P0-05).
+| Bằng chứng | Kết quả |
+| --- | --- |
+| `tsc --noEmit` | 0 lỗi |
+| `eslint src tests scripts` | 0 error (30 warning, 11 auto-fixable) |
+| `npm run build` | OK |
+| `vitest run` | **43 file / 390 test pass** |
+| `scripts/p9c-verify.ts` trên PG 19.0 và 16.2 | **37/37 PASS** (cả hai) |
+| `scripts/preflight-check.ts` | **13 pass · 8 warn · 0 fail** |
+| Backup → mã hoá → restore vào DB scratch | md5 dữ liệu trùng tuyệt đối; 3 thao tác sai bị chặn |
 
-**Phải đóng hoặc được anh chấp nhận bằng văn bản (P1):** P1-01…P1-12. Đặc biệt P1-01/P1-03 (hoàn tiền phải thật), P1-07 (monitoring), P1-08 (backup), P1-12 (deadline listing cũ).
+**Triển khai (staging/production): NO-GO cho tới khi xong §14.** Lý do không phải code, mà là hạ tầng dữ liệu:
 
-**Có thể sau launch:** P2 (trừ P2-03/P2-05 nên sửa sớm vì rẻ), P3.
+1. staging `du_lich` mới ở **0020/0026** → deploy code bây giờ là **hỏng** (P0-05).
+2. chưa có bản dump lưu ngoài nào của staging ⇒ mọi thay đổi schema hiện **không có đường lùi**.
+3. `app_rw` chưa tồn tại; app vẫn nối bằng `postgres` (superuser, bypass RLS).
+4. 11/11 listing `live` trên staging chưa khai báo diện tích/chi phí ⇒ gate P1-12 sẽ chặn toàn bộ booking.
 
-**Ước lượng:** P0 ≈ 2–3 ngày làm + test; P1 ≈ 3–4 ngày; P2 ≈ 1–2 ngày. Không có hạng mục nào cần thêm tính năng — tất cả là sửa/hardening, đúng feature freeze.
+**Được phép sau launch (feature freeze):** 11 mục P2 (ưu tiên P2-02 booking treo vĩnh viễn, P2-03 seed lệch trạng thái, P2-05 robots/sitemap), 5 mục P3. Sentry/APM và PITR: **Deferred** theo quyết định của anh.
 
 ---
 
 ## 13. Việc cần anh quyết
 
-1. **Staging:** đồng ý dùng `du_lich` làm staging cho 0023/0024? (hoặc chỉ Docker PG16; hoặc mở Supabase branch — có phí).
-2. **Deadline chuyển tiếp** cho 14 listing cũ thiếu `area_sqm`/chi phí (P1-12).
-3. **Admin MFA** (P1-06) và **rate limit chia sẻ / Sentry** (P1-07) — hai mục này có thể phát sinh chi phí hạ tầng, cần anh duyệt.
-4. **Backup:** PITR của Supabase hay `pg_dump` tự động ra storage ngoài (P1-08).
-5. **Admin BOS chỉ tiếng Anh** — chấp nhận (chuyển P3) hay cần VI (P2)?
+1. **Staging `du_lich`:** em cần **một bản dump** (hoặc anh bật PITR/backup của Supabase) trước khi apply 0021–0026. Nếu anh đồng ý, em đưa ra đúng câu lệnh để anh chạy trên máy có `pg_dump 17`, rồi em verify bằng `scripts/p9c-verify.ts` qua `P9C_ALLOW_REMOTE=yes`.
+2. **Listing thiếu khai báo (11/11):** chọn (a) vận động host khai báo trước ngày launch, hay (b) chuyển các listing đó về `draft` để Soft Launch chỉ chạy với listing đã khai báo. Em **không** đề xuất nới gate.
+3. **Cron backup:** chạy ở đâu (Vercel Cron / GitHub Actions / VPS) và lưu ở đâu (S3/R2/Backblaze hay volume khác)? Cần `postgresql-client-17` + `gnupg` (F-02, F-03).
+4. **P2 ưu tiên sau launch:** chốt thứ tự (em đề xuất P2-02 → P2-03 → P2-05).
 
-Sau khi anh duyệt, em sửa theo đúng thứ tự P0 → P1, mỗi mục kèm test tái hiện, rồi báo cáo lại từng bước. **Chưa merge, chưa deploy, chưa apply migration.**
+---
+
+## 14. Checklist triển khai production (theo đúng thứ tự)
+
+> Nguyên tắc: **migration trước, code sau.** Không bước nào được bỏ qua; mỗi bước có câu verify riêng.
+
+### 14.1 Chuẩn bị (trước khi đổi bất cứ thứ gì)
+
+- [ ] Máy chạy backup có `postgresql-client-17` (≥ major của Supabase 17.12) và `gnupg` — **F-02/F-03**.
+- [ ] `BACKUP_DIR` trỏ ra **volume/bucket khác** với DB; đã có passphrase trong secret manager.
+- [ ] Dump staging lần đầu: `DATABASE_URL='postgresql://postgres:…@db.<ref>.supabase.co:5432/postgres?sslmode=require' BACKUP_DIR=/mnt/backups BACKUP_PASSPHRASE=… npm run db:backup`.
+- [ ] Kiểm artefact: `pg_restore --list <file>` (hoặc `gpg --decrypt | pg_restore --list`) phải liệt kê bảng, không lỗi.
+- [ ] **Diễn tập restore trên hạ tầng thật**: tạo project/database scratch → `npm run db:restore` → so số dòng. Ghi ngày + file + số dòng vào `docs/backup-restore.md` (mục nhật ký).
+- [ ] Chốt cửa sổ bảo trì (gợi ý 30–60 phút, giờ thấp điểm).
+
+### 14.2 Migration (0021 → 0026)
+
+- [ ] `DB_AUTO_MIGRATE=0` (mặc định production) — migration là **bước deploy riêng**.
+- [ ] `DATABASE_URL=… npm run db:migrate` (chạy bằng role `postgres`, **không** phải `app_rw`, vì cần DDL).
+- [ ] Verify ngay:
+  ```sql
+  SELECT COUNT(*) FROM schema_migrations;                                  -- 27
+  SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_name='stays' AND column_name IN ('living_costs','shared_area_sqm');  -- 2
+  SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_name='stay_extension_requests' AND column_name='policy_snapshot';    -- 1
+  SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_name='bookings' AND column_name IN ('quote_fingerprint','quote_version','hold_expires_at'); -- 3
+  SELECT to_regclass('public.webhook_events'), to_regclass('public.error_events'),
+         to_regclass('public.rate_limit_buckets');                            -- 3 bảng
+  ```
+- [ ] Rollback nếu verify sai: xem §9.5 (migration additive, rollback = drop cột/bảng mới; **không** chạy khi đã có ghi dữ liệu vào cột mới mà chưa dump lại).
+- [ ] Dump lại ngay sau migration (mốc "schema mới, dữ liệu cũ").
+
+### 14.3 Deploy code
+
+- [ ] Set đủ biến môi trường: `DATABASE_URL` (pooler), `AUTH_SECRET` (≥32 ký tự, mới), `CRON_SECRET`, `NEXT_PUBLIC_APP_URL` (https), `ADMIN_ALERT_WEBHOOK_URL`, `NEXT_PUBLIC_CONCIERGE_WHATSAPP` (để trống nếu chưa có số), `DB_POOL_MAX=3`, `BACKUP_*`.
+- [ ] **Không** set `LISTING_COMPLETENESS_ENFORCED=0` ở production (preflight sẽ WARN và gate sẽ tắt).
+- [ ] Deploy → `GET /api/health` (hoặc trang chủ) 200; đăng nhập admin → bắt buộc enrol TOTP.
+- [ ] Smoke test: xem 1 listing → quote → tạo booking (nếu còn listing đã khai báo) → huỷ; mở `/admin/finance/review`, `/admin/security`.
+
+### 14.4 Quyền tối thiểu + pooler
+
+- [ ] Chạy `scripts/create-app-role.sql` (đổi `ON DATABASE postgres` nếu tên DB khác), đặt password mạnh cho `app_rw`.
+- [ ] Đổi `DATABASE_URL` sang `app_rw` + **transaction pooler port 6543** (`?sslmode=require`).
+- [ ] Verify: `SET ROLE app_rw; SELECT COUNT(*) FROM stays;` OK; `CREATE TABLE x(i int);` **phải lỗi**; `SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname='app_rw'` → `false,false`.
+- [ ] Redeploy/restart và kiểm lại smoke test (booking + admin) sau khi đổi role.
+
+### 14.5 Gate nội dung (P1-12) trước Soft Launch
+
+- [ ] `SELECT COUNT(*) FROM stays WHERE status='live' AND (area_sqm IS NULL OR living_costs IS NULL OR living_costs::text IN ('{}','null'));` → **0**.
+- [ ] Nếu chưa 0: chuyển các listing đó về `draft` (an toàn hơn nới gate) và thông báo host.
+- [ ] `npx tsx scripts/preflight-check.ts` với `PREFLIGHT_TARGET=production` → **0 FAIL**; mọi WARN phải được giải thích trong biên bản (bảng WARN ở §5A).
+
+### 14.6 Sau launch (24h đầu)
+
+- [ ] Cron backup chạy **hằng ngày**, manifest mới < 26h; preflight PASS.
+- [ ] Kiểm 1 cảnh báo thật: `ADMIN_ALERT_WEBHOOK_URL` nhận được tin từ `recordErrorEvent`/`alertPaymentIncident` (gây 1 lỗi thử trong staging, không phải production).
+- [ ] Admin → Finance → *Payments needing review* = 0; *Refunds without proof* = 0.
+- [ ] Theo dõi `error_events`, `booking_notifications.status='failed'`, pool connections (Supabase dashboard), `rate_limit_buckets` phình.
+
+### 14.7 Bảng WARN preflight hiện tại (13 pass · 8 warn · 0 fail) — giải thích từng mục
+
+| WARN | Vì sao | Xử lý trước launch |
+| --- | --- | --- |
+| `secrets: required variables` | máy dev chưa có `DATABASE_URL`, `AUTH_SECRET`, `CRON_SECRET` | set ở production (đây là WARN của môi trường local) |
+| `secrets: provider keys` | chưa có Resend/Stripe/VietQR | set theo kênh thanh toán thật sẽ dùng |
+| `payments: gateway mode` | đang sandbox | chuyển `live` khi hợp đồng cổng thanh toán xong |
+| `db: application role` | đang nối bằng `postgres` | §14.4 |
+| `db: no demo fixtures` | DB dev có seed demo | production chạy `DB_SEED_DEMO=0` (mặc định) |
+| `notifications: failures` | 3 email demo `failed` | tái hiện bằng địa chỉ thật, hoặc chấp nhận (demo data) |
+| `security: admin MFA` | 1 admin demo chưa enrol | enrol khi vào admin lần đầu; production **bắt buộc** |
+| `listings: declared costs & area` | 10 listing demo thiếu khai báo | §14.5 — **phải về 0** trước Soft Launch |
