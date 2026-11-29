@@ -117,8 +117,9 @@ marketplace (Airbnb / Booking.com), never an AI-generated SaaS landing page:
 - Section order: header (title/location/rating) → gallery → overview → host →
   about → amenities → workspace & Internet → explore nearby → guest reviews →
   neighborhood → things to know → similar stays (only if a component exists).
-- Booking widget stays right on desktop; mobile gets a one-column layout and a
-  compact fixed bottom bar that scrolls to the full widget.
+- Booking widget stays right on desktop as a short card; mobile gets a compact
+  fixed bottom bar that opens the same booking flow as a bottom sheet. Both
+  surfaces host one flow — the card is never a second, longer copy of it.
 - Overview separates **property type** from **space rented**: a private room
   inside a co-living is "Phòng riêng trong …", never "Toàn bộ nhà ở chung".
 - Host block shows the public display name (`formatHostDisplayName()` strips
@@ -146,9 +147,29 @@ Jitter ≠ Ping; missing parameters stay missing (never defaulted, never
 
 ## Booking widget & checkout
 
-- Order: total stay cost → per-night average → stay-length packages (7/14/21/30
-  "đêm") → dates → guests → CTA → cost breakdown → payment split → cancellation
-  + support. Total is stated before the online-today / pay-at-check-in split.
+- Two steps only. **Step 1 — booking card/sheet:** total stay cost → per-night
+  average → check-in / check-out dates → stay-length package (7/14/21/30
+  "đêm") → guests → extra nights → payment split → "Xem chi tiết giá"
+  (disclosure) → CTA → cancellation + house-rules links + support. Nothing
+  else lives here.
+- Payment split (`Thanh toán online hôm nay` / `Trả chủ nhà khi nhận phòng`) is
+  stated **once per surface**: once on the desktop card, once inside checkout,
+  and never again next to the payment panel. Total is always stated before the
+  split.
+- The itemised price breakdown is a disclosure, not body copy. Mandatory fees,
+  usage-based charges and the refundable deposit stay public before booking —
+  one compact line each next to the split, with the itemised lines inside
+  "Xem chi tiết giá".
+- Cancellation policy and house rules are links that open the shared policy
+  dialog; the widget never reprints the rule paragraphs.
+- **Step 2 — checkout:** the 3-step progress bar (Kỳ ở → Thanh toán → Hoàn tất)
+  appears only here. Promo code, host note, member perks (VAT-free, reward
+  credit) and optional stay extras move here too, followed by the per-price
+  consent tick and the booking CTA.
+- Checkout is one responsive surface: bottom sheet on mobile, centred dialog on
+  desktop; Escape and the close button dismiss it, body scroll is locked, and
+  the same quick sign-in modal (`AuthModal`) opens on both breakpoints — no
+  surface sends the guest to `/login`.
 - CTA copy follows the real flow: Instant Book → "Đặt chỗ"; Request to Book →
   "Gửi yêu cầu đặt chỗ". Never "Đăng nhập để giữ phòng". Auth starts from the
   CTA, saves the in-progress selection to sessionStorage, restores it after

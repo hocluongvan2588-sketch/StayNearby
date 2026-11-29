@@ -26,7 +26,6 @@ import { StayGuestReviewsSection } from '@/components/StayGuestReviewsSection';
 import { StayExtraServicesSection } from '@/components/StayExtraServicesSection';
 import { StayHeaderActions } from '@/components/StayHeaderActions';
 import { StayHostSection } from '@/components/StayHostSection';
-import StayMobileBookingBar from '@/components/StayMobileBookingBar';
 import { StayNeighborhoodExplore } from '@/components/StayNeighborhoodExplore';
 import { StayPhotoGallery } from '@/components/StayPhotoGallery';
 import { StayWorkspaceSection } from '@/components/StayWorkspaceSection';
@@ -397,14 +396,6 @@ export default async function StayDetailPage({
             />
           </div>
         </div>
-
-        {/* Mobile: compact sticky booking bar (scrolls to the full widget) */}
-        <StayMobileBookingBar
-          locale={prefs.locale}
-          stayTitle={title}
-          weekTotalVnd={stay.weekDisplayVnd ?? 0}
-          isInstantBook={stay.isInstantBook}
-        />
 
         {/* Full-width Bottom Open Sections (Sections 8, 10, 11) */}
         <div className="mt-4 divide-y divide-[#E5DFD3] border-t border-[#E5DFD3]">
