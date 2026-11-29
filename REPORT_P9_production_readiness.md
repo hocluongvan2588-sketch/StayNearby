@@ -613,6 +613,8 @@ Lưu ý: dữ liệu khai báo chi phí sẽ mất — nên export `stays.id, li
 
 ### 14.2 Migration (0021 → 0026)
 
+> **Đã đóng gói sẵn để anh chạy thủ công:** `docs/staging/` (`00-snapshot.sql`, `01-apply-0021-0026.sql` = 6 STEP, `02-app-role.sql`, `03-verify.sql` in bảng PASS/FAIL, `04-rollback.sql`) + `docs/staging/README.md`. Bộ này đã **diễn tập trên PG 16.2 ở đúng trạng thái staging (21 → 27 dòng)**: 13/13 check PASS, rollback về 22 rồi apply lại về 27, và `scripts/p9c-verify.ts` chạy trên DB đó **37/37**.
+
 - [ ] `DB_AUTO_MIGRATE=0` (mặc định production) — migration là **bước deploy riêng**.
 - [ ] `DATABASE_URL=… npm run db:migrate` (chạy bằng role `postgres`, **không** phải `app_rw`, vì cần DDL).
 - [ ] Verify ngay:
