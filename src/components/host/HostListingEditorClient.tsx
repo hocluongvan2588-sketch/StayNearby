@@ -47,6 +47,18 @@ import { wifiStatusLabel } from '@/lib/wifi-status';
 import type { DestinationSummary } from '@/modules/catalog';
 import type { HostStayRoomItem, HostStaySummary } from '@/modules/host';
 
+const triStateToValue = (value: boolean | null): string =>
+  value === null ? '' : value ? 'yes' : 'no';
+
+const valueToTriState = (value: string): boolean | null =>
+  value === 'yes' ? true : value === 'no' ? false : null;
+
+const TRI_STATE_OPTIONS = (isVi: boolean) => [
+  { value: '', label: isVi ? 'Chưa quy định' : 'Not stated' },
+  { value: 'yes', label: isVi ? 'Cho phép' : 'Allowed' },
+  { value: 'no', label: isVi ? 'Không cho phép' : 'Not allowed' },
+];
+
 const SECTION_DEFS = [
   { key: 'basic', en: '1. Basic Information', vi: '1. Thông tin cơ bản', icon: FileText },
   { key: 'photos', en: '2. Photos & Videos', vi: '2. Hình ảnh & Video', icon: Camera },
@@ -159,6 +171,23 @@ export function HostListingEditorClient({
   const [partiesAllowed, setPartiesAllowed] = useState(stay.houseRules.partiesAllowed);
   const [petsNote, setPetsNote] = useState(stay.houseRules.petsNote);
   const [extraGuestNote, setExtraGuestNote] = useState(stay.houseRules.extraGuestNote);
+  // P7 — visitors, utilities, deposit, cleaning and free-form rules.
+  const [visitorsAllowed, setVisitorsAllowed] = useState<boolean | null>(
+    stay.houseRules.visitorsAllowed
+  );
+  const [overnightGuestsAllowed, setOvernightGuestsAllowed] = useState<boolean | null>(
+    stay.houseRules.overnightGuestsAllowed
+  );
+  const [additionalRules, setAdditionalRules] = useState(stay.houseRules.additionalRules);
+  const [utilitiesIncluded, setUtilitiesIncluded] = useState<boolean | null>(
+    stay.houseRules.utilitiesIncluded
+  );
+  const [utilitiesNote, setUtilitiesNote] = useState(stay.houseRules.utilitiesNote);
+  const [securityDepositVnd, setSecurityDepositVnd] = useState(
+    stay.houseRules.securityDepositVnd ? String(stay.houseRules.securityDepositVnd) : ''
+  );
+  const [depositNote, setDepositNote] = useState(stay.houseRules.depositNote);
+  const [cleaningSchedule, setCleaningSchedule] = useState(stay.houseRules.cleaningSchedule);
 
   // 9. Policies
   const [isInstantBook, setIsInstantBook] = useState(stay.isInstantBook);
@@ -260,6 +289,14 @@ export function HostListingEditorClient({
             partiesAllowed,
             petsNote,
             extraGuestNote,
+            visitorsAllowed,
+            overnightGuestsAllowed,
+            additionalRules,
+            utilitiesIncluded,
+            utilitiesNote,
+            securityDepositVnd: Number(securityDepositVnd) || 0,
+            depositNote,
+            cleaningSchedule,
           },
           isInstantBook,
           cancellationPolicy,
@@ -1281,6 +1318,86 @@ export function HostListingEditorClient({
                   label={isVi ? 'Lưu ý khách thêm' : 'Extra guest note'}
                   value={extraGuestNote}
                   onChange={setExtraGuestNote}
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <ListingSelect
+                  label={isVi ? 'Khách đến thăm (ban ngày)' : 'Day visitors'}
+                  value={triStateToValue(visitorsAllowed)}
+                  onChange={(v) => setVisitorsAllowed(valueToTriState(v))}
+                  options={TRI_STATE_OPTIONS(isVi)}
+                  hint={
+                    isVi
+                      ? 'Để trống nếu bạn chưa có quy định: khách sẽ không thấy dòng này.'
+                      : 'Leave unset if you have no rule: the guest simply will not see it.'
+                  }
+                />
+                <ListingSelect
+                  label={isVi ? 'Khách ở qua đêm' : 'Overnight guests'}
+                  value={triStateToValue(overnightGuestsAllowed)}
+                  onChange={(v) => setOvernightGuestsAllowed(valueToTriState(v))}
+                  options={TRI_STATE_OPTIONS(isVi)}
+                />
+              </div>
+
+              <ListingTextarea
+                label={isVi ? 'Nội quy bổ sung' : 'Additional rules'}
+                value={additionalRules}
+                onChange={setAdditionalRules}
+                rows={3}
+                placeholder={
+                  isVi
+                    ? 'Ví dụ: cởi giày khi vào nhà, không nấu món có mùi mạnh trong phòng…'
+                    : 'e.g. shoes off indoors, no strong-smelling cooking in the room…'
+                }
+                hint={
+                  isVi
+                    ? 'Hiển thị đầy đủ trong cửa sổ “Nội quy bổ sung” ở trang chỗ ở.'
+                    : 'Shown in full inside the “Additional rules” dialog on the stay page.'
+                }
+              />
+
+              <ListingSectionTitle>
+                {isVi ? 'Điều kiện thuê dài ngày' : 'Long-stay rental conditions'}
+              </ListingSectionTitle>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <ListingSelect
+                  label={isVi ? 'Điện & nước' : 'Electricity & water'}
+                  value={triStateToValue(utilitiesIncluded)}
+                  onChange={(v) => setUtilitiesIncluded(valueToTriState(v))}
+                  options={[
+                    { value: '', label: isVi ? 'Chưa quy định' : 'Not stated' },
+                    { value: 'yes', label: isVi ? 'Đã bao gồm trong giá thuê' : 'Included in the rent' },
+                    { value: 'no', label: isVi ? 'Tính riêng theo đồng hồ' : 'Billed separately' },
+                  ]}
+                />
+                <ListingInput
+                  label={isVi ? 'Ghi chú điện nước' : 'Utilities note'}
+                  value={utilitiesNote}
+                  onChange={setUtilitiesNote}
+                  placeholder={isVi ? 'Điện 4.000đ/kWh, nước 25.000đ/m³' : 'Electricity 4,000 VND/kWh'}
+                />
+                <ListingInput
+                  label={isVi ? 'Tiền cọc hoàn lại (VND)' : 'Refundable deposit (VND)'}
+                  value={securityDepositVnd}
+                  onChange={setSecurityDepositVnd}
+                  type="number"
+                  min={0}
+                  placeholder={isVi ? 'Để trống nếu không yêu cầu cọc' : 'Leave empty if no deposit'}
+                />
+                <ListingInput
+                  label={isVi ? 'Ghi chú tiền cọc' : 'Deposit note'}
+                  value={depositNote}
+                  onChange={setDepositNote}
+                  placeholder={isVi ? 'Hoàn trong 3 ngày sau trả phòng' : 'Refunded within 3 days after check-out'}
+                />
+                <ListingInput
+                  label={isVi ? 'Vệ sinh định kỳ' : 'Regular cleaning'}
+                  value={cleaningSchedule}
+                  onChange={setCleaningSchedule}
+                  placeholder={isVi ? 'Hàng tuần, đã gồm trong giá' : 'Weekly, included'}
+                  className="sm:col-span-2"
                 />
               </div>
             </div>

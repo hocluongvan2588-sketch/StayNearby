@@ -4,25 +4,22 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
-  Clock,
   ExternalLink,
   Loader2,
   MapPin,
-  Shield,
   Star,
 } from 'lucide-react';
 import type { SessionUser } from '@/lib/auth/session';
 import { localizeGuestError } from '@/lib/error-copy';
 import {
-  formatCancellationPolicyLabel,
   formatCountNoun,
-  formatNightsLabel,
   formatStayDateLabel,
   formatStayLocationLabel,
   type Locale,
 } from '@/lib/i18n';
-import type { StayGuestReviewItem, StayRoomDetail } from '@/modules/catalog';
+import type { StayGuestReviewItem } from '@/modules/catalog';
 import type { HostHouseRules } from '@/modules/host';
+import { StayPolicyGroups } from '@/components/StayPolicyGroups';
 
 export function StayGuestReviewsSection({
   slug,
@@ -33,7 +30,7 @@ export function StayGuestReviewsSection({
   defaultMinNights,
   cancellationPolicy,
   houseRules,
-  rooms,
+  petFriendly,
   initialReviews,
   initialAvg,
   destinationSlug,
@@ -49,7 +46,8 @@ export function StayGuestReviewsSection({
   defaultMinNights: number;
   cancellationPolicy: string;
   houseRules: HostHouseRules;
-  rooms: StayRoomDetail[];
+  /** Pets policy comes from `stays.pet_friendly`, not from the rules JSON. */
+  petFriendly: boolean;
   initialReviews: StayGuestReviewItem[];
   initialAvg: number | null;
   destinationSlug: string;
@@ -58,6 +56,15 @@ export function StayGuestReviewsSection({
   destinationTagline: string;
 }) {
   const isVi = locale === 'vi';
+  // One object feeds the shared policy groups (same shape the booking snapshot uses).
+  const policy = {
+    houseRules,
+    petFriendly,
+    checkinFrom,
+    checkoutBefore,
+    minNights: defaultMinNights,
+    cancellationPolicy,
+  };
   const [reviews, setReviews] = useState<StayGuestReviewItem[]>(initialReviews);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
@@ -148,19 +155,6 @@ export function StayGuestReviewsSection({
   const areaMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
     [neighborhoodName, destinationName, 'Vietnam'].filter(Boolean).join(', ')
   )}`;
-
-  const policyDescription =
-    cancellationPolicy === 'flexible'
-      ? isVi
-        ? 'Hoàn phí dịch vụ linh hoạt khi hủy sớm trước ngày nhận phòng.'
-        : 'Flexible cancellation terms before check-in.'
-      : cancellationPolicy === 'strict'
-        ? isVi
-          ? 'Áp dụng điều khoản hủy chặt chẽ cho phí giữ phòng.'
-          : 'Strict cancellation terms apply to the online reservation fee.'
-        : isVi
-          ? 'Hoàn hủy theo tiêu chuẩn trước thời hạn quy định.'
-          : 'Standard cancellation terms apply prior to arrival.';
 
   // Right-column summary panel — VietNomad reviews only, real data only
   // (never invented ratings; Google scores are no longer displayed).
@@ -539,108 +533,8 @@ export function StayGuestReviewsSection({
           {isVi ? 'Những điều cần biết' : 'Things to know'}
         </h2>
 
-        <div className="mt-6 grid gap-8 md:grid-cols-3">
-          {/* Column 1: House Rules */}
-          <div className="space-y-3 text-sm">
-            <h3 className="text-base font-semibold text-[#17221E]">
-              {isVi ? 'Nội quy chỗ ở' : 'House rules'}
-            </h3>
-            <ul className="space-y-2.5 text-[#53635D]">
-              <li className="flex items-center gap-2">
-                <Clock className="h-4 w-4 shrink-0 text-[#17221E]" />
-                <span>
-                  {isVi ? `Nhận phòng từ ${checkinFrom}` : `Check-in after ${checkinFrom}`}
-                </span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Clock className="h-4 w-4 shrink-0 text-[#17221E]" />
-                <span>
-                  {isVi ? `Trả phòng trước ${checkoutBefore}` : `Check-out before ${checkoutBefore}`}
-                </span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Shield className="h-4 w-4 shrink-0 text-[#17221E]" />
-                <span>
-                  {isVi
-                    ? `Tối thiểu ${formatNightsLabel(defaultMinNights, locale)}`
-                    : `Minimum stay: ${formatNightsLabel(defaultMinNights, locale)}`}
-                </span>
-              </li>
-              <li>
-                {houseRules.smokingAllowed
-                  ? isVi
-                    ? 'Cho phép hút thuốc'
-                    : 'Smoking allowed'
-                  : isVi
-                    ? 'Không hút thuốc trong phòng'
-                    : 'No smoking indoors'}
-              </li>
-              <li>
-                {houseRules.partiesAllowed
-                  ? isVi
-                    ? 'Cho phép tụ họp nhỏ'
-                    : 'Small gatherings allowed'
-                  : isVi
-                    ? 'Không tổ chức tiệc tùng'
-                    : 'No parties or events'}
-              </li>
-              {houseRules.quietHours && (
-                <li>
-                  {isVi
-                    ? `Giờ yên tĩnh: ${houseRules.quietHours}`
-                    : `Quiet hours: ${houseRules.quietHours}`}
-                </li>
-              )}
-              {(houseRules.petsNote || houseRules.extraGuestNote) && (
-                <li className="pt-1 text-xs">
-                  {[houseRules.petsNote, houseRules.extraGuestNote].filter(Boolean).join(' · ')}
-                </li>
-              )}
-            </ul>
-          </div>
-
-          {/* Column 2: Payment & Cancellation Policy */}
-          <div className="space-y-3 text-sm">
-            <h3 className="text-base font-semibold text-[#17221E]">
-              {isVi ? 'Chính sách hủy & Thanh toán' : 'Cancellation & payment'}
-            </h3>
-            <div className="space-y-2.5 leading-relaxed text-[#53635D]">
-              <p className="font-medium text-[#17221E]">
-                {formatCancellationPolicyLabel(cancellationPolicy, locale)}
-              </p>
-              <p>{policyDescription}</p>
-              <p>
-                {isVi
-                  ? 'Thanh toán phí dịch vụ online để giữ phòng. Phần tiền thuê trả trực tiếp cho chủ nhà khi nhận phòng.'
-                  : 'Pay the service fee online to lock your dates. Settle stay rent directly with your host at check-in.'}
-              </p>
-            </div>
-          </div>
-
-          {/* Column 3: Available Rooms / Configuration */}
-          <div className="space-y-3 text-sm">
-            <h3 className="text-base font-semibold text-[#17221E]">
-              {isVi ? 'Cấu hình phòng' : 'Room options'}
-            </h3>
-            <ul className="space-y-2.5 text-[#53635D]">
-              {rooms.map((rm) => {
-                const roomName = isVi ? rm.nameVi : rm.nameEn;
-                const specs = [
-                  formatCountNoun(rm.maxGuests, 'guest', 'guests', 'khách', locale),
-                  formatCountNoun(rm.bedsCount, 'bed', 'beds', 'giường', locale),
-                  rm.areaSqm ? `${rm.areaSqm} m²` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ');
-                return (
-                  <li key={rm.id}>
-                    <div className="font-medium text-[#17221E]">{roomName}</div>
-                    <div className="text-xs">{specs}</div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+        <div className="mt-6">
+          <StayPolicyGroups policy={policy} locale={locale} />
         </div>
       </section>
 

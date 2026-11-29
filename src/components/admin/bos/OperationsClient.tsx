@@ -31,6 +31,7 @@ import type {
   StayLifecycleStatus,
 } from '@/modules/admin-bos';
 import type { PendingRevisionSummary } from '@/modules/listing-revisions';
+import { buildPolicyGroups } from '@/lib/stay-policy';
 
 type ListingsData = Awaited<ReturnType<typeof listAdminListings>>;
 type BookingsList = Awaited<ReturnType<typeof listAdminBookings>>;
@@ -800,6 +801,9 @@ export function BookingsOperationsView({ initialBookings }: { initialBookings: B
               </div>
             </div>
 
+            {/* P7 — what the guest actually agreed to, and whether it is frozen. */}
+            <GuestAgreedPolicy policy={detail.policy} />
+
             <form
               onSubmit={saveAdjustment}
               className="space-y-3 rounded-lg border border-[#E5DFD3] p-3.5"
@@ -1472,5 +1476,47 @@ export function TrustSafetyView({ initialReports }: { initialReports: SafetyList
         </form>
       </ModalDialog>
     </div>
+  );
+}
+
+function GuestAgreedPolicy({
+  policy,
+}: {
+  policy: Booking360['policy'];
+}) {
+  const groups = buildPolicyGroups(policy.snapshot, 'en');
+  return (
+    <details className="rounded-lg border border-[#E5DFD3] p-3.5">
+      <summary className="cursor-pointer font-semibold text-[#17221E]">
+        Guest-agreed conditions{' '}
+        <span className="ml-1 font-normal text-[#53635D]">
+          {policy.source === 'snapshot'
+            ? '(frozen at booking)'
+            : '(live listing — booking predates snapshots)'}
+        </span>
+      </summary>
+      <ul className="mt-2 space-y-1 text-[11px] text-[#53635D]">
+        {[...groups.rules, ...groups.conditions].map((row) => (
+          <li key={row.key}>
+            <span className="font-medium text-[#17221E]">{row.label}</span>
+            {row.detail ? <span> — {row.detail}</span> : null}
+            {row.long ? <div className="mt-0.5 whitespace-pre-line">{row.long}</div> : null}
+          </li>
+        ))}
+        <li className="pt-1">
+          <span className="font-medium text-[#17221E]">{groups.payment.policyLabel}</span>
+          {groups.payment.paragraphs.map((paragraph) => (
+            <div key={paragraph} className="mt-0.5">
+              {paragraph}
+            </div>
+          ))}
+        </li>
+      </ul>
+      {policy.snapshot.capturedAt ? (
+        <p className="mt-2 text-[11px] text-[#53635D]">
+          Captured {new Date(policy.snapshot.capturedAt).toLocaleString()}
+        </p>
+      ) : null}
+    </details>
   );
 }

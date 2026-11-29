@@ -11,6 +11,7 @@ import {
   MessageCircle,
   Minus,
   Plus,
+  ScrollText,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -29,6 +30,8 @@ import { localizeGuestError } from '@/lib/error-copy';
 import { formatCancellationPolicyLabel, formatCountNoun, formatStayDateLabel } from '@/lib/i18n';
 import { calculateStayQuote, type PromotionAdjustmentInput } from '@/lib/pricing';
 import type { StayDetail } from '@/modules/catalog';
+import { buildPolicyGroups } from '@/lib/stay-policy';
+import { StayPolicyButton as StayPolicyDialogButton } from './StayPolicyGroups';
 import { GatewayCheckoutPanel } from './GatewayCheckoutPanel';
 import { usePreferences } from './PreferencesProvider';
 import { useAuthedAction } from './AuthProvider';
@@ -282,6 +285,26 @@ export function StayBookingWidget({
     platformConfig,
     promoAdjustment,
   ]);
+
+  // P7 — the exact policy object that will be snapshotted into the booking.
+  const checkoutPolicy = useMemo(
+    () => ({
+      houseRules: stay.houseRules,
+      petFriendly: stay.petFriendly,
+      checkinFrom: stay.checkinFrom,
+      checkoutBefore: stay.checkoutBefore,
+      minNights,
+      cancellationPolicy: stay.cancellationPolicy,
+      ...(quote
+        ? { payment: { onlineVnd: quote.feeOnlineVnd, atCheckinVnd: quote.payAtCheckinVnd } }
+        : {}),
+    }),
+    [stay, minNights, quote]
+  );
+  const checkoutPolicySummary = useMemo(
+    () => buildPolicyGroups(checkoutPolicy, locale),
+    [checkoutPolicy, locale]
+  );
 
   async function handleApplyPromo() {
     const cleaned = promoInput.trim().toUpperCase();
@@ -988,6 +1011,32 @@ export function StayBookingWidget({
               ? `Chính sách hủy: ${formatCancellationPolicyLabel(stay.cancellationPolicy, locale)}. Kiểm tra phòng trước khi thanh toán tiền thuê cho chủ nhà.`
               : `Cancellation: ${formatCancellationPolicyLabel(stay.cancellationPolicy, locale)} policy. Inspect the stay at check-in before paying rent to the host.`}
           </span>
+        </div>
+
+        {/*
+          P7 — the guest sees the same policy lines the booking will snapshot.
+          Amounts come from the live quote, so the payment split is never invented.
+        */}
+        <div className="flex items-start gap-2">
+          <ScrollText className="mt-0.5 h-4 w-4 shrink-0 text-[#164E3F]" aria-hidden="true" />
+          <div className="min-w-0 space-y-1">
+            <span className="block">
+              {isVi
+                ? 'Bằng việc đặt phòng, bạn đồng ý với nội quy và điều kiện thuê của chỗ ở này.'
+                : 'By booking, you agree to this stay’s house rules and rental conditions.'}
+            </span>
+            <span className="block text-[#17221E]">
+              {checkoutPolicySummary.rules
+                .slice(0, 3)
+                .map((row) => row.label)
+                .join(' · ')}
+            </span>
+            <StayPolicyDialogButton
+              policy={checkoutPolicy}
+              locale={locale}
+              label={isVi ? 'Xem nội quy & điều kiện đầy đủ' : 'Read the full house rules'}
+            />
+          </div>
         </div>
 
         <a

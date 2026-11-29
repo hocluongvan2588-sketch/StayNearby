@@ -24,6 +24,27 @@ const laundryTypeSchema = z.enum(['in_unit', 'building', 'service', 'none']);
 const cancellationPolicySchema = z.enum(['flexible', 'moderate', 'strict']);
 
 /** Full PATCH payload for `PATCH /api/host/stays/[id]` (all fields optional). */
+/**
+ * House rules & long-stay conditions. One schema for the Editor PATCH contract
+ * and the Wizard step so the two forms cannot drift (P7).
+ * Tri-state flags are `boolean | null` — null keeps "host never said".
+ */
+export const houseRulesSchema = z.object({
+  quietHours: z.string().max(80).optional(),
+  smokingAllowed: z.boolean().optional(),
+  partiesAllowed: z.boolean().optional(),
+  petsNote: z.string().max(300).optional(),
+  extraGuestNote: z.string().max(300).optional(),
+  visitorsAllowed: z.boolean().nullable().optional(),
+  overnightGuestsAllowed: z.boolean().nullable().optional(),
+  additionalRules: z.string().max(1500).optional(),
+  utilitiesIncluded: z.boolean().nullable().optional(),
+  utilitiesNote: z.string().max(300).optional(),
+  securityDepositVnd: z.number().int().min(0).max(500_000_000).optional(),
+  depositNote: z.string().max(300).optional(),
+  cleaningSchedule: z.string().max(160).optional(),
+});
+
 export const listingPatchSchema = z.object({
   wholesale7Vnd: z.number().positive().optional(),
   wholesale14Vnd: z.number().positive().optional(),
@@ -88,15 +109,7 @@ export const listingPatchSchema = z.object({
   checkinFrom: z.string().max(20).optional(),
   checkoutBefore: z.string().max(20).optional(),
   defaultMinNights: z.number().int().min(HOST_MIN_NIGHTS).max(HOST_MAX_NIGHTS).optional(),
-  houseRules: z
-    .object({
-      quietHours: z.string().max(80).optional(),
-      smokingAllowed: z.boolean().optional(),
-      partiesAllowed: z.boolean().optional(),
-      petsNote: z.string().max(300).optional(),
-      extraGuestNote: z.string().max(300).optional(),
-    })
-    .optional(),
+  houseRules: houseRulesSchema.optional(),
 });
 
 export type ListingPatchInput = z.infer<typeof listingPatchSchema>;
@@ -155,13 +168,5 @@ export const listingPoliciesStepSchema = z.object({
   defaultMinNights: z.number().int().min(HOST_MIN_NIGHTS).max(HOST_MAX_NIGHTS).optional(),
   cancellationPolicy: cancellationPolicySchema.optional(),
   isInstantBook: z.boolean().optional(),
-  houseRules: z
-    .object({
-      quietHours: z.string().max(80).optional(),
-      smokingAllowed: z.boolean().optional(),
-      partiesAllowed: z.boolean().optional(),
-      petsNote: z.string().max(300).optional(),
-      extraGuestNote: z.string().max(300).optional(),
-    })
-    .optional(),
+  houseRules: houseRulesSchema.optional(),
 });

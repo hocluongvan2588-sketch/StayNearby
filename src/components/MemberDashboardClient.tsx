@@ -30,7 +30,9 @@ import {
   Wifi,
 } from 'lucide-react';
 import type { SessionUser } from '@/lib/auth/session';
+import type { StayPolicySnapshot } from '@/lib/stay-policy';
 import { localizeGuestError } from '@/lib/error-copy';
+import { StayPolicyButton } from '@/components/StayPolicyGroups';
 import {
   formatBookingStatusLabel,
   formatCancellationPolicyLabel,
@@ -101,6 +103,8 @@ export interface MemberDashboardData {
     paidAt: string | null;
     mismatchReason: string;
     cancellationPolicy: string;
+    /** Frozen policy from booking time; null on older bookings. */
+    policySnapshot: StayPolicySnapshot | null;
     refundAmountVnd: number;
     creditIssuedVnd: number;
     extensions: StayExtensionSummary[];
@@ -1045,12 +1049,23 @@ export function MemberDashboardClient({
                       )}
 
                       {(hasAction('cancel') || stage !== 'upcoming') && (
-                        <p className="text-[11px] text-[#53635D]">
+                        <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[11px] text-[#53635D]">
                           <CheckCircle2 className="mr-1 inline h-3.5 w-3.5 text-[#164E3F]" />
                           {isVi
                             ? `Chính sách hủy: ${formatCancellationPolicyLabel(b.cancellationPolicy, locale)}.`
                             : `Cancellation: ${formatCancellationPolicyLabel(b.cancellationPolicy, locale)}.`}
-                        </p>
+                          {b.policySnapshot ? (
+                            <>
+                              {' '}
+                              <StayPolicyButton
+                                policy={b.policySnapshot}
+                                locale={locale}
+                                label={isVi ? 'Nội quy đã đồng ý' : 'Agreed house rules'}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#164E3F] underline-offset-4 hover:underline"
+                              />
+                            </>
+                          ) : null}
+                        </div>
                       )}
                     </div>
 

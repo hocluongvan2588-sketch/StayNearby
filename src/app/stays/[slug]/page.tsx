@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ChevronRight, KeyRound, MapPin, Star, Utensils } from 'lucide-react';
+import { BedDouble, ChevronRight, KeyRound, MapPin, Star, Utensils } from 'lucide-react';
 import { getCurrentUser } from '@/lib/auth/session';
 import { getConfig } from '@/lib/config';
 import { dbQuery } from '@/lib/db';
@@ -264,17 +264,49 @@ export default async function StayDetailPage({
                           ? 'Đặt phòng xác nhận ngay'
                           : 'Instant booking confirmation'
                         : isVi
-                          ? 'Nhận phòng thuận tiện'
-                          : 'Smooth arrival experience'}
+                          ? 'Chủ nhà duyệt trong 24 giờ'
+                          : 'Host reviews within 24 hours'}
                     </div>
                     <p className="text-sm text-[#53635D]">
-                      {isVi
-                        ? `Nhận phòng từ ${stay.checkinFrom} · Trả phòng trước ${stay.checkoutBefore}`
-                        : `Check-in from ${stay.checkinFrom} · Check-out before ${stay.checkoutBefore}`}
+                      {stay.isInstantBook
+                        ? isVi
+                          ? 'Phòng được giữ ngay khi bạn thanh toán phí dịch vụ.'
+                          : 'Your dates are locked as soon as the service fee is paid.'
+                        : isVi
+                          ? 'Yêu cầu của bạn được chủ nhà phản hồi trước khi thanh toán tiền thuê.'
+                          : 'The host responds to your request before rent is settled.'}
                     </p>
                   </div>
                 </li>
 
+                {/* Room configuration lives here (property facts), not in the policy section. */}
+                {stay.rooms.length > 0 && (
+                  <li className="flex items-start gap-3.5">
+                    <BedDouble className="mt-0.5 h-5 w-5 shrink-0 text-[#17221E] stroke-[1.6]" />
+                    <div className="min-w-0">
+                      <div className="text-[15px] font-medium text-[#17221E]">
+                        {isVi ? 'Cấu hình phòng' : 'Room configuration'}
+                      </div>
+                      <ul className="mt-1 space-y-1 text-sm text-[#53635D]">
+                        {stay.rooms.map((room) => (
+                          <li key={room.id}>
+                            <span className="font-medium text-[#17221E]">
+                              {isVi ? room.nameVi : room.nameEn}
+                            </span>
+                            {' · '}
+                            {[
+                              formatCountNoun(room.maxGuests, 'guest', 'guests', 'khách', prefs.locale),
+                              formatCountNoun(room.bedsCount, 'bed', 'beds', 'giường', prefs.locale),
+                              room.areaSqm ? `${room.areaSqm} m²` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </li>
+                )}
               </ul>
             </section>
 
@@ -422,7 +454,7 @@ export default async function StayDetailPage({
             defaultMinNights={stay.defaultMinNights}
             cancellationPolicy={stay.cancellationPolicy}
             houseRules={stay.houseRules}
-            rooms={stay.rooms}
+            petFriendly={stay.petFriendly}
             initialReviews={stay.reviews}
             initialAvg={stay.reviewsAvg}
             destinationSlug={stay.destinationSlug}
