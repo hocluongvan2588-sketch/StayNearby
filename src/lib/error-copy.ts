@@ -90,6 +90,10 @@ const RULES: ErrorCopyRule[] = [
     vi: (m) => `Phòng tối đa ${m[1]} khách.`,
   },
   {
+    test: /^Package is only open for check-ins from ([\d-]+) to ([\d-]+)\.$/,
+    vi: (m) => `Gói này chỉ nhận phòng từ ${m[1]} đến ${m[2]}. Vui lòng chọn kỳ ở trong khoảng đó.`,
+  },
+  {
     test: /^Selected dates include sold-out or blocked inventory \(([\d-]+)\)\.$/,
     vi: (m) => `Ngày ${m[1]} đã kín phòng hoặc không khả dụng.`,
   },
