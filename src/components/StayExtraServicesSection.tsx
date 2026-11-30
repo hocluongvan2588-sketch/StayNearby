@@ -121,8 +121,8 @@ export function StayExtraServicesSection({
 
       <p className="mt-4 rounded-xl bg-[#FFF8EE] px-4 py-3 text-xs leading-relaxed text-stone-600">
         {isVi
-          ? 'Chủ nhà sẽ xác nhận dịch vụ sau khi bạn đặt chỗ. Thanh toán trực tiếp cho bên cung cấp — Stayora không thu tiền dịch vụ này.'
-          : 'The host confirms services after you book. Pay the provider directly — Stayora does not collect money for these services.'}
+          ? 'Chủ nhà sẽ xác nhận dịch vụ sau khi bạn đặt chỗ. Thanh toán trực tiếp cho bên cung cấp — VietNomad không thu tiền dịch vụ này.'
+          : 'The host confirms services after you book. Pay the provider directly — VietNomad does not collect money for these services.'}
       </p>
 
       {guideSlug && (

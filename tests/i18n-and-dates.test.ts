@@ -61,7 +61,7 @@ describe('Bilingual EN/VI, 9-Currency Conversion & Vietnam Date Helpers', () => 
 
     expect(formatBookingStatusLabel('RESERVED_LOCKED', 'en')).toBe('Confirmed');
     expect(formatBookingStatusLabel('RESERVED_LOCKED', 'vi')).toBe('Đã xác nhận');
-    expect(formatBusinessModelLabel('booking_flow', 'en')).toBe('Book on Stayora');
+    expect(formatBusinessModelLabel('booking_flow', 'en')).toBe('Book on VietNomad');
     expect(formatBusinessModelLabel('booking_flow', 'en')).not.toContain('BookingFlow');
 
     expect(formatCmsTypeLabel('destination_guide', 'vi')).toBe('Cẩm nang thành phố');

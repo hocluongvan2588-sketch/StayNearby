@@ -422,7 +422,7 @@ export async function runCmsAiAssistant(
   const groundingJson = await buildVerifiedGroundingContext(req.destinationId);
 
   const systemPrompt = [
-    'You are the editorial assistant for Stayora (weekly and monthly stays across Vietnam for remote workers, travelers, families, and long-term guests).',
+    'You are the editorial assistant for VietNomad Stays (weekly and monthly stays across Vietnam for remote workers, travelers, families, and long-term guests).',
     'STRICT BRAND & GROUNDING RULES:',
     '1. Never invent prices, Wi-Fi Mbps measurements, local businesses, addresses, or legal/visa guarantees.',
     '2. Only cite stays, destinations, local places, and guide links that appear in the VERIFIED DATABASE SNAPSHOT below.',
@@ -439,11 +439,11 @@ export async function runCmsAiAssistant(
     userPrompt = `Task: ${mode}\nSelected text:\n"""\n${req.selectedText ?? ''}\n"""\nReturn only the improved text ready to replace the selection.`;
   } else if (req.featureKey === 'translateEnVi') {
     const target = req.locale === 'vi' ? 'Vietnamese' : 'English';
-    userPrompt = `Translate the text cleanly into ${target}, preserving Stayora brand names (BookingFlow, Wi-Fi Verified, Work-Ready, Stayora):\n"""\n${req.selectedText ?? req.bodyExcerpt ?? ''}\n"""`;
+    userPrompt = `Translate the text cleanly into ${target}, preserving VietNomad brand names (BookingFlow, Wi-Fi Verified, Work-Ready, VietNomad Stays):\n"""\n${req.selectedText ?? req.bodyExcerpt ?? ''}\n"""`;
   } else if (req.featureKey === 'seoSuggestions') {
     userPrompt = `Title: ${req.title ?? ''}\nFocus Keyword: ${req.focusKeyword ?? ''}\nExcerpt/Body:\n${req.bodyExcerpt ?? ''}\n\nProvide 3 concise SEO Title options (45-60 chars) and 3 Meta Description options (125-155 chars) using the focus keyword naturally.`;
   } else if (req.featureKey === 'outlineBrief') {
-    userPrompt = `Topic: ${req.title ?? req.focusKeyword ?? 'Vietnam long-stay guide'}\nDraft an H2/H3 article brief tailored to guests staying 7-30+ nights, suggesting where to embed live Stayora stay or destination blocks.`;
+    userPrompt = `Topic: ${req.title ?? req.focusKeyword ?? 'Vietnam long-stay guide'}\nDraft an H2/H3 article brief tailored to guests staying 7-30+ nights, suggesting where to embed live VietNomad stay or destination blocks.`;
   } else if (req.featureKey === 'faqGenerator') {
     userPrompt = `Topic: ${req.title ?? ''}\nBody context:\n${req.bodyExcerpt ?? ''}\n\nGenerate 4 practical Q&A pairs for long-stay guests (checking neighborhood fit, Wi-Fi/workspace expectations, check-in, and online service fee transparency (describe the fee mechanism only, never state a specific percentage unless one is given in the context) without fabricating property-specific claims).`;
   } else if (req.featureKey === 'internalLinkSuggestions') {
@@ -474,7 +474,7 @@ export async function runCmsAiAssistant(
     return {
       ok: true,
       status: 'success',
-      message: 'Generated via Stayora Central AI Gateway.',
+      message: 'Generated via VietNomad Central AI Gateway.',
       outputText: result.text,
       model: state.model,
       promptTokens: result.promptTokens,

@@ -6,7 +6,7 @@ import { formatShortDateLabel } from '@/lib/i18n';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Visa Việt Nam',
+  title: 'Visa Việt Nam | VietNomad Stays',
   description:
     'Liên kết chính thức để kiểm tra quy định nhập cảnh Việt Nam, e-Visa và thông tin xuất nhập cảnh mới nhất.',
 };
@@ -52,8 +52,8 @@ export default async function VisaGuidePage() {
 
       <p className="mt-4 text-sm leading-relaxed text-[#53635D]">
         {isVi
-          ? 'Quy định nhập cảnh thay đổi theo quốc gia và theo thời điểm. Stayora không công bố thời hạn miễn thị thực theo từng hộ chiếu khi chưa kiểm chứng — hãy kiểm tra tại nguồn chính thức trước khi đặt chuyến đi.'
-          : 'Entry rules differ by nationality and change over time. Stayora does not publish per-passport windows we cannot verify — check the official sources before you book.'}
+          ? 'Quy định nhập cảnh thay đổi theo quốc gia và theo thời điểm. VietNomad không công bố thời hạn miễn thị thực theo từng hộ chiếu khi chưa kiểm chứng — hãy kiểm tra tại nguồn chính thức trước khi đặt chuyến đi.'
+          : 'Entry rules differ by nationality and change over time. VietNomad does not publish per-passport windows we cannot verify — check the official sources before you book.'}
       </p>
 
       <ul className="mt-8 space-y-6">

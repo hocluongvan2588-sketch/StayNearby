@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS cms_media (
   caption_en TEXT NOT NULL DEFAULT '',
   caption_vi TEXT NOT NULL DEFAULT '',
   credit TEXT NOT NULL DEFAULT '',
-  license TEXT NOT NULL DEFAULT 'Stayora Editorial',
+  license TEXT NOT NULL DEFAULT 'VietNomad Editorial',
   focal_x NUMERIC(5,2) NOT NULL DEFAULT 50,
   focal_y NUMERIC(5,2) NOT NULL DEFAULT 50,
   folder TEXT NOT NULL DEFAULT 'editorial',
@@ -270,11 +270,11 @@ END $$;
 -- 9. Default CMS Categories & Settings Seeds (idempotent)
 INSERT INTO cms_categories (id, slug, name_en, name_vi, description_en, description_vi, sort_order, seo_title, seo_description)
 VALUES
-  ('c1000000-0000-4000-8000-000000000001', 'living-guides', 'Living Guides', 'Cẩm nang sinh hoạt', 'Practical monthly living, internet, transport, and local routines in Vietnam.', 'Hướng dẫn sinh hoạt dài ngày, internet, di chuyển và đời sống địa phương.', 1, 'Vietnam Long-Stay Living Guides | Stayora', 'Practical neighborhood and city living guides across Vietnam.'),
-  ('c1000000-0000-4000-8000-000000000002', 'city-guides', 'City Guides', 'Cẩm nang thành phố', 'In-depth seasonal and remote-work city overviews.', 'Tổng quan thành phố, mùa đẹp và nhịp sống làm việc từ xa.', 2, 'Vietnam City Guides | Stayora', 'Deep city guides for Da Nang, Hanoi, Ho Chi Minh City, Hoi An, and Da Lat.'),
-  ('c1000000-0000-4000-8000-000000000003', 'neighborhood-guides', 'Neighborhood Guides', 'Cẩm nang khu vực', 'Micro-neighborhood walkthroughs like An Thuong, Tay Ho, and Thao Dien.', 'Khám phá từng khu phố như An Thượng, Tây Hồ, Thảo Điền.', 3, 'Vietnam Neighborhood Guides | Stayora', 'Walkability, dining, workspaces, and stay pockets by neighborhood.'),
-  ('c1000000-0000-4000-8000-000000000004', 'local-guides', 'Local Guides', 'Địa điểm & Trải nghiệm', 'Curated cafes, coworking hubs, wellness, and local partner recommendations.', 'Tuyển chọn quán cà phê, coworking, gym và ưu đãi đối tác địa phương.', 4, 'Local Places & Workspace Guides | Stayora', 'Curated cafes, coworking spots, and neighborhood favorites.'),
-  ('c1000000-0000-4000-8000-000000000005', 'guest-tips', 'Arrival & Booking Tips', 'Mẹo đặt phòng & Lưu trú', 'Check-in checklists, package pricing explainers, and guest policies.', 'Hướng dẫn nhận phòng, gói thuê theo tuần/tháng và chính sách lưu trú.', 5, 'Stay Booking & Arrival Guides | Stayora', 'Clear guides on BookingFlow pricing, check-in, and monthly stays.')
+  ('c1000000-0000-4000-8000-000000000001', 'living-guides', 'Living Guides', 'Cẩm nang sinh hoạt', 'Practical monthly living, internet, transport, and local routines in Vietnam.', 'Hướng dẫn sinh hoạt dài ngày, internet, di chuyển và đời sống địa phương.', 1, 'Vietnam Long-Stay Living Guides | VietNomad Stays', 'Practical neighborhood and city living guides across Vietnam.'),
+  ('c1000000-0000-4000-8000-000000000002', 'city-guides', 'City Guides', 'Cẩm nang thành phố', 'In-depth seasonal and remote-work city overviews.', 'Tổng quan thành phố, mùa đẹp và nhịp sống làm việc từ xa.', 2, 'Vietnam City Guides | VietNomad Stays', 'Deep city guides for Da Nang, Hanoi, Ho Chi Minh City, Hoi An, and Da Lat.'),
+  ('c1000000-0000-4000-8000-000000000003', 'neighborhood-guides', 'Neighborhood Guides', 'Cẩm nang khu vực', 'Micro-neighborhood walkthroughs like An Thuong, Tay Ho, and Thao Dien.', 'Khám phá từng khu phố như An Thượng, Tây Hồ, Thảo Điền.', 3, 'Vietnam Neighborhood Guides | VietNomad Stays', 'Walkability, dining, workspaces, and stay pockets by neighborhood.'),
+  ('c1000000-0000-4000-8000-000000000004', 'local-guides', 'Local Guides', 'Địa điểm & Trải nghiệm', 'Curated cafes, coworking hubs, wellness, and local partner recommendations.', 'Tuyển chọn quán cà phê, coworking, gym và ưu đãi đối tác địa phương.', 4, 'Local Places & Workspace Guides | VietNomad Stays', 'Curated cafes, coworking spots, and neighborhood favorites.'),
+  ('c1000000-0000-4000-8000-000000000005', 'guest-tips', 'Arrival & Booking Tips', 'Mẹo đặt phòng & Lưu trú', 'Check-in checklists, package pricing explainers, and guest policies.', 'Hướng dẫn nhận phòng, gói thuê theo tuần/tháng và chính sách lưu trú.', 5, 'Stay Booking & Arrival Guides | VietNomad Stays', 'Clear guides on BookingFlow pricing, check-in, and monthly stays.')
 ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO cms_tags (id, slug, name_en, name_vi)
@@ -288,7 +288,7 @@ ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO cms_settings (key, value_json)
 VALUES
-  ('seo_defaults', '{"siteName":"Stayora","titleSeparator":"|","defaultRobotsIndex":true,"defaultRobotsFollow":true,"includeCategoriesInSitemap":false,"gscPropertyUrl":"","gscConnected":false}'::jsonb),
+  ('seo_defaults', '{"siteName":"VietNomad Stays","titleSeparator":"|","defaultRobotsIndex":true,"defaultRobotsFollow":true,"includeCategoriesInSitemap":false,"gscPropertyUrl":"","gscConnected":false}'::jsonb),
   ('editorial_workflow', '{"requireReviewBeforePublish":false,"autosaveIntervalMs":2500,"autoCreateRedirectOnSlugChange":true}'::jsonb)
 ON CONFLICT (key) DO NOTHING;
 

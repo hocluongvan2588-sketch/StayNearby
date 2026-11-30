@@ -198,8 +198,8 @@ export function HostStayExtrasSection({ stayId, isVi }: { stayId: string; isVi: 
     <div className="space-y-4">
       <p className="rounded-xl bg-[#FFF8EE] px-4 py-3 text-sm leading-relaxed text-stone-600">
         {isVi
-          ? 'Khách chọn dịch vụ khi đặt chỗ và thanh toán trực tiếp cho bạn hoặc đối tác. Stayora không thu tiền dịch vụ và không tính hoa hồng trên phần này.'
-          : 'Guests select services at checkout and pay you or your partner directly. Stayora does not collect money for services and charges no commission on them.'}{' '}
+          ? 'Khách chọn dịch vụ khi đặt chỗ và thanh toán trực tiếp cho bạn hoặc đối tác. VietNomad không thu tiền dịch vụ và không tính hoa hồng trên phần này.'
+          : 'Guests select services at checkout and pay you or your partner directly. VietNomad does not collect money for services and charges no commission on them.'}{' '}
         <a
           href={`/guides/${isVi ? 'cung-cap-dich-vu-bo-sung-cho-khach' : 'provide-additional-services-to-guests'}`}
           className="font-semibold text-[#FF5A1F] hover:underline"
@@ -310,8 +310,8 @@ export function HostStayExtrasSection({ stayId, isVi }: { stayId: string; isVi: 
                         {isVi ? 'Giá (VND)' : 'Price (VND)'}
                         <InfoTip
                           isVi={isVi}
-                          tipVi="Giá bạn tự đặt. Khách thanh toán trực tiếp cho bạn/đối tác — Stayora không thu tiền dịch vụ."
-                          tipEn="Your own price. Guests pay you or your partner directly — Stayora never collects service money."
+                          tipVi="Giá bạn tự đặt. Khách thanh toán trực tiếp cho bạn/đối tác — VietNomad không thu tiền dịch vụ."
+                          tipEn="Your own price. Guests pay you or your partner directly — VietNomad never collects service money."
                         />
                       </span>
                       <input

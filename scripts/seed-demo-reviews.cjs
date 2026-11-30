@@ -1,4 +1,4 @@
-/* Insert demo Stayora stay_reviews into the local PGlite data dir
+/* Insert demo VietNomad stay_reviews into the local PGlite data dir
    (idempotent; mirrors the demoReviews block in src/lib/db/seed-data.ts).
    Run with the dev server STOPPED so PGlite has exclusive access. */
 /* eslint-disable @typescript-eslint/no-require-imports */

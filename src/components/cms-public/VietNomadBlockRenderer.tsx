@@ -449,7 +449,7 @@ export function renderVietNomadDynamicBlock(params: {
         >
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#E6B87A]">
             <Search className="h-3.5 w-3.5" />
-            Stayora Search
+            VietNomad Search
           </div>
           <h4 className="font-serif-display mb-4 text-xl font-semibold">{heading}</h4>
           <input type="hidden" name="utm_source" value="vietnomad_guide" />

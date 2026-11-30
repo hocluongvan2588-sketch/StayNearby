@@ -29,8 +29,8 @@ function buildClientWhatsappHref(
   // P9B P1-09 — unset number => caller hides the button (no invented contact).
   if (!digits) return '';
   const msg = isVi
-    ? `Chào đội hỗ trợ Stayora, mình muốn hỏi thêm về căn "${stayName}", nhận phòng ${checkIn} (${nights} đêm). Nhờ bạn kiểm tra giúp tình trạng phòng nhé.`
-    : `Hi Stayora Support, I have a question about "${stayName}" starting ${checkIn} for ${nights} nights. Could you confirm availability and booking terms?`;
+    ? `Chào đội hỗ trợ VietNomad, mình muốn hỏi thêm về căn "${stayName}", nhận phòng ${checkIn} (${nights} đêm). Nhờ bạn kiểm tra giúp tình trạng phòng nhé.`
+    : `Hi VietNomad Support, I have a question about "${stayName}" starting ${checkIn} for ${nights} nights. Could you confirm availability and booking terms?`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
 }
 
@@ -209,11 +209,6 @@ export function StayBookingWidget({
     </div>
   );
 
-  // --- MOBILE SPECIFIC: Bottom Price Bar + Bottom Sheet Selection ---
-  // 4:3 ratio StayCard already handled in StayCard.tsx (aspect-[4/3])
-  // Bottom Price Bar (Fixed)
-  // Bottom Sheet Selection (Dates, Length, Guests, Extras, Costs, Deposit, Conditions)
-
   return (
     <>
       {/* Desktop card — the widget the guest already knows, kept as-is. */}
@@ -253,8 +248,7 @@ export function StayBookingWidget({
       </aside>
 
       {/* Mobile: price bar → bottom sheet (selection only). */}
-      {/* Bottom Price Bar (Fixed, safe area) */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5DFD3] bg-white/95 px-4 py-2.5 backdrop-blur lg:hidden pb-[env(safe-area-inset-bottom)]">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5DFD3] bg-white/95 px-4 py-2.5 backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="truncate text-[15px] font-semibold text-[#17221E]">
@@ -275,7 +269,6 @@ export function StayBookingWidget({
         </div>
       </div>
 
-      {/* Mobile Bottom Sheet Selection */}
       {sheetOpen && (
         <div
           role="dialog"
@@ -307,56 +300,8 @@ export function StayBookingWidget({
               </button>
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5 sm:px-6">
-              {/* Price Header in Sheet (4:3 ratio context already in StayCard) */}
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-baseline gap-x-1.5">
-                    <span className="text-[22px] font-semibold leading-none tracking-tight text-[#17221E]">
-                      {formatMoney(quote.totalStayVnd)}
-                    </span>
-                    <span className="text-sm text-[#53635D]">
-                      {isVi ? `cho ${ctl.totalNights} đêm` : `for ${ctl.totalNights} nights`}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-xs text-[#53635D]">
-                    {formatMoney(quote.perNightDisplayVnd)} / {isVi ? 'đêm' : 'night'}
-                  </p>
-                </div>
-                {quote.weeklySavingsPct > 0 && (
-                  <span className="shrink-0 rounded-full bg-[#FAEDE5] px-2.5 py-1 text-[11px] font-semibold text-[#C25E28]">
-                    {isVi ? `Tiết kiệm ${quote.weeklySavingsPct}%` : `Save ${quote.weeklySavingsPct}%`}
-                  </span>
-                )}
-              </div>
+              {priceHeader}
               <SelectionFields ctl={ctl} dense />
-
-              {/* Workspace / Wifi / Costs / Deposit / Extras / Conditions (Mobile Bottom Sheet sections) */}
-              <div className="space-y-3 border-t border-[#E5DFD3] pt-3">
-                {/* Workspace & Wifi */}
-                {stay.hasWorkspace && (
-                  <div className="flex items-start gap-2.5 text-xs leading-relaxed text-[#53635D]">
-                    <span className="shrink-0 rounded-full bg-[#E7F1EC] px-1.5 py-0.5 text-[10px] font-semibold text-[#164E3F]">💻</span>
-                    <span>
-                      {isVi ? 'Không gian làm việc & Wi-Fi: ' : 'Workspace & Wi-Fi: '}
-                      {isVi ? stay.workspaceSummaryVi : stay.workspaceSummaryEn}
-                      {stay.wifiDownloadMbps && stay.wifiDownloadMbps > 0 && (
-                        isVi
-                          ? ` (${stay.wifiDownloadMbps} Mbps)`
-                          : ` (${stay.wifiDownloadMbps} Mbps)`
-                      )}
-                    </span>
-                  </div>
-                )}
-                {/* Costs / Deposit / Extras / Conditions */}
-                <div className="flex items-start gap-2.5 text-xs leading-relaxed text-[#53635D]">
-                  <span className="shrink-0 rounded-full bg-[#E7F1EC] px-1.5 py-0.5 text-[10px] font-semibold text-[#164E3F]">💰</span>
-                  <span>
-                    {isVi
-                      ? 'Chi phí, tiền đặt cọc, dịch vụ bổ sung và điều kiện được xem chi tiết ở trang thanh toán.'
-                      : 'Costs, deposit, extras, and conditions are detailed on the checkout page.'}
-                  </span>
-                </div>
-              </div>
             </div>
             <div className="shrink-0 border-t border-[#E5DFD3] px-5 py-3 sm:px-6">
               <button

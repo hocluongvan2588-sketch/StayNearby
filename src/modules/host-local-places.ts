@@ -9,7 +9,7 @@ import { PLACE_CATEGORIES, type PlaceCategory } from '@/lib/place-categories';
  * Host contributions to Local Discovery (see docs/local-discovery-plan.md).
  *
  * Hosts may (a) link an EXISTING verified place to one of their listings and
- * (b) propose a NEW place. Proposals never go public before Stayora
+ * (b) propose a NEW place. Proposals never go public before VietNomad
  * moderation (place_suggestions.status). Hosts can only touch their own
  * stay's links/suggestions — enforced here at the backend, not in the UI.
  *
@@ -439,7 +439,7 @@ export async function updateStayLocalLinkNote(
 
 /**
  * Unlink from THIS listing only — the shared place row is never deleted.
- * Curated (Stayora) links are removed by admin, not by hosts.
+ * Curated (VietNomad) links are removed by admin, not by hosts.
  */
 export async function unlinkStayLocalPlace(user: SessionUser, stayId: string, placeId: string) {
   await assertOwnStay(user, stayId);
@@ -453,7 +453,7 @@ export async function unlinkStayLocalPlace(user: SessionUser, stayId: string, pl
   if (res.rows.length === 0) {
     throw new AppError(
       'FORBIDDEN',
-      'Only places you introduced can be removed. Contact Stayora for curated links.'
+      'Only places you introduced can be removed. Contact VietNomad for curated links.'
     );
   }
   return { ok: true };

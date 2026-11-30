@@ -297,7 +297,7 @@ export async function createCmsMediaRecord(
       input.captionEn?.trim() ?? '',
       input.captionVi?.trim() ?? '',
       input.credit?.trim() ?? '',
-      input.license?.trim() || 'Stayora Editorial',
+      input.license?.trim() || 'VietNomad Editorial',
       input.folder?.trim() || 'editorial',
       actor.user.id,
     ]
@@ -536,7 +536,7 @@ export async function resolveCmsRedirect(
 // ==========================================
 const DEFAULT_CMS_SETTINGS: CmsSettingsBundle = {
   seoDefaults: {
-    siteName: 'Stayora',
+    siteName: 'VietNomad Stays',
     titleSeparator: '|',
     defaultRobotsIndex: true,
     defaultRobotsFollow: true,

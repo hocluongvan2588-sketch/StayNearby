@@ -194,7 +194,7 @@ export async function upsertOAuthUser(identity: OAuthIdentity): Promise<string> 
   }
 
   const id = crypto.randomUUID();
-  const fullName = (identity.name || identity.email.split('@')[0] || 'Stayora guest').slice(0, 80);
+  const fullName = (identity.name || identity.email.split('@')[0] || 'VietNomad guest').slice(0, 80);
   await dbQuery(
     `INSERT INTO users (id, email, password_hash, full_name, role, nationality, crm_stage, oauth_provider, oauth_sub)
      VALUES ($1,$2,NULL,$3,'nomad','International','lead',$4,$5)`,

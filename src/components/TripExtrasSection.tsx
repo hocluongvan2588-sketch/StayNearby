@@ -366,7 +366,7 @@ export function TripExtrasSection({
         </span>
         <Link href="#support-center" className="inline-flex items-center gap-1 font-semibold text-[#164E3F] hover:underline">
           <X className="h-3 w-3" aria-hidden="true" />
-          {isVi ? 'Phản ánh với Stayora' : 'Send feedback to Stayora'}
+          {isVi ? 'Phản ánh với VietNomad' : 'Send feedback to VietNomad'}
         </Link>
       </div>
     </div>

@@ -45,7 +45,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const isVi = prefs.locale === 'vi';
   const name = isVi ? dest.nameVi : dest.nameEn;
   const tagline = isVi ? dest.taglineVi : dest.taglineEn;
-  const title = isVi ? `Khám phá ${name}` : `Discover ${name}`;
+  const title = isVi ? `Khám phá ${name} | VietNomad Stays` : `Discover ${name} | VietNomad Stays`;
   const description = isVi
     ? `${tagline} Chỗ ở, khu vực, địa điểm và sự kiện cộng đồng tại ${name}.`
     : `${tagline} Stays, areas, local places, and community events in ${name}.`;
@@ -60,7 +60,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       title,
       description,
       url,
-      siteName: 'Stayora',
+      siteName: 'VietNomad Stays',
       locale: isVi ? 'vi_VN' : 'en_US',
       type: 'website',
       images: [{ url: `${baseUrl}${dest.heroImage}`, alt: name }],

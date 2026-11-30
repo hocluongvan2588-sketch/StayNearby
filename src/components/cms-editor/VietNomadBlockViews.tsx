@@ -167,7 +167,7 @@ export function VnStayListingNodeView({ node, updateAttributes, deleteNode, sele
     >
       <BlockHeader
         icon={<Building2 className="h-3.5 w-3.5" />}
-        title="Stayora Stay Listing Card"
+        title="VietNomad Stay Listing Card"
         onDelete={deleteNode}
       />
       <EntityPicker
@@ -203,7 +203,7 @@ export function VnDestinationCardNodeView({ node, updateAttributes, deleteNode, 
     >
       <BlockHeader
         icon={<Compass className="h-3.5 w-3.5" />}
-        title="Stayora Destination Hub Card"
+        title="VietNomad Destination Hub Card"
         onDelete={deleteNode}
       />
       <EntityPicker

@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import { ArrowLeft, Calendar, Clock, Eye, Languages, MapPin, User } from 'lucide-react';
 import { getCurrentUser } from '@/lib/auth/session';
-import { stripBrandSuffix } from '@/lib/brand';
 import { getConfig } from '@/lib/config';
 import { CmsDocRenderer } from '@/lib/cms-core/renderer';
 import type { TiptapDoc, TiptapNode } from '@/lib/cms-core/schema';
@@ -61,18 +60,23 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ preview?: string }>;
 }): Promise<Metadata> {
-  const [{ slug }, sp] = await Promise.all([params, searchParams]);
+  const [{ slug }, sp, settings] = await Promise.all([
+    params,
+    searchParams,
+    getCmsSettings(),
+  ]);
   const isPreview = sp.preview === '1' && (await canCurrentUserPreviewCms());
   const item = isPreview
     ? await getAdminCmsPreviewByIdOrSlug(slug)
     : await getPublishedCmsBySlug(slug);
 
+  const siteSuffix = `${settings.seoDefaults.titleSeparator} ${settings.seoDefaults.siteName}`;
   if (!item) {
-    return { title: 'Guide Not Found' };
+    return { title: `Guide Not Found ${siteSuffix}` };
   }
 
   const baseUrl = getConfig().appBaseUrl.replace(/\/$/, '');
-  const title = item.seoTitle ? stripBrandSuffix(item.seoTitle) : item.titleEn;
+  const title = item.seoTitle || `${item.titleEn} ${siteSuffix}`;
   const description =
     item.seoDescription || item.excerptEn || item.bodyEn.slice(0, 155);
   const ogImage = item.ogImageUrl || item.featuredImageUrl || '';
@@ -145,14 +149,14 @@ export default async function GuideDetailPage({
   const excerpt = isVi ? item.excerptVi : item.excerptEn;
   const activeDoc = isVi ? item.docVi : item.docEn;
 
-  // Hydrate all Stayora dynamic blocks embedded inside the article in a single batched DB lookup
+  // Hydrate all VietNomad dynamic blocks embedded inside the article in a single batched DB lookup
   const hydratorCtx = await hydrateDynamicBlocksForDoc(activeDoc, {
     excludeContentId: item.id,
   });
 
   const baseUrl = getConfig().appBaseUrl.replace(/\/$/, '');
   const faqs = extractFaqItemsFromDoc(activeDoc);
-  const orgName = settings.seoDefaults.siteName || 'Stayora Editorial Team';
+  const orgName = settings.seoDefaults.siteName || 'VietNomad Editorial Team';
 
   const jsonLd: Record<string, unknown>[] = [
     {

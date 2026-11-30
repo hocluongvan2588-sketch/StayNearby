@@ -320,7 +320,7 @@ export function MediaLibraryModal({
                     type="text"
                     value={creditDraft}
                     onChange={(e) => setCreditDraft(e.target.value)}
-                    placeholder="e.g. Stayora Editorial"
+                    placeholder="e.g. VietNomad Editorial"
                     className="h-8 w-full rounded-lg border border-[#E5DFD3] bg-white px-2.5"
                   />
                 </div>

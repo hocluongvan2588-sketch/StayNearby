@@ -1,6 +1,6 @@
 # Microcopy Patterns
 
-Standard patterns for recurring UI interactions across Stayora.
+Standard patterns for recurring UI interactions across VietNomad Stays.
 
 ## 1. Search & Filters
 - **Empty query / default city:** `All cities` · `Tất cả thành phố`
@@ -26,7 +26,7 @@ percentage anywhere in UI (decision2026-11-28):
 ## 4. Form Helpers & Validation Errors
 - **Required field:** `Please enter {fieldName}.` · `Vui lòng nhập {fieldName}.`
 - **Invalid email:** `Enter a valid email address (for example, name@domain.com).` · `Vui lòng nhập địa chỉ email hợp lệ.`
-- **Minimum nights error:** `Stays on Stayora require at least {minNights} nights.` · `Thời gian ở tối thiểu trên Stayora là {minNights} đêm.`
+- **Minimum nights error:** `Stays on VietNomad require at least {minNights} nights.` · `Thời gian ở tối thiểu trên VietNomad là {minNights} đêm.`
 - **Promo minimum nights:** `Code {code} requires at least {minNights} nights.` · `Mã {code} áp dụng cho đơn từ {minNights} đêm trở lên.`
 - **Promo invalid/expired:** `This promo code is not valid or has expired.` · `Mã giảm giá không hợp lệ hoặc đã hết hạn.`
 - **Network / server fallback:** `Something went wrong. Please try again.` · `Đã có lỗi xảy ra. Vui lòng thử lại.`

@@ -974,8 +974,8 @@ export function HostListingEditorClient({
               <ListingSectionTitle
                 description={
                   isVi
-                    ? 'Khách thanh toán trực tiếp cho bên cung cấp. Stayora không thu tiền dịch vụ này.'
-                    : 'Guests pay the provider directly. Stayora does not collect money for these services.'
+                    ? 'Khách thanh toán trực tiếp cho bên cung cấp. VietNomad không thu tiền dịch vụ này.'
+                    : 'Guests pay the provider directly. VietNomad does not collect money for these services.'
                 }
               >
                 {isVi ? '4b. Dịch vụ bổ sung' : '4b. Stay Extras'}
@@ -1061,8 +1061,8 @@ export function HostListingEditorClient({
               <ListingSectionTitle
                 description={
                   isVi
-                    ? 'Tùy chọn: giới thiệu địa điểm hữu ích quanh chỗ ở. Stayora kiểm duyệt trước khi hiển thị cho khách.'
-                    : 'Optional: recommend useful nearby places. Stayora reviews them before guests see them.'
+                    ? 'Tùy chọn: giới thiệu địa điểm hữu ích quanh chỗ ở. VietNomad kiểm duyệt trước khi hiển thị cho khách.'
+                    : 'Optional: recommend useful nearby places. VietNomad reviews them before guests see them.'
                 }
               >
                 {isVi ? '6. Giới thiệu khu vực xung quanh' : '6. Local Recommendations'}

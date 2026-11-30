@@ -1,5 +1,4 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { BRAND } from '@/lib/brand';
 import crypto from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -189,7 +188,7 @@ function resolveAppBaseUrl(isProduction: boolean, isVercel: boolean): ResolvedAp
         return { url: hostingOrigin, source: 'hosting-fallback' };
       }
       throw new Error(
-        `NEXT_PUBLIC_APP_URL is required in production (e.g. ${BRAND.siteUrl}). Refusing to serve pages with localhost links. ` +
+        'NEXT_PUBLIC_APP_URL is required in production (e.g. https://vietnomad.com). Refusing to serve pages with localhost links. ' +
           'Set it in the runtime environment: Vercel → Settings → Environment Variables (Production + Preview) → Redeploy; ' +
           'Docker/Cloud Run → pass -e NEXT_PUBLIC_APP_URL=... when the container runs, not only at build time; ' +
           'local `next start` → put it in .env.local.',
@@ -361,7 +360,7 @@ export function getConfig(): AppConfig {
   const siteEnv = resolveSiteEnv(appBaseUrl);
 
   const config: AppConfig = {
-    brandName: BRAND.name,
+    brandName: 'VietNomad Stays',
     appBaseUrl,
     appBaseUrlSource: resolvedAppBaseUrl.source,
     siteEnv,
@@ -378,7 +377,7 @@ export function getConfig(): AppConfig {
     conciergeWhatsapp: process.env.NEXT_PUBLIC_CONCIERGE_WHATSAPP?.trim() || '',
     resendApiKey: process.env.RESEND_API_KEY?.trim() || '',
     resendFromEmail:
-      process.env.RESEND_FROM_EMAIL?.trim() || BRAND.emailFrom,
+      process.env.RESEND_FROM_EMAIL?.trim() || 'VietNomad Stays <bookings@vietnomad.stays>',
     adminAlertWebhookUrl: process.env.ADMIN_ALERT_WEBHOOK_URL?.trim() || '',
     cronSecret: process.env.CRON_SECRET?.trim() || '',
     stripeSecretKey: process.env.STRIPE_SECRET_KEY?.trim() || '',

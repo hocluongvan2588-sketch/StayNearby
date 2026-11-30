@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { BRAND } from '@/lib/brand';
 import type { DestinationSummary } from '@/modules/catalog';
 import { usePreferences } from './PreferencesProvider';
 
@@ -21,15 +20,12 @@ export function SiteFooter({
         <div className="grid gap-10 md:grid-cols-4">
           <div className="space-y-3">
             <div className="font-serif-display text-2xl font-semibold tracking-tight">
-              {BRAND.name}
-            </div>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E6B87A]">
-              {BRAND.tagline}
+              VietNomad Stays
             </div>
             <p className="text-sm leading-relaxed text-[#CDE0D9]">
               {isVi
-                ? 'Chỗ ở theo tuần và theo tháng cho người sống và làm việc xa nhà. Khởi đầu tại Việt Nam, mở rộng sang các điểm đến tiếp theo. Giá minh bạch, khu dân cư bản địa.'
-                : 'Weekly and monthly stays for people living and working away from home. Starting in Vietnam, expanding to more destinations. Transparent pricing, real neighbourhoods.'}
+                ? 'Chỗ ở thuê theo tuần và tháng khắp Việt Nam. Giá cả minh bạch, khu dân cư bản địa và không gian tiện nghi để ở, sống và làm việc.'
+                : 'Weekly and monthly stays across Vietnam. Transparent pricing, local neighborhoods, and comfortable spaces to live, explore, and work.'}
             </p>
             <p className="pt-1 text-xs text-[#A8C4BB]">
               {isVi
@@ -110,8 +106,13 @@ export function SiteFooter({
           </div>
         </div>
 
-        <div className="mt-12 border-t border-white/15 pt-6 text-xs text-[#A8C4BB]">
-          <div>© {new Date().getFullYear()} {BRAND.name}.</div>
+        <div className="mt-12 flex flex-col items-start justify-between gap-3 border-t border-white/15 pt-6 text-xs text-[#A8C4BB] sm:flex-row sm:items-center">
+          <div>© {new Date().getFullYear()} VietNomad Stays.</div>
+          <div>
+            {isVi
+              ? 'Sống như người bản địa tại Việt Nam.'
+              : 'Live like a local anywhere in Vietnam.'}
+          </div>
         </div>
       </div>
     </footer>

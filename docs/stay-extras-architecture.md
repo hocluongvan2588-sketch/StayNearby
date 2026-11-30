@@ -39,7 +39,7 @@ confirmed ──quote (price change)──► awaiting_guest   (guest must re-ac
 No `Paid` state, no auto-`completed` (host marks it), terminal states are
 locked. Booking cancelled → unconfirmed requests cancelled with it;
 confirmed/preparing requests stay and **both sides are notified** for manual
-handling (no automatic service refunds through Stayora).
+handling (no automatic service refunds through VietNomad).
 
 ## Confirmation hooks (the only places requests are created)
 

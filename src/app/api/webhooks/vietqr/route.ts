@@ -48,7 +48,7 @@ export async function POST(req: Request) {
 
     const match = transferText.match(/\b(VNM?\d{6,10})\b/);
     if (!match) {
-      return okJson({ ignored: true, reason: 'No matching Stayora reference code found.' });
+      return okJson({ ignored: true, reason: 'No matching VietNomad reference code found.' });
     }
 
     // P9A — one bank notification = one settlement, even if the aggregator

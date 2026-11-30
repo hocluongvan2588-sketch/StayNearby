@@ -51,7 +51,7 @@ function wrap(title: string, lines: string[], cta?: string): string {
     <h2 style="margin:0 0 12px;font-size:20px">${title}</h2>
     ${lines.map((l) => `<p style="margin:8px 0;font-size:14px;line-height:1.5">${l}</p>`).join('')}
     ${cta ? `<p style="margin:16px 0 0;font-size:13px;color:#53635D">${cta}</p>` : ''}
-    <p style="margin:24px 0 0;font-size:12px;color:#8A9691">Stayora</p>
+    <p style="margin:24px 0 0;font-size:12px;color:#8A9691">VietNomad Stays</p>
   </div>`;
 }
 
@@ -83,8 +83,8 @@ export function buildExtensionMessage(
     case 'extension_requested_host':
       return {
         subject: vi
-          ? `[Stayora] ${ctx.guestName} muốn gia hạn ${ctx.bookingCode}`
-          : `[Stayora] ${ctx.guestName} asked to extend ${ctx.bookingCode}`,
+          ? `[VietNomad] ${ctx.guestName} muốn gia hạn ${ctx.bookingCode}`
+          : `[VietNomad] ${ctx.guestName} asked to extend ${ctx.bookingCode}`,
         html: wrap(
           vi ? 'Yêu cầu gia hạn mới' : 'New extension request',
           [
@@ -102,8 +102,8 @@ export function buildExtensionMessage(
     case 'extension_approved_guest':
       return {
         subject: vi
-          ? `[Stayora] ${ctx.stayTitle} đã duyệt yêu cầu gia hạn`
-          : `[Stayora] ${ctx.stayTitle} approved your extension`,
+          ? `[VietNomad] ${ctx.stayTitle} đã duyệt yêu cầu gia hạn`
+          : `[VietNomad] ${ctx.stayTitle} approved your extension`,
         html: wrap(
           vi ? 'Chủ nhà đã duyệt — xác nhận giá để hoàn tất' : 'Host approved — confirm the price to finish',
           [dates, price, hold],
@@ -115,8 +115,8 @@ export function buildExtensionMessage(
     case 'extension_rejected_guest':
       return {
         subject: vi
-          ? `[Stayora] Yêu cầu gia hạn ${ctx.bookingCode} bị từ chối`
-          : `[Stayora] Extension request for ${ctx.bookingCode} was declined`,
+          ? `[VietNomad] Yêu cầu gia hạn ${ctx.bookingCode} bị từ chối`
+          : `[VietNomad] Extension request for ${ctx.bookingCode} was declined`,
         html: wrap(
           vi ? 'Yêu cầu gia hạn không được duyệt' : 'Extension request declined',
           [dates, vi ? 'Booking hiện tại của bạn không thay đổi.' : 'Your current booking is unchanged.'],
@@ -125,8 +125,8 @@ export function buildExtensionMessage(
     case 'extension_expired_guest':
       return {
         subject: vi
-          ? `[Stayora] Yêu cầu gia hạn ${ctx.bookingCode} đã hết hạn`
-          : `[Stayora] Extension request for ${ctx.bookingCode} expired`,
+          ? `[VietNomad] Yêu cầu gia hạn ${ctx.bookingCode} đã hết hạn`
+          : `[VietNomad] Extension request for ${ctx.bookingCode} expired`,
         html: wrap(
           vi ? 'Yêu cầu gia hạn đã hết hạn' : 'Extension request expired',
           [
@@ -140,8 +140,8 @@ export function buildExtensionMessage(
     case 'extension_expired_host':
       return {
         subject: vi
-          ? `[Stayora] Yêu cầu gia hạn ${ctx.bookingCode} đã hết hạn`
-          : `[Stayora] Extension request for ${ctx.bookingCode} expired`,
+          ? `[VietNomad] Yêu cầu gia hạn ${ctx.bookingCode} đã hết hạn`
+          : `[VietNomad] Extension request for ${ctx.bookingCode} expired`,
         html: wrap(
           vi ? 'Yêu cầu gia hạn không còn hiệu lực' : 'Extension request is no longer valid',
           [dates, vi ? 'Booking giữ nguyên ngày trả phòng cũ.' : 'The booking keeps its original check-out.'],
@@ -150,8 +150,8 @@ export function buildExtensionMessage(
     case 'extension_cancelled_host':
       return {
         subject: vi
-          ? `[Stayora] Khách đã hủy yêu cầu gia hạn ${ctx.bookingCode}`
-          : `[Stayora] Guest cancelled the extension for ${ctx.bookingCode}`,
+          ? `[VietNomad] Khách đã hủy yêu cầu gia hạn ${ctx.bookingCode}`
+          : `[VietNomad] Guest cancelled the extension for ${ctx.bookingCode}`,
         html: wrap(
           vi ? 'Yêu cầu gia hạn đã được hủy' : 'Extension request cancelled',
           [dates, vi ? 'Phòng không còn bị giữ cho yêu cầu này.' : 'The room is no longer held for this request.'],
@@ -160,8 +160,8 @@ export function buildExtensionMessage(
     case 'extension_cancelled_guest':
       return {
         subject: vi
-          ? `[Stayora] Đã hủy yêu cầu gia hạn ${ctx.bookingCode}`
-          : `[Stayora] Extension request cancelled for ${ctx.bookingCode}`,
+          ? `[VietNomad] Đã hủy yêu cầu gia hạn ${ctx.bookingCode}`
+          : `[VietNomad] Extension request cancelled for ${ctx.bookingCode}`,
         html: wrap(
           vi ? 'Bạn đã hủy yêu cầu gia hạn' : 'Your extension request was cancelled',
           [dates, vi ? 'Booking giữ nguyên ngày trả phòng cũ.' : 'The booking keeps its original check-out.'],
@@ -170,8 +170,8 @@ export function buildExtensionMessage(
     case 'extension_confirmed_guest':
       return {
         subject: vi
-          ? `[Stayora] Đã gia hạn ${ctx.bookingCode} đến ${ctx.newCheckOut}`
-          : `[Stayora] ${ctx.bookingCode} extended to ${ctx.newCheckOut}`,
+          ? `[VietNomad] Đã gia hạn ${ctx.bookingCode} đến ${ctx.newCheckOut}`
+          : `[VietNomad] ${ctx.bookingCode} extended to ${ctx.newCheckOut}`,
         html: wrap(
           vi ? 'Gia hạn đã được xác nhận' : 'Extension confirmed',
           [
@@ -185,8 +185,8 @@ export function buildExtensionMessage(
     case 'extension_confirmed_host':
       return {
         subject: vi
-          ? `[Stayora] ${ctx.bookingCode} đã được gia hạn đến ${ctx.newCheckOut}`
-          : `[Stayora] ${ctx.bookingCode} extended to ${ctx.newCheckOut}`,
+          ? `[VietNomad] ${ctx.bookingCode} đã được gia hạn đến ${ctx.newCheckOut}`
+          : `[VietNomad] ${ctx.bookingCode} extended to ${ctx.newCheckOut}`,
         html: wrap(
           vi ? 'Khách đã thanh toán — gia hạn có hiệu lực' : 'Guest paid — the extension is live',
           [
@@ -200,8 +200,8 @@ export function buildExtensionMessage(
     case 'extension_refund_required_guest':
       return {
         subject: vi
-          ? `[Stayora] Khoản thanh toán gia hạn ${ctx.bookingCode} sẽ được hoàn`
-          : `[Stayora] Your extension payment for ${ctx.bookingCode} will be refunded`,
+          ? `[VietNomad] Khoản thanh toán gia hạn ${ctx.bookingCode} sẽ được hoàn`
+          : `[VietNomad] Your extension payment for ${ctx.bookingCode} will be refunded`,
         html: wrap(
           vi ? 'Thanh toán đến sau khi yêu cầu hết hạn' : 'Payment arrived after the request expired',
           [

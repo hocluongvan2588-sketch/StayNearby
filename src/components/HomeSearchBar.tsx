@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Calendar, ChevronDown, Clock, Compass, MapPin, Search, X } from 'lucide-react';
+import { destEmoji } from '@/lib/dest-emoji';
 import {
   MAX_NIGHTS,
   STAY_PACKAGE_TIERS,
@@ -308,8 +309,8 @@ export function HomeSearchBar({
                         destination === d.slug ? 'bg-[#FAF8F3]' : ''
                       }`}
                     >
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E7F1EC] text-[#164E3F]">
-                        <MapPin className="h-4 w-4" strokeWidth={1.8} />
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E7F1EC] text-lg">
+                        {destEmoji(d.slug)}
                       </span>
                       <span className="min-w-0">
                         <span className="block text-sm font-semibold text-[#17221E]">

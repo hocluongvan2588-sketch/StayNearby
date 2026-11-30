@@ -128,8 +128,8 @@ export function HostSettingsClient({
         </div>
         <p className="text-[#53635D]">
           {isVi
-            ? 'Stayora thu 0% hoa hồng từ chủ nhà. Khách trả trực tiếp cho bạn bằng chuyển khoản VietQR, tiền mặt hoặc thẻ khi nhận phòng.'
-            : 'Stayora charges 0% host commission. Guests pay your full room rate directly upon check-in via bank transfer, QR, card, or cash.'}
+            ? 'VietNomad Stays thu 0% hoa hồng từ chủ nhà. Khách trả trực tiếp cho bạn bằng chuyển khoản VietQR, tiền mặt hoặc thẻ khi nhận phòng.'
+            : 'VietNomad Stays charges 0% host commission. Guests pay your full room rate directly upon check-in via bank transfer, QR, card, or cash.'}
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>

@@ -7,7 +7,7 @@ Use these standard terms across all UI copy, transactional messages, and i18n di
 | Concept | Preferred UI Term (EN) | Preferred UI Term (VI) | Usage Rules |
 | --- | --- | --- | --- |
 | **Guest** | Guest | Khách thuê / Khách | Person browsing, booking, or staying at a property. Use *Member* only when referring specifically to account/membership benefits. |
-| **Host** | Host | Chủ nhà | Property owner or manager on Stayora. Never use *Vendor* or *Supplier* in Guest/Host UI. |
+| **Host** | Host | Chủ nhà | Property owner or manager on VietNomad. Never use *Vendor* or *Supplier* in Guest/Host UI. |
 | **Stay** | Stay | Chỗ ở | Guest-facing word for an accommodation option (*Browse stays*, *Save this stay*). |
 | **Listing** | Listing | Tin đăng / Chỗ ở | Host & Admin term for a property record in management/moderation views (*Manage your listings*, *Submit listing*). |
 | **Property** | Property | Chỗ ở / Bất động sản | Physical house, apartment, or villa when referring to rules, address, or onboarding (*List your property*). |
@@ -30,7 +30,7 @@ Use these standard terms across all UI copy, transactional messages, and i18n di
 
 | Concept | Preferred UI Term (EN) | Preferred UI Term (VI) | Usage Rules |
 | --- | --- | --- | --- |
-| **Service Fee** | Service fee | Phí dịch vụ | The online booking fee paid to Stayora (rate from `service_fee_rate`, used only for pricing math) to lock dates. Never render the rate as a percentage in UI — show absolute amounts only. Always clarify it is separate from rent paid at check-in. |
+| **Service Fee** | Service fee | Phí dịch vụ | The online booking fee paid to VietNomad (rate from `service_fee_rate`, used only for pricing math) to lock dates. Never render the rate as a percentage in UI — show absolute amounts only. Always clarify it is separate from rent paid at check-in. |
 | **Total Price** | Total price | Tổng chi phí | Combined total for the stay (stay rent + service fee - discounts/credits). |
 | **Payment** | Payment | Thanh toán | Gateway payment action or transaction record (VietQR / Stripe). |
 | **Refund** | Refund | Hoàn tiền | Money returned to the guest under cancellation policy or verified admin review. |
@@ -43,14 +43,5 @@ Use these standard terms across all UI copy, transactional messages, and i18n di
 
 - **BookingFlow:** Internal model name. Replace with clear explanations: *"Pay the service fee online today to reserve, and pay your host at check-in."*
 - **StayDirect:** Retired legacy model. Never reference it anywhere.
-- **Digital Nomad / Workation:** Avoid over-targeting. Stayora serves all weekly and monthly travelers.
+- **Digital Nomad / Workation:** Avoid over-targeting. VietNomad serves all weekly and monthly travelers.
 - **Work-Ready:** Use strictly for the optional database badge (`isWorkReady` / `Work-Ready badge` filter) — never as a requirement or primary brand slogan.
-
-## Brand name
-
-| Term | Use | Do not use |
-| --- | --- | --- |
-| **Stayora** | Always, in both VI and EN copy, untranslated | Stay Ora, StayOra, STAYORA (except logo/metrics), "VietNomad", "nền tảng Stayora" as a synonym for the company in every sentence |
-| **Stayora — Stay. Work. Live. Explore.** | Tagline, once per surface | Translated variants ("Ở. Làm. Sống. Khám phá."), comma-separated variants, "Stay, Work, Live & Explore" |
-| **chỗ ở** / **stay** | The listing | "khách sạn" when it is an apartment |
-| **Việt Nam** | Only for market-specific facts (cities, guides, visa, payment rails) | As a brand descriptor ("nền tảng Việt Nam") or a promise that excludes other markets |

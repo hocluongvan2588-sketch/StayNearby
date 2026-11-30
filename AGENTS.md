@@ -2,7 +2,7 @@
 
 ## 1. Content Design System Compliance (Mandatory)
 
-Before creating, updating, or translating any UI copy, microcopy, labels, buttons, empty states, error messages, confirmation dialogs, notifications, transactional emails, or SEO metadata in Stayora, you **must** read and follow the official Content Design System under `docs/content-design/`:
+Before creating, updating, or translating any UI copy, microcopy, labels, buttons, empty states, error messages, confirmation dialogs, notifications, transactional emails, or SEO metadata in VietNomad Stays, you **must** read and follow the official Content Design System under `docs/content-design/`:
 
 - `docs/content-design/BRAND_VOICE.md` — Brand positioning (`Stay · Work · Live · Explore`) and tone differences across Guest Platform, Host Console, and Admin BOS.
 - `docs/content-design/CONTENT_STYLE_GUIDE.md` — Anti-AI phrasing rules, clarity standards, Before/After examples, and dynamic/legal accuracy rules.
@@ -13,7 +13,7 @@ Before creating, updating, or translating any UI copy, microcopy, labels, button
 - `docs/content-design/CONTENT_QA_CHECKLIST.md` — Required QA checklist before completing work.
 
 ### Key Non-Negotiable Copy Rules
-1. **Do not over-index on Digital Nomads / Remote Work:** Stayora serves long-stay travelers, couples, families, business travelers, and remote workers alike. Never imply users must work remotely to stay with Stayora.
+1. **Do not over-index on Digital Nomads / Remote Work:** VietNomad serves long-stay travelers, couples, families, business travelers, and remote workers alike. Never imply users must work remotely to stay with VietNomad.
 2. **Do not expose internal system jargon to users:** Never use `BookingFlow`, `StayDirect`, or internal architecture names in Guest or Host UI copy.
 3. **Do not write AI clichés or promotional fluff:** Avoid `Unlock`, `Elevate`, `Empower`, `Seamlessly`, `Effortlessly`, `Extraordinary`, `Unforgettable`, `Ultimate`, `Curated` (as filler), `Oops!`, stacked adjectives, and repetitive subtitles.
 4. **Never hardcode dynamic pricing or policy constants:** Always pull `serviceFeeRate`, `hostCommissionRate`, `vatDiscountRate`, `premiumRewardRate`, `fxRates`, and `defaultMinNights` from `platform_settings` / `usePreferences()`.
@@ -37,9 +37,9 @@ listing detail, booking widget, Local Discovery), read
 1. **Badge Wi-Fi is the one intentional badge exception** — top-left on the
    card image, speed only, real values only; never repeat the speed below the
    image and never attach unverified claims.
-2. **Ratings have sources** — internal Stayora reviews first, Google only as
+2. **Ratings have sources** — internal VietNomad reviews first, Google only as
    a labelled fallback, never a default score.
-3. **Host-declared ≠ guest-rated ≠ Stayora-verified** Wi-Fi — three distinct
+3. **Host-declared ≠ guest-rated ≠ VietNomad-verified** Wi-Fi — three distinct
    display tiers, explained in `docs/UI_PRINCIPLES.md`.
 4. **Prices come from the pricing engine** — "7/14/21/30 đêm" labels, totals
    include fees, payment split only on detail/checkout, never on cards.

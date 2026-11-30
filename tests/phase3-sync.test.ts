@@ -91,7 +91,7 @@ describe('Phase 3 Sync: Local Discovery, CMS Storefront Content & Attribution In
       category: 'gym_yoga',
       destinationId: SEED_IDS.destinations.daNang,
       partnershipStatus: 'active',
-      perkOffer: '20% off monthly surf & yoga pass for Stayora guests',
+      perkOffer: '20% off monthly surf & yoga pass for VietNomad guests',
     });
     const pausedPartner = await createLocalPartner(actor, {
       businessName: 'Paused Cafe Partner',
@@ -154,7 +154,7 @@ describe('Phase 3 Sync: Local Discovery, CMS Storefront Content & Attribution In
       bodyEn: 'First paragraph about beaches and neighborhoods.\n\nSecond paragraph about food.',
       bodyVi: 'Đoạn một về bãi biển và khu phố.\n\nĐoạn hai về ẩm thực.',
       destinationId: SEED_IDS.destinations.daNang,
-      seoTitle: 'Da Nang Living Guide 2026 | Stayora',
+      seoTitle: 'Da Nang Living Guide 2026 | VietNomad',
       seoDescription: 'Complete guide to beaches, neighborhoods, and monthly stays in Da Nang.',
       robotsIndex: true,
       publishStartAt: pastIso,
@@ -204,7 +204,7 @@ describe('Phase 3 Sync: Local Discovery, CMS Storefront Content & Attribution In
     expect(guides.some((g) => g.slug === 'internal-draft-guide')).toBe(false);
     expect(guides.some((g) => g.slug === 'expired-guide-2025')).toBe(false);
     expect(announcements.some((a) => a.slug === 'spring-banner-2026')).toBe(true);
-    expect(bySlug?.seoTitle).toBe('Da Nang Living Guide 2026 | Stayora');
+    expect(bySlug?.seoTitle).toBe('Da Nang Living Guide 2026 | VietNomad');
     expect(indexable.some((s) => s.slug === 'living-in-da-nang-2026')).toBe(true);
     expect(indexable.some((s) => s.slug === 'spring-banner-2026')).toBe(false);
 

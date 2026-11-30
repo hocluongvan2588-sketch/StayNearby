@@ -124,7 +124,7 @@ export function CmsDocRenderer({
   };
 
   const renderNode = (node: TiptapNode, key: string): React.ReactNode => {
-    // Allow host project / Stayora domain blocks to intercept custom nodes cleanly
+    // Allow host project / VietNomad domain blocks to intercept custom nodes cleanly
     if (renderCustomBlock) {
       const custom = renderCustomBlock(node, key);
       if (custom !== null && custom !== undefined) return custom;

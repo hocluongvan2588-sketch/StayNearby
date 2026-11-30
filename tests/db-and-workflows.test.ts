@@ -57,7 +57,7 @@ afterAll(async () => {
   rmSync(tempDir, { recursive: true, force: true });
 });
 
-describe('Stayora PRD End-to-End PostgreSQL Workflows', () => {
+describe('VietNomad Stays PRD End-to-End PostgreSQL Workflows', () => {
   it('loads seeded Vietnam destinations, stays with verification media, and live stats', async () => {
     const statsRes = await dbQuery<{ stays: string; destinations: string }>(
       `SELECT

@@ -152,7 +152,7 @@ function journeyEmail(title: string, lines: string[], ctaNote?: string): string 
     <h2 style="margin:0 0 12px;font-size:20px">${title}</h2>
     ${lines.map((l) => `<p style="margin:8px 0;font-size:14px;line-height:1.5">${l}</p>`).join('')}
     ${ctaNote ? `<p style="margin:16px 0 0;font-size:13px;color:#53635D">${ctaNote}</p>` : ''}
-    <p style="margin:24px 0 0;font-size:12px;color:#8A9691">Stayora</p>
+    <p style="margin:24px 0 0;font-size:12px;color:#8A9691">VietNomad Stays</p>
   </div>`;
 }
 
@@ -404,14 +404,14 @@ export async function confirmStayCheckOut(actor: SessionUser, bookingId: string)
           : `[${b.booking_code}] Stay completed`,
       html:
         localeOf(b.guest_locale) === 'vi'
-          ? journeyEmail('Cảm ơn bạn đã lưu trú cùng Stayora', [
+          ? journeyEmail('Cảm ơn bạn đã lưu trú cùng VietNomad', [
               `Mã đặt phòng: <strong>${b.booking_code}</strong>`,
               `Chủ nhà đã xác nhận nhận lại phòng. Kỳ lưu trú được ghi nhận hoàn thành.`,
-            ], 'Hãy đánh giá chỗ ở để giúp cộng đồng Stayora.')
-          : journeyEmail('Thanks for staying with Stayora', [
+            ], 'Hãy đánh giá chỗ ở để giúp cộng đồng VietNomad.')
+          : journeyEmail('Thanks for staying with VietNomad', [
               `Booking: <strong>${b.booking_code}</strong>`,
               `The host has received the property back. Your stay is recorded as completed.`,
-            ], 'Please consider reviewing the stay to help the Stayora community.'),
+            ], 'Please consider reviewing the stay to help the VietNomad community.'),
       payload: { bookingCode: b.booking_code, stayStatus: 'checked_out' },
     }));
 
@@ -489,12 +489,12 @@ export async function reportNoShow(
           ? journeyEmail('Không ghi nhận bạn nhận phòng', [
               `Mã đặt phòng: <strong>${b.booking_code}</strong>`,
               `Chủ nhà báo không ghi nhận khách nhận phòng theo lịch ${toIsoDate(b.check_in)}.`,
-              `Nếu bạn cần hỗ trợ hoặc cho rằng có sự hiểu lầm, hãy liên hệ Stayora ngay.`,
+              `Nếu bạn cần hỗ trợ hoặc cho rằng có sự hiểu lầm, hãy liên hệ VietNomad ngay.`,
             ])
           : journeyEmail('No-show recorded for your booking', [
               `Booking: <strong>${b.booking_code}</strong>`,
               `The host reported that the stay did not begin on ${toIsoDate(b.check_in)}.`,
-              `If this is a misunderstanding or you need help, contact Stayora right away.`,
+              `If this is a misunderstanding or you need help, contact VietNomad right away.`,
             ]),
       payload: { bookingCode: b.booking_code, stayStatus: 'no_show' },
     }));

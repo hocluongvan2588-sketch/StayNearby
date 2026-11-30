@@ -98,7 +98,7 @@ export async function recordErrorEvent(input: ErrorEventInput): Promise<void> {
 
     if (firstInWindow) {
       await postAlert({
-        text: `[Stayora ${input.level ?? 'error'}] ${input.source}: ${message}`,
+        text: `[VietNomad ${input.level ?? 'error'}] ${input.source}: ${message}`,
         route: input.route ?? null,
         code: input.code ?? null,
         fingerprint,

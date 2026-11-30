@@ -100,8 +100,8 @@ export function SubmitEventForm({
         </p>
         <p className="text-sm leading-relaxed text-[#53635D]">
           {isVi
-            ? 'Stayora sẽ kiểm duyệt thông tin trước khi xuất bản. Chúng tôi có thể liên hệ qua email bạn đã cung cấp nếu cần bổ sung chi tiết.'
-            : 'Stayora will review the details before publishing. We may email you if anything needs to be clarified.'}
+            ? 'VietNomad sẽ kiểm duyệt thông tin trước khi xuất bản. Chúng tôi có thể liên hệ qua email bạn đã cung cấp nếu cần bổ sung chi tiết.'
+            : 'VietNomad will review the details before publishing. We may email you if anything needs to be clarified.'}
         </p>
         <Link href="/community" className="text-sm font-semibold text-[#164E3F] hover:underline">
           {isVi ? '← Về Cộng đồng' : '← Back to Community'}

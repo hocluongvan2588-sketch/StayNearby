@@ -3,7 +3,7 @@ import { AppError } from './errors';
 /**
  * Business Rules — single source of truth for stay-length policy.
  *
- * Launch policy (Stayora):
+ * Launch policy (VietNomad):
  * - Database & pricing engine support stays from 1 night up (technical bounds only).
  * - Platform Settings default minimum stay is 7 nights; admins can raise the
  *   platform-wide limit from BOS without code changes or migrations.

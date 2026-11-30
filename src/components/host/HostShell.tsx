@@ -200,7 +200,7 @@ export function HostShell({
             {!collapsed && (
               <div className="min-w-0 leading-tight">
                 <div className="font-serif-display truncate text-base font-semibold text-[#164E3F]">
-                  Stayora
+                  VietNomad
                 </div>
                 <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#53635D]">
                   Host Console

@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { BRAND } from '@/lib/brand';
 import { useEffect, useRef, useState } from 'react';
 import {
   Building2,
@@ -113,10 +112,10 @@ export function SiteHeader({
           </span>
           <div className="leading-tight whitespace-nowrap">
             <span className="font-serif-display block text-lg font-semibold tracking-tight text-[#164E3F]">
-              {BRAND.name}
+              VietNomad
             </span>
-            <span className="block text-[8px] font-semibold uppercase tracking-[0.12em] text-[#53635D] xl:text-[8.5px] xl:tracking-[0.14em]">
-              {BRAND.lockup}
+            <span className="block text-[9px] font-semibold uppercase tracking-[0.18em] text-[#53635D]">
+              Vietnam Stays
             </span>
           </div>
         </Link>

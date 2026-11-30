@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
       const altEn = String(formData.get('altEn') ?? '');
       const altVi = String(formData.get('altVi') ?? '');
       const credit = String(formData.get('credit') ?? '');
-      const license = String(formData.get('license') ?? 'Stayora Editorial');
+      const license = String(formData.get('license') ?? 'VietNomad Editorial');
 
       const created = [];
       for (const file of files) {

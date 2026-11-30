@@ -47,7 +47,7 @@ export function AdminAccessWall({
     <div className="flex min-h-[80vh] items-center justify-center px-4 py-12">
       <div className="w-full max-w-md rounded-xl border border-[#E5DFD3] bg-white p-7 text-center">
         <div className="inline-flex items-center rounded border border-[#E5DFD3] bg-[#FAF8F3] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#C25E28]">
-          Stayora BOS
+          VietNomad BOS
         </div>
         <h1 className="mt-3 text-lg font-semibold text-[#17221E]">
           {reason === 'forbidden'
@@ -59,7 +59,7 @@ export function AdminAccessWall({
             ? `Your role does not grant access to this module (${email ?? 'staff'}). Contact your Super Admin if you need permissions updated.`
             : email
               ? `Signed in as ${email}. Please switch to an internal administrator account.`
-              : 'Sign in with your Stayora BOS team account to continue.'}
+              : 'Sign in with your VietNomad BOS team account to continue.'}
         </p>
         <div className="mt-5 flex justify-center gap-2">
           {reason === 'unauthenticated' ? (

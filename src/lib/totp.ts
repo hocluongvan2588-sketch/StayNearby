@@ -93,7 +93,7 @@ export function totpProvisioningUri(params: {
   account: string;
   issuer?: string;
 }): string {
-  const issuer = params.issuer ?? 'Stayora';
+  const issuer = params.issuer ?? 'VietNomad Stays';
   const label = encodeURIComponent(`${issuer}:${params.account}`);
   const query = new URLSearchParams({
     secret: params.secret,

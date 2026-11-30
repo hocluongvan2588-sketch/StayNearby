@@ -20,8 +20,8 @@ const RULES: ErrorCopyRule[] = [
   // — Minimum stay (MICROCOPY §4) —
   {
     test: /^Selected dates require a minimum stay of (\d+) nights\.$/,
-    vi: (m) => `Thời gian ở tối thiểu trên Stayora là ${m[1]} đêm.`,
-    en: (m) => `Stays on Stayora require at least ${m[1]} nights.`,
+    vi: (m) => `Thời gian ở tối thiểu trên VietNomad là ${m[1]} đêm.`,
+    en: (m) => `Stays on VietNomad require at least ${m[1]} nights.`,
   },
   // — Promotions (MICROCOPY §4) —
   {

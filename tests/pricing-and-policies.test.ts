@@ -165,7 +165,7 @@ describe('NomadStays Three-Window Cancellation Policy & PaidOnline Basis', () =>
       compare30Vnd: 23_000_000,
       extraNightVnd: 610_000,
     };
-    // Stayora-funded promo reduces platform fee only; host payout stays 100%
+    // VietNomad-funded promo reduces platform fee only; host payout stays 100%
     const vnPromo = calculateStayQuote({
       pkg: testPkg,
       nights: 30,

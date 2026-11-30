@@ -9,7 +9,7 @@ import { listCmsCategories } from '@/modules/cms-vietnomad';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Long-Stay & Living Guides in Vietnam',
+  title: 'Long-Stay & Living Guides in Vietnam | VietNomad Stays',
   description:
     'Neighborhood guides, arrival checklists, remote-work internet notes, and verified living advice across Da Nang, Hoi An, Hanoi, and Ho Chi Minh City.',
 };
@@ -57,8 +57,8 @@ export default async function GuidesIndexPage({
         </h1>
         <p className="max-w-2xl text-sm text-[#53635D]">
           {isVi
-            ? 'Hướng dẫn từng khu vực, bài kiểm tra Wi-Fi thực tế, mẹo sinh hoạt và giải đáp chi tiết từ đội ngũ Stayora.'
-            : 'Neighborhood guides, arrival checklists, internet notes, and city tips curated by the Stayora team.'}
+            ? 'Hướng dẫn từng khu vực, bài kiểm tra Wi-Fi thực tế, mẹo sinh hoạt và giải đáp chi tiết từ đội ngũ VietNomad.'
+            : 'Neighborhood guides, arrival checklists, internet notes, and city tips curated by the VietNomad team.'}
         </p>
       </div>
 

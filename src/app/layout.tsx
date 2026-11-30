@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import { BRAND, BRAND_TITLE } from '@/lib/brand';
 import { getConfig } from '@/lib/config';
 import { robotsMetadata } from '@/lib/seo';
 import { getCurrentUser } from '@/lib/auth/session';
@@ -16,28 +15,9 @@ const config = getConfig();
 
 export const metadata: Metadata = {
   metadataBase: new URL(config.appBaseUrl),
-  title: {
-    default: BRAND_TITLE,
-    template: `%s · ${BRAND.name}`,
-  },
-  applicationName: BRAND.name,
+  title: 'VietNomad Stays | Weekly & Monthly Stays in Vietnam',
   description:
-    'Weekly and monthly stays for people living and working away from home. Transparent pricing, real neighbourhoods and workspaces — starting in Vietnam.',
-  keywords: ['monthly stays', 'long stay apartments', 'workation', 'remote work housing', 'Vietnam'],
-  openGraph: {
-    type: 'website',
-    siteName: BRAND.name,
-    title: BRAND_TITLE,
-    description:
-      'Weekly and monthly stays for people living and working away from home. Starting in Vietnam.',
-    locale: 'vi_VN',
-    alternateLocale: ['en_US'],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: BRAND_TITLE,
-    description: 'Weekly and monthly stays for people living and working away from home.',
-  },
+    'Book weekly and monthly apartments, villas, and boutique stays across Vietnam. Transparent pricing, local neighborhoods, and workspaces when you need them.',
   // Pre-launch the site is served from a hosting URL: keep crawlers out.
   robots: robotsMetadata(config),
 };

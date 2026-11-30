@@ -4,9 +4,9 @@
  * wifi_status on stays is the single source of truth:
  *   not_updated      — nothing provided yet (all Wi-Fi fields NULL)
  *   host_declared    — host entered values manually (no platform measurement)
- *   platform_measured— recorded by the Stayora speed-test tool (Phase B)
+ *   platform_measured— recorded by the VietNomad speed-test tool (Phase B)
  *   reverify_pending — previously verified data changed; awaiting re-review
- *   verified         — Stayora confirmed (never set by the host)
+ *   verified         — VietNomad confirmed (never set by the host)
  */
 
 export const WIFI_STATUSES = [
@@ -152,11 +152,11 @@ export function wifiStatusLabel(status: WifiStatus, isVi: boolean): string {
     case 'host_declared':
       return isVi ? 'Chủ nhà khai báo' : 'Host declared';
     case 'platform_measured':
-      return isVi ? 'Đo trên nền tảng Stayora' : 'Measured on Stayora';
+      return isVi ? 'Đo trên nền tảng VietNomad' : 'Measured on VietNomad';
     case 'reverify_pending':
       return isVi ? 'Chờ xác minh lại' : 'Awaiting re-verification';
     case 'verified':
-      return isVi ? 'Đã Stayora xác minh' : 'Verified by Stayora';
+      return isVi ? 'Đã VietNomad xác minh' : 'Verified by VietNomad';
     case 'not_updated':
     default:
       return isVi ? 'Chưa cập nhật' : 'Not updated';

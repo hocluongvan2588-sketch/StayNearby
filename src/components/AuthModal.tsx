@@ -174,7 +174,7 @@ export function AuthModal({
               V
             </span>
             <span className="font-serif-display text-lg font-semibold text-[#17221E]">
-              Stayora
+              VietNomad
             </span>
           </div>
 
@@ -313,8 +313,8 @@ export function AuthModal({
 
           <p className="mt-4 text-center text-[11px] leading-relaxed text-[#8A9691]">
             {isVi
-              ? 'Thông tin của bạn được dùng để đăng nhập vào Stayora, quản lý đặt chỗ và không chia sẻ cho bên thứ ba.'
-              : 'Your information is used to sign in to Stayora and manage bookings; it is never shared with third parties.'}
+              ? 'Thông tin của bạn được dùng để đăng nhập vào VietNomad, quản lý đặt chỗ và không chia sẻ cho bên thứ ba.'
+              : 'Your information is used to sign in to VietNomad and manage bookings; it is never shared with third parties.'}
           </p>
         </div>
       </div>

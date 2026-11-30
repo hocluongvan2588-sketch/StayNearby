@@ -84,7 +84,7 @@ export function AiAssistantPanel({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 font-semibold text-[#0F392E]">
             <Sparkles className="h-3.5 w-3.5" />
-            Stayora AI Gateway
+            VietNomad AI Gateway
           </div>
           <Link
             href="/admin/growth/content/settings"
@@ -144,7 +144,7 @@ export function AiAssistantPanel({
             className="h-8 w-full rounded-lg border border-[#E5DFD3] bg-white px-2 text-xs"
           >
             <option value="rewrite">Improve Clarity & Flow</option>
-            <option value="tone_editorial">Align with Stayora Editorial Tone</option>
+            <option value="tone_editorial">Align with VietNomad Editorial Tone</option>
             <option value="shorten">Make More Concise</option>
             <option value="expand">Expand with Practical Details</option>
             <option value="seo_clarity">Optimize Paragraph for SEO</option>
@@ -230,7 +230,7 @@ export function AiAssistantPanel({
       )}
 
       <p className="text-[10px] leading-relaxed text-[#53635D]">
-        Grounded in verified Stayora Destinations, Local Discovery places, and Live Stays. AI never applies edits automatically without your confirmation.
+        Grounded in verified VietNomad Destinations, Local Discovery places, and Live Stays. AI never applies edits automatically without your confirmation.
       </p>
     </div>
   );
