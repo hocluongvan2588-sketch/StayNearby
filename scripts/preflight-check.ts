@@ -66,6 +66,16 @@ function checkEnv() {
     gateway ? 'PASS' : 'WARN',
     gateway ? 'live-capable gateway configured' : 'sandbox mode only — production payments not live',
   );
+
+  // Pre-launch a hosting URL is the expected origin; the only thing that must
+  // never happen is indexing it. WARN (not FAIL) so the gate still passes.
+  add(
+    'seo: indexing',
+    cfg.siteIndexable ? 'PASS' : 'WARN',
+    cfg.siteIndexable
+      ? `indexable at ${cfg.appBaseUrl}`
+      : `noindex — preview mode at ${cfg.appBaseUrl} (set NEXT_PUBLIC_SITE_ENV=live after launch)`,
+  );
 }
 
 async function checkMigrations() {

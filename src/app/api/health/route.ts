@@ -28,6 +28,11 @@ export async function GET() {
       brandName: cfg.brandName,
       dbMode: cfg.databaseUrl ? 'postgres' : 'pglite',
       schema: 'migrated',
+      // Which face this deployment shows: `preview` = noindex, temporary URL;
+      // `live` = the real domain. Payments stay sandbox until provider keys land.
+      siteEnv: cfg.siteEnv,
+      indexable: cfg.siteIndexable,
+      paymentGateway: cfg.stripeSecretKey || cfg.vietqrAccountNo ? 'configured' : 'sandbox',
       liveStays: Number(stays.rows[0]?.count ?? 0),
       checkedAt: new Date().toISOString(),
     });
