@@ -117,19 +117,54 @@ async function checkRls() {
     `${total - without}/${total} tables protected (RLS enabled)`,
   );
 
-  const role = await dbQuery<{ current_user: string; superuser: boolean; bypassrls: boolean }>(
-    `SELECT current_user, r.rolsuper AS superuser, r.rolbypassrls AS bypassrls
+  const role = await dbQuery<{
+    current_user: string;
+    superuser: boolean;
+    bypassrls: boolean;
+    createdb: boolean;
+    createrole: boolean;
+  }>(
+    `SELECT current_user, r.rolsuper AS superuser, r.rolbypassrls AS bypassrls,
+            r.rolcreatedb AS createdb, r.rolcreaterole AS createrole
      FROM pg_roles r WHERE r.rolname = current_user`,
   );
   const row = role.rows[0];
-  const privileged = Boolean(row && (row.superuser || row.bypassrls));
+  // BYPASSRLS is *expected* for the backend role: the app is the only DB client
+  // and enforces authorization itself, while the zero-policy RLS blocks
+  // Supabase's anon/authenticated API. Superuser / CREATEDB / CREATEROLE are not.
+  const tooPowerful = Boolean(row && (row.superuser || row.createdb || row.createrole));
   add(
     'db: application role',
-    privileged ? (isProdTarget ? 'FAIL' : 'WARN') : 'PASS',
+    tooPowerful ? (isProdTarget ? 'FAIL' : 'WARN') : 'PASS',
     row
-      ? `${row.current_user} (superuser=${row.superuser}, bypassrls=${row.bypassrls})` +
-        (privileged ? ' · use the least-privilege app_rw role, not postgres' : '')
+      ? `${row.current_user} (superuser=${row.superuser}, createdb=${row.createdb}, ` +
+        `createrole=${row.createrole}, bypassrls=${row.bypassrls})` +
+        (tooPowerful ? ' · use the least-privilege app_rw role, not postgres' : '')
       : 'role unknown — verify the DATABASE_URL user',
+  );
+
+  // A role that neither owns the table nor bypasses RLS, on a table whose RLS
+  // has no policy for it, reads zero rows and gets rejected on writes — the app
+  // looks empty instead of failing loudly.
+  const blind = await dbQuery<{ count: number }>(
+    `SELECT COUNT(*)::int AS count
+     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity
+       AND pg_get_userbyid(c.relowner) <> current_user
+       AND NOT EXISTS (
+         SELECT 1 FROM pg_policies p
+         WHERE p.schemaname = 'public' AND p.tablename = c.relname
+           AND (current_user = ANY(p.roles) OR 'public' = ANY(p.roles))
+       )`,
+  );
+  const blindCount = blind.rows[0]?.count ?? 0;
+  add(
+    'db: rls readable by app role',
+    blindCount === 0 ? 'PASS' : 'FAIL',
+    blindCount === 0
+      ? 'every RLS table is readable by the connected role'
+      : `${blindCount} table(s) have RLS without a policy for this role — queries return 0 rows. ` +
+        'Connect as the owner, or `ALTER ROLE app_rw BYPASSRLS` (see docs/staging/02-app-role.sql).',
   );
 }
 
