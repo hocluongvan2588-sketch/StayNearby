@@ -38,14 +38,12 @@ export default async function DealsPage() {
           {isVi ? 'Ưu đãi lưu trú 1 tháng' : 'Monthly Deals'}
         </span>
         <h1 className="text-[30px] font-semibold tracking-tight text-[#17221E] sm:text-[36px]">
-          {isVi
-            ? 'Thuê trọn 1 tháng tại Việt Nam, ưu đãi nhiều nhất xếp trước'
-            : 'Month-long stays across Vietnam, sorted by biggest savings'}
+          {isVi ? 'Chỗ ở theo tháng' : 'Monthly stays'}
         </h1>
         <p className="text-sm text-[#53635D]">
           {isVi
-            ? 'Mỗi chỗ ở dưới đây đều hiển thị giá kỳ 30 đêm.'
-            : 'Every stay below shows its 30-night price.'}
+            ? 'Giá hiển thị cho 30 đêm, mức giảm lớn nhất xếp trước.'
+            : 'Prices are for 30 nights, biggest savings first.'}
         </p>
       </div>
 
@@ -54,7 +52,7 @@ export default async function DealsPage() {
           <div className="mb-4 flex items-center gap-2">
             <Tag className="h-4 w-4 text-[#C25E28]" />
             <h2 className="text-lg font-semibold text-[#17221E]">
-              {isVi ? 'Mã ưu đãi đang mở áp dụng' : 'Active Public Promo Codes'}
+              {isVi ? 'Mã ưu đãi' : 'Promo codes'}
             </h2>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

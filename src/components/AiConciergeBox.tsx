@@ -66,8 +66,8 @@ export function AiConciergeBox({ isAuthenticated }: { isAuthenticated: boolean }
           </h2>
           <p className="text-sm leading-relaxed text-[#CDE0D9]">
             {isVi
-              ? 'Gợi ý ngay chỗ ở còn phòng phù hợp theo thành phố, ngân sách, khu phố và tiện nghi sống.'
-              : 'Instantly surface open stays matching your city, budget, neighborhood vibe, and home comforts.'}
+              ? 'Tìm chỗ ở còn trống theo thành phố, ngân sách, khu phố và tiện nghi.'
+              : 'Find open stays by city, budget, neighborhood and amenities.'}
           </p>
         </div>
 

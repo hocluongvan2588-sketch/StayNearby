@@ -11,10 +11,6 @@ import { usePreferences } from './PreferencesProvider';
 export function MembershipUpgradeClient({ user }: { user: SessionUser | null }) {
   const { locale, premiumRewardPct } = usePreferences();
   const isVi = locale === 'vi';
-  // Annual spend that earns the €99 fee back at the current reward rate
-  // (e.g. 4% => €2,475). Derived from config so the claim never goes stale.
-  const breakEvenEur = Math.round(99 / Math.max(1, premiumRewardPct) * 100);
-
   const [vatTaxId, setVatTaxId] = useState(user?.vatTaxId ?? '');
   const [done, setDone] = useState(user?.membershipTier === 'premium');
 
@@ -28,13 +24,13 @@ export function MembershipUpgradeClient({ user }: { user: SessionUser | null }) 
           </span>
           <h1 className="text-3xl font-semibold leading-tight sm:text-4xl">
             {isVi
-              ? `Nhận lại ${premiumRewardPct}% tiền thưởng và xuất hóa đơn miễn VAT.`
-              : `Earn ${premiumRewardPct}% credit back and get VAT-free invoices.`}
+              ? `Hoàn ${premiumRewardPct}% mỗi lần đặt chỗ và xuất hóa đơn miễn VAT.`
+              : `${premiumRewardPct}% back on every booking, plus VAT-free invoices.`}
           </h1>
           <p className="text-sm leading-relaxed text-[#DCECE5]">
             {isVi
-              ? `Chi phí dưới 2 EUR mỗi tuần. Chi tiêu khoảng ${breakEvenEur.toLocaleString('vi-VN')} EUR mỗi năm, tương đương 3 đến 4 kỳ lưu trú dài, là đủ hoàn lại toàn bộ phí hội viên.`
-              : `Costs under €2 a week. Around €${breakEvenEur.toLocaleString('en-US')} of bookings a year, across three or four long stays, earns back the entire annual fee.`}
+              ? 'Áp dụng cho mọi chỗ ở trên Stayora. Nhập mã số thuế khi đăng ký để nhận hóa đơn miễn VAT.'
+              : 'Applies to every stay on Stayora. Add a tax ID to get VAT-free invoices.'}
           </p>
         </div>
 
@@ -85,8 +81,8 @@ export function MembershipUpgradeClient({ user }: { user: SessionUser | null }) 
                   title={isVi ? 'Thanh toán thẻ hội viên 1 năm' : 'Pay 1-year Nomad Pass'}
                   subtitle={
                     isVi
-                      ? `Nhận ngay ưu đãi hoàn ${premiumRewardPct}% tiền thưởng và xuất hóa đơn miễn VAT.`
-                      : `Get ${premiumRewardPct}% stay credit and VAT-free invoices right away.`
+                      ? `Bao gồm hoàn ${premiumRewardPct}% mỗi lượt đặt và hóa đơn miễn VAT.`
+                      : `Includes ${premiumRewardPct}% back on every booking and VAT-free invoices.`
                   }
                   onPaid={() => {
                     setDone(true);
@@ -118,7 +114,7 @@ export function MembershipUpgradeClient({ user }: { user: SessionUser | null }) 
           <tbody className="divide-y divide-[#E5DFD3]">
             {[
               [isVi ? 'Đặt phòng trực tuyến' : 'Book stays online', true, true],
-              [isVi ? `Hoàn ${premiumRewardPct}% tiền thưởng cho mỗi đặt phòng` : `Earn ${premiumRewardPct}% reward credit on Stayora stays`, false, true],
+              [isVi ? `Hoàn ${premiumRewardPct}% cho mỗi lượt đặt` : `Earn ${premiumRewardPct}% back on every booking`, false, true],
               [isVi ? 'Xuất hóa đơn miễn VAT khi có mã số thuế' : 'VAT-free business invoicing with Tax ID', false, true],
               [isVi ? 'Nhận thông báo sớm chỗ ở giảm giá theo tháng' : 'Early access to monthly price drops', false, true],
               [isVi ? 'Lưu chỗ ở và so sánh tốc độ Wi-Fi' : 'Save stays and compare Wi-Fi speeds', true, true],

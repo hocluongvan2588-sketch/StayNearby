@@ -48,17 +48,17 @@ export default async function GuidesIndexPage({
       <div className="space-y-3">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E7F1EC] px-3 py-1 text-xs font-semibold text-[#164E3F]">
           <BookOpen className="h-3.5 w-3.5" />
-          {isVi ? 'Cẩm nang & Câu chuyện địa phương' : 'Guides & Local Stories'}
+          {isVi ? 'Cẩm nang' : 'Guides'}
         </span>
         <h1 className="text-3xl font-semibold tracking-tight text-[#17221E] sm:text-4xl">
           {isVi
-            ? 'Cẩm nang lưu trú dài ngày tại Việt Nam'
-            : 'Long-Stay & Living Guides in Vietnam'}
+            ? 'Cẩm nang sống và làm việc tại Việt Nam'
+            : 'Living and working guides in Vietnam'}
         </h1>
         <p className="max-w-2xl text-sm text-[#53635D]">
           {isVi
-            ? 'Hướng dẫn từng khu vực, bài kiểm tra Wi-Fi thực tế, mẹo sinh hoạt và giải đáp chi tiết từ đội ngũ Stayora.'
-            : 'Neighborhood guides, arrival checklists, internet notes, and city tips curated by the Stayora team.'}
+            ? 'Hướng dẫn theo thành phố và khu phố: nơi ở, đi lại, internet và chi phí sinh hoạt.'
+            : 'City and neighbourhood guides: where to stay, getting around, internet and living costs.'}
         </p>
       </div>
 

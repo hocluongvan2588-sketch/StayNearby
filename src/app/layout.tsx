@@ -22,21 +22,21 @@ export const metadata: Metadata = {
   },
   applicationName: BRAND.name,
   description:
-    'Weekly and monthly stays for people living and working away from home. Transparent pricing, real neighbourhoods and workspaces — starting in Vietnam.',
+    'Weekly and monthly stays in Vietnam: apartments, houses and coliving with Wi-Fi and a desk. Prices shown for 7 and 30 nights.',
   keywords: ['monthly stays', 'long stay apartments', 'workation', 'remote work housing', 'Vietnam'],
   openGraph: {
     type: 'website',
     siteName: BRAND.name,
     title: BRAND_TITLE,
     description:
-      'Weekly and monthly stays for people living and working away from home. Starting in Vietnam.',
+      'Weekly and monthly stays in Vietnam: apartments, houses and coliving with Wi-Fi and a desk.',
     locale: 'vi_VN',
     alternateLocale: ['en_US'],
   },
   twitter: {
     card: 'summary_large_image',
     title: BRAND_TITLE,
-    description: 'Weekly and monthly stays for people living and working away from home.',
+    description: 'Weekly and monthly stays in Vietnam.',
   },
   // Pre-launch the site is served from a hosting URL: keep crawlers out.
   robots: robotsMetadata(config),
