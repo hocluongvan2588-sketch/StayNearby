@@ -79,6 +79,21 @@ function checkEnv() {
     gateway ? 'live-capable gateway configured' : 'sandbox mode only — production payments not live',
   );
 
+  // A hosting-fallback origin keeps the site up but is never the canonical URL
+  // we want in sitemaps, Stripe returns or OAuth callbacks — FAIL in production
+  // so a forgotten variable cannot hide behind a working-looking deploy.
+  add(
+    'secrets: public app URL',
+    cfg.appBaseUrlSource === 'env' ? 'PASS' : isProdTarget ? 'FAIL' : 'WARN',
+    cfg.appBaseUrlSource === 'env'
+      ? `NEXT_PUBLIC_APP_URL=${cfg.appBaseUrl}`
+      : `NEXT_PUBLIC_APP_URL is not set — running on the ${
+          cfg.appBaseUrlSource === 'hosting-fallback'
+            ? `deployment origin "${cfg.appBaseUrl}"`
+            : 'localhost default'
+        }; canonical links, sitemap, payment returns and OAuth callbacks all use it`,
+  );
+
   // Pre-launch a hosting URL is the expected origin; the only thing that must
   // never happen is indexing it. WARN (not FAIL) so the gate still passes.
   add(

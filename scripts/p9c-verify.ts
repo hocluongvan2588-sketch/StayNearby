@@ -473,6 +473,10 @@ async function main() {
     );
 
     delete process.env.NEXT_PUBLIC_APP_URL;
+    // The Vercel deployment origin is a legitimate fallback; this proof is about
+    // the fail-closed path, so pin the runtime to "not Vercel".
+    delete process.env.VERCEL;
+    delete process.env.VERCEL_URL;
     let missingUrlBlocked = false;
     try {
       getConfig();
