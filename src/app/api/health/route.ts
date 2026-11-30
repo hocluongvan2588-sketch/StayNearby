@@ -26,6 +26,10 @@ export async function GET() {
     return okJson({
       status: 'ok',
       brandName: cfg.brandName,
+      // Which origin the app believes it is served from, and whether it was
+      // configured (`env`) or guessed from the hosting runtime (`hosting-fallback`).
+      appBaseUrl: cfg.appBaseUrl,
+      appBaseUrlSource: cfg.appBaseUrlSource,
       dbMode: cfg.databaseUrl ? 'postgres' : 'pglite',
       schema: 'migrated',
       // Which face this deployment shows: `preview` = noindex, temporary URL;

@@ -362,6 +362,10 @@ describe('P9B P1-09 / P1-10 — no invented contacts, no localhost in production
     (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
     delete process.env.NEXT_PUBLIC_APP_URL;
     delete process.env.NEXT_PHASE;
+    // On Vercel the deployment origin is used instead of throwing; this test is
+    // about the fail-closed path, so make sure we are not on Vercel.
+    delete process.env.VERCEL;
+    delete process.env.VERCEL_URL;
     process.env.AUTH_SECRET = 'G'.repeat(48);
     try {
       expect(assertAuthSecretReady).toBeTypeOf('function');

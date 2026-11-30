@@ -6,6 +6,13 @@ import path from 'node:path';
 export interface AppConfig {
   brandName: string;
   appBaseUrl: string;
+  /**
+   * Where `appBaseUrl` came from — `env` = `NEXT_PUBLIC_APP_URL` is set,
+   * `hosting-fallback` = the variable was missing and the runtime (Vercel)
+   * supplied its own deployment origin, `dev-default` = localhost outside
+   * production. Anything but `env` is a deployment bug worth fixing.
+   */
+  appBaseUrlSource: AppBaseUrlSource;
   databaseUrl: string;
   pgliteDataDir: string;
   authSecret: string;
@@ -113,30 +120,88 @@ function resolveAuthSecret(isProduction: boolean): string {
 }
 
 /**
+ * Where `appBaseUrl` came from. `/api/health` and `preflight-check.ts` report it
+ * so a deployment running on the fallback is obvious instead of silent.
+ */
+export type AppBaseUrlSource = 'env' | 'hosting-fallback' | 'dev-default';
+
+interface ResolvedAppBaseUrl {
+  url: string;
+  source: AppBaseUrlSource;
+}
+
+/**
+ * The origin Vercel is serving this deployment from (`project-git-branch-scope.vercel.app`).
+ *
+ * `VERCEL_URL` wins over `VERCEL_PROJECT_PRODUCTION_URL` on purpose: payment and
+ * OAuth redirects must land on the origin the guest is actually on, because the
+ * session cookie is scoped to that host. Redirecting a preview-deployment guest
+ * to the production alias would drop their session mid-checkout.
+ */
+function resolveVercelOrigin(isVercel: boolean): string {
+  if (!isVercel) return '';
+  const host = (process.env.VERCEL_URL || '')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  // A bare hostname with no dot is not something we can build a canonical URL from.
+  if (!host || !host.includes('.') || /\s/.test(host)) return '';
+  return `https://${host}`;
+}
+
+let appUrlFallbackWarned = false;
+
+/**
  * Public base URL — P9B P1-10.
  *
  * Production has no localhost fallback: a missing/wrong value would emit
  * `http://localhost:3000` in the sitemap and send Stripe redirects to a machine
  * that does not exist. `next build` is exempt because it prerenders in
  * production mode on a machine that legitimately has no public URL.
+ *
+ * The one exception is a runtime that already knows its own public origin
+ * (Vercel). There, a forgotten variable degrades to the deployment URL instead
+ * of 500ing every page — same philosophy as `SITE_ENV`: misconfiguration stays
+ * on the safe side, it does not take the site down. The fallback origin is a
+ * hosting URL, so `resolveSiteEnv()` keeps the site on `preview` (noindex) and a
+ * temporary URL can never reach Google. It is still loud: one `console.error`,
+ * `appBaseUrlSource: 'hosting-fallback'` in `/api/health`, and a FAIL in the
+ * production preflight. Anywhere else (Docker, Cloud Run, a VPS) the origin is
+ * unknowable, so it fails closed as before.
  */
-function resolveAppBaseUrl(isProduction: boolean): string {
+function resolveAppBaseUrl(isProduction: boolean, isVercel: boolean): ResolvedAppBaseUrl {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
   const isBuildPhase = process.env.NEXT_PHASE === 'phase-production-build';
+  const enforce = isProduction && !isBuildPhase;
   if (!configured) {
-    if (isProduction && !isBuildPhase) {
+    if (enforce) {
+      const hostingOrigin = resolveVercelOrigin(isVercel);
+      if (hostingOrigin) {
+        if (!appUrlFallbackWarned) {
+          appUrlFallbackWarned = true;
+          console.error(
+            `[config] NEXT_PUBLIC_APP_URL is missing; using the deployment origin "${hostingOrigin}" instead. ` +
+              `The site stays on preview (noindex). Set NEXT_PUBLIC_APP_URL and redeploy: sitemap, canonical links, ` +
+              `payment return URLs and OAuth callbacks are all built from it.`,
+          );
+        }
+        return { url: hostingOrigin, source: 'hosting-fallback' };
+      }
       throw new Error(
-        'NEXT_PUBLIC_APP_URL is required in production (e.g. https://vietnomad.com). Refusing to serve pages with localhost links.',
+        'NEXT_PUBLIC_APP_URL is required in production (e.g. https://vietnomad.com). Refusing to serve pages with localhost links. ' +
+          'Set it in the runtime environment: Vercel → Settings → Environment Variables (Production + Preview) → Redeploy; ' +
+          'Docker/Cloud Run → pass -e NEXT_PUBLIC_APP_URL=... when the container runs, not only at build time; ' +
+          'local `next start` → put it in .env.local.',
       );
     }
-    return 'http://localhost:3000';
+    return { url: 'http://localhost:3000', source: 'dev-default' };
   }
-  if (isProduction && !isBuildPhase && !/^https:\/\//i.test(configured)) {
+  if (enforce && !/^https:\/\//i.test(configured)) {
     throw new Error(
       `NEXT_PUBLIC_APP_URL must be an https URL in production (got "${configured.slice(0, 60)}").`,
     );
   }
-  return configured.replace(/\/+$/, '');
+  return { url: configured.replace(/\/+$/, ''), source: 'env' };
 }
 
 /** Admin MFA is on by default in production; `ADMIN_MFA_REQUIRED=0` is a documented opt-out. */
@@ -290,12 +355,14 @@ export function getConfig(): AppConfig {
       : path.join(process.cwd(), '.data', 'uploads');
 
   const isProduction = process.env.NODE_ENV === 'production';
-  const appBaseUrl = resolveAppBaseUrl(isProduction);
+  const resolvedAppBaseUrl = resolveAppBaseUrl(isProduction, isVercel);
+  const appBaseUrl = resolvedAppBaseUrl.url;
   const siteEnv = resolveSiteEnv(appBaseUrl);
 
   const config: AppConfig = {
     brandName: 'VietNomad Stays',
     appBaseUrl,
+    appBaseUrlSource: resolvedAppBaseUrl.source,
     siteEnv,
     siteIndexable: siteEnv === 'live',
     databaseUrl,
