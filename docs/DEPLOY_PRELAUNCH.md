@@ -60,6 +60,30 @@ Production và Preview**, vì `NEXT_PUBLIC_*` được nhúng vào bundle **lúc
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | tuỳ chọn | trống ⇒ email chỉ ghi DB |
 | `NEXT_PUBLIC_CONCIERGE_WHATSAPP` | tuỳ chọn | trống ⇒ ẩn nút liên hệ (P1-09, đừng điền số placeholder) |
 
+### 2b. Lấy `DATABASE_URL` thật từ Supabase
+
+1. Supabase → project → **Connect** (góc trên phải) → tab **Transaction pooler**
+   (cổng **6543**, dùng cho serverless; *Direct connection* 5432 sẽ làm cạn
+   connection khi Vercel scale).
+2. Copy URI, dạng:
+   `postgresql://postgres.<project-ref>:<PASSWORD>@aws-0-<region>.pooler.supabase.com:6543/postgres?pgbouncer=true`
+3. Thay `<PASSWORD>` bằng mật khẩu DB thật, **URL-encode** ký tự đặc biệt:
+   `@` → `%40`, `#` → `%23`, `:` → `%3A`, `/` → `%2F`. Sai bước này sẽ ra lỗi
+   `TypeError: Invalid URL` hoặc `password authentication failed`.
+4. Thêm `&sslmode=require` nếu URI chưa có.
+5. Dán **nguyên chuỗi đã thay** vào `DATABASE_URL` trên Vercel (không kèm dấu
+   ngoặc kép, không xuống dòng).
+
+> Đừng dán nguyên mẫu tài liệu kiểu
+> `postgresql://postgres.[PROJECT-REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:6543/...`.
+> Dấu `[` `]` không hợp lệ trong URL, và app sẽ **không** tự lùi về PGlite —
+> nó báo lỗi rõ ràng và trả 503 thay vì ghi dữ liệu vào `/tmp` (dữ liệu sẽ mất
+> sau mỗi cold start).
+>
+> Role tối thiểu `app_rw` (khuyến nghị, xem `docs/staging/02-app-role.sql`) chưa
+> có thì tạm dùng user `postgres` của project để chạy thử, rồi chuyển sang
+> `app_rw` trước launch.
+
 Sau khi thêm/đổi biến: **Deployments → Redeploy**. Với `NEXT_PUBLIC_APP_URL`
 buộc phải build lại (Next nhúng biến `NEXT_PUBLIC_*` vào bundle); `SITE_ENV` chỉ
 cần runtime mới.

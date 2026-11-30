@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { Pool, type PoolConfig } from 'pg';
 import { mkdirSync } from 'node:fs';
 import { getConfig, isInDbBootstrap, runWithDbBootstrap } from '@/lib/config';
+import { AppError } from '@/lib/errors';
 
 export type DbRow = Record<string, unknown>;
 
@@ -26,8 +27,58 @@ if (!g.__vietnomadDb) {
 }
 const dbState = g.__vietnomadDb;
 
+/**
+ * Parse `DATABASE_URL` with an actionable error.
+ *
+ * The most common production mistake is pasting the placeholder from the
+ * Supabase docs (`postgresql://postgres.[PROJECT-REF]:[PASSWORD]@aws-0-…`),
+ * which `new URL()` rejects with a bare `TypeError: Invalid URL` pointing at a
+ * minified chunk. Name the variable, say what to fix, never echo credentials.
+ */
+export function parseDatabaseUrl(rawUrl: string): URL {
+  const fail = (message: string): never => {
+    throw new AppError('UNCONFIGURED', `DATABASE_URL is unusable: ${message}`, 503);
+  };
+
+  if (!rawUrl) {
+    return fail(
+      'it is empty. Copy the connection string from Supabase → Connect → Transaction pooler.',
+    );
+  }
+  if (/[[\]]/.test(rawUrl)) {
+    return fail(
+      'it still contains a documentation placeholder ([PROJECT-REF] / [PASSWORD] / [REGION]). ' +
+        'Supabase → Connect → Transaction pooler → copy the real URI and replace [YOUR-PASSWORD].',
+    );
+  }
+
+  // `#` starts a fragment, so an unencoded one silently truncates the URL (or
+  // makes it unparsable) instead of failing on the password.
+  if (rawUrl.includes('#')) {
+    return fail(
+      'the password most likely contains an unencoded "#" — URL-encode it as %23 ' +
+        '(same for @ → %40, : → %3A, / → %2F).',
+    );
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return fail(
+      'it is not a valid URL. Expected postgresql://<user>:<password>@<host>:6543/postgres?sslmode=require ' +
+        '(URL-encode any special character in the password).',
+    );
+  }
+
+  if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+    return fail(`expected a postgres:// URL, got "${parsed.protocol}//".`);
+  }
+  return parsed;
+}
+
 function buildPgPoolConfig(rawUrl: string): PoolConfig {
-  const parsed = new URL(rawUrl);
+  const parsed = parseDatabaseUrl(rawUrl);
   const sslMode = parsed.searchParams.get('sslmode');
   const isLocal =
     parsed.hostname === 'localhost' ||

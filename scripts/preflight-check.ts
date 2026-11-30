@@ -11,7 +11,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { getConfig } from '@/lib/config';
-import { dbQuery, closeDb } from '@/lib/db';
+import { dbQuery, closeDb, parseDatabaseUrl } from '@/lib/db';
 
 type Level = 'PASS' | 'WARN' | 'FAIL';
 interface Check {
@@ -46,6 +46,18 @@ function checkEnv() {
       isProdTarget ? 'FAIL' : 'WARN',
       `missing/insecure: ${missing.join(', ')}`,
     );
+  }
+
+  if (cfg.databaseUrl) {
+    try {
+      parseDatabaseUrl(cfg.databaseUrl);
+    } catch (err) {
+      add(
+        'db: connection string',
+        'FAIL',
+        err instanceof Error ? err.message : 'DATABASE_URL could not be parsed',
+      );
+    }
   }
 
   const optional: string[] = [];
