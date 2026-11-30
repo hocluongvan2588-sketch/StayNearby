@@ -84,18 +84,18 @@ export function ListYourStayClient({
         <div className="space-y-4 lg:col-span-7">
           <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-[#E6B87A]">
             {isVi
-              ? `Đăng chỗ ở miễn phí (€0) · ${hostCommissionPct}% hoa hồng chủ nhà`
-              : `Free to list (€0) · ${hostCommissionPct}% host commission`}
+              ? `Miễn phí đăng chỗ ở · ${hostCommissionPct}% hoa hồng chủ nhà`
+              : `Free to list · ${hostCommissionPct}% host commission`}
           </span>
           <h1 className="text-3xl font-semibold leading-tight sm:text-4xl">
             {isVi
-              ? 'Đón khách lưu trú dài ngày và giữ trọn tiền thuê nhà.'
-              : 'Host weekly & monthly guests with 0% host commission.'}
+              ? 'Cho thuê chỗ ở theo tuần hoặc theo tháng.'
+              : 'Host your place by the week or the month.'}
           </h1>
           <p className="text-sm text-[#DCECE5]">
             {isVi
-              ? 'Đăng ký hoàn toàn miễn phí, không thu phí khởi tạo và không bắt buộc thiết bị hay kiểm định đầu vào. Bạn tự khai tiện nghi thực tế và có thể đăng ký thêm badge Wi-Fi Verified hoặc Work-Ready bất cứ lúc nào.'
-              : 'Free to join with no onboarding fees and no mandatory Wi-Fi or hardware requirements. Declare your property amenities directly, and apply for optional Wi-Fi Verified or Work-Ready badges whenever you are ready.'}
+              ? 'Bạn tự khai tiện nghi, đặt giá cho các gói 7–30 đêm và đồng bộ lịch với Airbnb hoặc Booking.com. Badge Wi-Fi Verified và Work-Ready là tùy chọn.'
+              : 'You set the amenities, the 7–30 night prices and calendar sync with Airbnb or Booking.com. Wi-Fi Verified and Work-Ready badges are optional.'}
           </p>
         </div>
 
@@ -103,25 +103,23 @@ export function ListYourStayClient({
           <div className="rounded-2xl bg-white/10 p-4">
             <Zap className="mb-2 h-5 w-5 text-[#E6B87A]" />
             <div className="font-semibold">
-              {isVi
-                ? `Thu 100% tiền thuê (${hostCommissionPct}% hoa hồng)`
-                : `Collect 100% of rent (${hostCommissionPct}% commission)`}
+              {isVi ? 'Thanh toán khi nhận phòng' : 'Payment at check-in'}
             </div>
             <p className="mt-1 text-xs text-[#CDE0D9]">
               {isVi
-                ? 'Khách thanh toán online để giữ chỗ, tiền thuê trả cho bạn khi nhận phòng. Hỗ trợ đồng bộ lịch iCal hai chiều với Airbnb và Booking.com.'
-                : 'Guests pay online to reserve, and you collect the rent at check-in. Two-way iCal sync with Airbnb and Booking.com.'}
+                ? 'Khách trả phí đặt chỗ online để giữ lịch, phần tiền thuê còn lại bạn nhận khi khách nhận phòng.'
+                : 'Guests pay a booking fee online to hold the dates; you collect the remaining rent at check-in.'}
             </p>
           </div>
           <div className="rounded-2xl bg-white/10 p-4">
             <Sparkles className="mb-2 h-5 w-5 text-[#E6B87A]" />
             <div className="font-semibold">
-              {isVi ? 'Badge kiểm định tùy chọn' : 'Optional Badges'}
+              {isVi ? 'Badge tùy chọn' : 'Optional badges'}
             </div>
             <p className="mt-1 text-xs text-[#CDE0D9]">
               {isVi
-                ? 'Không bắt buộc bàn làm việc hay tốc độ tối thiểu để đăng chỗ ở. Nếu chỗ ở đạt chuẩn, bạn có thể xin cấp badge Wi-Fi Verified hoặc Work-Ready để nổi bật hơn.'
-                : 'No desk or minimum speed required to list. Request optional Wi-Fi Verified or Work-Ready badges anytime your property qualifies.'}
+                ? 'Không yêu cầu bàn làm việc hay tốc độ mạng tối thiểu để đăng chỗ ở. Bạn có thể xin badge nếu chỗ ở đạt chuẩn.'
+                : 'No desk or minimum speed required to list. Apply for a badge if your place qualifies.'}
             </p>
           </div>
         </div>
@@ -137,8 +135,8 @@ export function ListYourStayClient({
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#164E3F]" />
               <span>
                 {isVi
-                  ? 'Miễn phí hoàn toàn khi đăng và quản lý chỗ ở, không phí xét duyệt.'
-                  : 'Free to list and manage properties, with zero approval fees.'}
+                  ? 'Miễn phí đăng và quản lý chỗ ở.'
+                  : 'Free to list and manage your place.'}
               </span>
             </li>
             <li className="flex items-start gap-2">
@@ -161,8 +159,8 @@ export function ListYourStayClient({
           <div className="rounded-2xl bg-[#FAF8F3] p-4 text-xs text-[#53635D]">
             <ShieldCheck className="mr-1 inline h-4 w-4 text-[#164E3F]" />
             {isVi
-              ? 'Sau khi hồ sơ được duyệt, chỗ ở sẽ hiển thị cho khách đặt phòng và bạn có thể gửi yêu cầu cấp badge Wi-Fi Verified hoặc Work-Ready.'
-              : 'Once approved, your listing goes live to guests and you can apply for optional Wi-Fi Verified or Work-Ready badges anytime.'}
+              ? 'Sau khi được duyệt, chỗ ở hiển thị cho khách đặt. Bạn có thể xin badge Wi-Fi Verified hoặc Work-Ready bất cứ lúc nào.'
+              : 'Once approved, your listing goes live. You can apply for Wi-Fi Verified or Work-Ready badges anytime.'}
           </div>
         </div>
 
@@ -200,7 +198,7 @@ export function ListYourStayClient({
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <h2 className="text-2xl font-semibold text-[#17221E]">
-                {isVi ? 'Đăng ký chỗ ở miễn phí (€0)' : 'Submit your stay for free (€0 fee)'}
+                {isVi ? 'Gửi chỗ ở miễn phí' : 'Submit your place for free'}
               </h2>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -347,11 +345,11 @@ export function ListYourStayClient({
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 {user
                   ? isVi
-                    ? 'Đăng chỗ ở miễn phí (€0)'
-                    : 'Submit listing for free (€0)'
+                    ? 'Gửi chỗ ở miễn phí'
+                    : 'Submit for free'
                   : isVi
-                    ? 'Đăng nhập để Gửi duyệt miễn phí'
-                    : 'Log in to Submit for free'}
+                    ? 'Đăng nhập để gửi miễn phí'
+                    : 'Log in to submit for free'}
               </button>
             </form>
           )}

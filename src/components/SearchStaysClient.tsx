@@ -102,8 +102,8 @@ export function SearchStaysClient({
           </h1>
           <p className="mt-1.5 text-sm text-[#53635D]">
             {isVi
-              ? `Nhận phòng ${formatStayDateLabel(filters.checkIn, locale)}. Tùy chỉnh theo thành phố, phong cách, tiện nghi sinh hoạt hoặc không gian làm việc.`
-              : `Check-in ${formatStayDateLabel(filters.checkIn, locale)}. Refine by city, travel style, home comforts, or optional remote-work setup.`}
+              ? `Nhận phòng ${formatStayDateLabel(filters.checkIn, locale)}. Lọc theo thành phố, phong cách và tiện nghi.`
+              : `Check-in ${formatStayDateLabel(filters.checkIn, locale)}. Filter by city, travel style and amenities.`}
           </p>
         </div>
 
@@ -132,7 +132,7 @@ export function SearchStaysClient({
             <option value="featured">{isVi ? 'Nổi bật nhất' : 'Featured'}</option>
             <option value="price_asc">{isVi ? 'Giá tốt nhất' : 'Lowest price'}</option>
             <option value="rating_desc">{isVi ? 'Đánh giá cao nhất' : 'Highest rated'}</option>
-            <option value="savings_desc">{isVi ? 'Ưu đãi lưu trú dài nhiều nhất' : 'Best stay savings'}</option>
+            <option value="savings_desc">{isVi ? 'Giảm giá nhiều nhất' : 'Biggest savings'}</option>
             <option value="wifi_desc">{isVi ? 'Wi-Fi nhanh nhất' : 'Fastest Wi-Fi'}</option>
           </select>
         </div>
@@ -259,7 +259,7 @@ export function SearchStaysClient({
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-[#53635D]">
-              {isVi ? 'Phong cách trải nghiệm' : 'Travel style'}
+              {isVi ? 'Phong cách lưu trú' : 'Travel style'}
             </label>
             <select
               value={filters.lifestyle}

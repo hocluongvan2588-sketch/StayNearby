@@ -45,10 +45,10 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const isVi = prefs.locale === 'vi';
   const name = isVi ? dest.nameVi : dest.nameEn;
   const tagline = isVi ? dest.taglineVi : dest.taglineEn;
-  const title = isVi ? `Khám phá ${name}` : `Discover ${name}`;
+  const title = isVi ? `Chỗ ở tại ${name}` : `Stays in ${name}`;
   const description = isVi
-    ? `${tagline} Chỗ ở, khu vực, địa điểm và sự kiện cộng đồng tại ${name}.`
-    : `${tagline} Stays, areas, local places, and community events in ${name}.`;
+    ? `${tagline} Chỗ ở, khu vực và địa điểm tại ${name}.`
+    : `${tagline} Stays, areas and places in ${name}.`;
   const baseUrl = getConfig().appBaseUrl.replace(/\/$/, '');
   const url = `${baseUrl}/destinations/${dest.slug}`;
 
@@ -190,7 +190,7 @@ export default async function DestinationDetailPage({ params }: Params) {
       {/* Name + short intro */}
       <div className="mt-6 max-w-3xl">
         <h1 className="font-serif-display text-3xl font-semibold text-[#17221E] sm:text-4xl lg:text-5xl">
-          {isVi ? `Khám phá ${dest.nameVi}` : `Discover ${dest.nameEn}`}
+          {isVi ? dest.nameVi : dest.nameEn}
         </h1>
         <p className="mt-3 text-base leading-relaxed text-[#53635D] sm:text-lg">
           {isVi ? dest.taglineVi : dest.taglineEn}
@@ -219,7 +219,7 @@ export default async function DestinationDetailPage({ params }: Params) {
       {stays.length > 0 && (
         <section id="stays" className="scroll-mt-24 pt-12">
           <SectionHeader
-            title={isVi ? `Chỗ ở tại ${dest.nameVi}` : `Stays in ${dest.nameEn}`}
+            title={isVi ? dest.nameVi : dest.nameEn}
             linkHref={`/stays?destination=${dest.slug}`}
             linkLabel={isVi ? 'Xem tất cả' : 'See all stays'}
           />

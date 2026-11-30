@@ -28,8 +28,8 @@ export function SiteFooter({
             </div>
             <p className="text-sm leading-relaxed text-[#CDE0D9]">
               {isVi
-                ? 'Chỗ ở theo tuần và theo tháng cho người sống và làm việc xa nhà. Khởi đầu tại Việt Nam, mở rộng sang các điểm đến tiếp theo. Giá minh bạch, khu dân cư bản địa.'
-                : 'Weekly and monthly stays for people living and working away from home. Starting in Vietnam, expanding to more destinations. Transparent pricing, real neighbourhoods.'}
+                ? 'Đặt chỗ ở theo tuần hoặc theo tháng tại Việt Nam.'
+                : 'Weekly and monthly stays in Vietnam.'}
             </p>
             <p className="pt-1 text-xs text-[#A8C4BB]">
               {isVi
