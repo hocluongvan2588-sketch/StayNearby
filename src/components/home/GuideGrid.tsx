@@ -23,7 +23,13 @@ export function GuideGrid({
   if (guides.length === 0) return null;
 
   return (
-    <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+    // Two editorial guides get two wider columns instead of two thirds of a
+    // three-column row, so the block never looks like a card is missing.
+    <div
+      className={`grid gap-x-6 gap-y-10 sm:grid-cols-2 ${
+        guides.length === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-3'
+      }`}
+    >
       {guides.map((guide) => {
         const eyebrow = guide.destinationNameEn || guide.categoryNameEn || '';
         const eyebrowLabel = guide.destinationNameEn

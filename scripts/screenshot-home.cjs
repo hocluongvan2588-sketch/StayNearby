@@ -16,6 +16,15 @@ const BASE = process.env.PREVIEW_BASE || 'http://localhost:3000';
 const ART = path.join(process.cwd(), 'artifacts', 'home-sections');
 const GUEST = { email: 'nomad@vietnomad.demo', password: 'NomadPass!2026' };
 
+const EXPECTED_LIFESTYLES_VI = [
+  'Sống gần biển',
+  'Gần gũi thiên nhiên',
+  'Nhịp sống đô thị',
+  'Coliving & cộng đồng',
+  'Không gian yên tĩnh',
+  'Làm việc & nghỉ dưỡng',
+];
+
 const EXPECTED_ORDER = [
   'featured',
   'lifestyle',
@@ -39,21 +48,35 @@ const setLocale = (page, locale) =>
     { name: 'vn_currency', value: 'VND', domain: 'localhost', path: '/' }
   );
 
-/** Scroll the whole page once so lazy images load before we screenshot it. */
+/**
+ * Load every photo before the screenshot.
+ *
+ * Walking the scroll position is not enough: a fast jump can skip past a lazy
+ * image, which then never enters the viewport and never loads — leaving empty
+ * frames in the evidence. So each image is scrolled into view in turn, and the
+ * wait is capped so a slow asset can never hang the run.
+ */
 const warmImages = async (page) => {
   await page.evaluate(async () => {
-    const step = window.innerHeight * 0.8;
-    for (let y = 0; y < document.body.scrollHeight; y += step) {
-      window.scrollTo(0, y);
-      await new Promise((r) => setTimeout(r, 60));
+    const images = [...document.images];
+    // Vertical only: scrolling each photo into view must not nudge the
+    // horizontal rails, or the arrow checks below would see a scrolled rail.
+    for (const img of images) {
+      const top = img.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2;
+      window.scrollTo(0, Math.max(0, top));
+      await new Promise((r) => setTimeout(r, 70));
     }
     window.scrollTo(0, 0);
     await Promise.all(
-      [...document.images].map((img) =>
-        img.complete ? Promise.resolve() : new Promise((r) => {
-          img.addEventListener('load', r, { once: true });
-          img.addEventListener('error', r, { once: true });
-        })
+      images.map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise((resolve) => {
+              const done = () => resolve();
+              img.addEventListener('load', done, { once: true });
+              img.addEventListener('error', done, { once: true });
+              setTimeout(done, 4000);
+            })
       )
     );
   });
@@ -85,6 +108,7 @@ async function shotSection(page, name, selector) {
     args: [...chromium.args, '--no-sandbox', '--lang=vi-VN'],
     executablePath: await chromium.executablePath(),
     headless: 'shell',
+    protocolTimeout: 180000,
   });
 
   // ------------------------------------------------------------ guest, VI
@@ -137,6 +161,41 @@ async function shotSection(page, name, selector) {
     tiles.map((t) => path.basename(t.src)).join(', ')
   );
 
+  const lifestyleLabels = await desktop.$$eval('[data-section="lifestyle"] h3', (els) =>
+    els.map((el) => el.textContent.trim())
+  );
+  check(
+    'lifestyle tiles use the six briefed labels, in order',
+    JSON.stringify(lifestyleLabels) === JSON.stringify(EXPECTED_LIFESTYLES_VI),
+    lifestyleLabels.join(' | ')
+  );
+
+  // One card size across both stay blocks: 3 deals must not stretch, and a
+  // deal card must be exactly as wide as a featured card.
+  const cardWidths = await desktop.evaluate(() => {
+    const width = (section) => {
+      const card = document.querySelector(`[data-section="${section}"] article`);
+      return card ? Math.round(card.getBoundingClientRect().width) : 0;
+    };
+    return { featured: width('featured'), deals: width('deals') };
+  });
+  check(
+    'featured and deal cards share one width',
+    cardWidths.featured > 0 && Math.abs(cardWidths.featured - cardWidths.deals) <= 2,
+    `${cardWidths.featured}px vs ${cardWidths.deals}px`
+  );
+  const dealRowFill = await desktop.evaluate(() => {
+    const row = document.querySelector('[data-section="deals"] .flex.flex-wrap');
+    if (!row) return null;
+    const cards = [...row.children].map((el) => el.getBoundingClientRect().width);
+    return { row: Math.round(row.clientWidth), widest: Math.round(Math.max(...cards)) };
+  });
+  check(
+    'deals keep card width instead of stretching',
+    dealRowFill ? dealRowFill.widest < dealRowFill.row * 0.5 : false,
+    JSON.stringify(dealRowFill)
+  );
+
   // De-duplication between featured and deals
   const featuredHrefs = await desktop.$$eval('[data-section="featured"] a[href^="/stays/"]', (els) =>
     els.map((el) => el.getAttribute('href'))
@@ -179,11 +238,50 @@ async function shotSection(page, name, selector) {
   const guideCovers = await desktop.$$eval('[data-section="guides"] img', (els) =>
     els.map((el) => el.getAttribute('src'))
   );
-  check('guides all show a cover image', guideCovers.length >= 3, `${guideCovers.length}`);
+  check('guides all show a cover image', guideCovers.length >= 2, `${guideCovers.length}`);
 
   // Local + community use real rows
   const localCards = await desktop.$$eval('[data-section="local"] a[href^="/destinations/"]', (els) => els.length);
-  check('local life shows real places', localCards >= 4, `${localCards}`);
+  check('local mosaic shows real places', localCards >= 5, `${localCards}`);
+
+  // One photo should not carry two blocks: compare the first photo of each
+  // homepage block (stay cards count with their hero only).
+  const crossSection = await desktop.evaluate(() => {
+    const firstOf = (section) => {
+      const img = document.querySelector(`[data-section="${section}"] img`);
+      return img ? img.getAttribute('src') : null;
+    };
+    // Cards carry a swipeable gallery, so compare the photo each card *shows*,
+    // not every frame hidden inside its strip.
+    const heroOf = (section) =>
+      [...document.querySelectorAll(`[data-section="${section}"] article`)].map((card) => {
+        const img = card.querySelector('img');
+        return img ? img.getAttribute('src') : null;
+      });
+    return {
+      featured: heroOf('featured'),
+      deals: heroOf('deals'),
+      lifestyle: [...document.querySelectorAll('[data-section="lifestyle"] img')].map((i) => i.getAttribute('src')),
+      destinations: [...document.querySelectorAll('[data-section="destinations"] img')].map((i) => i.getAttribute('src')),
+      local: [...document.querySelectorAll('[data-section="local"] img')].map((i) => i.getAttribute('src')),
+      community: [...document.querySelectorAll('[data-section="community"] img')].map((i) => i.getAttribute('src')),
+      guides: [...document.querySelectorAll('[data-section="guides"] img')].map((i) => i.getAttribute('src')),
+    };
+  });
+  const seen = new Map();
+  const crossDupes = [];
+  for (const section of ['featured', 'lifestyle', 'destinations', 'deals', 'local', 'community', 'guides']) {
+    for (const src of crossSection[section] ?? []) {
+      if (!src) continue;
+      if (seen.has(src) && seen.get(src) !== section) crossDupes.push(`${seen.get(src)} ↔ ${section}: ${path.basename(src)}`);
+      else seen.set(src, section);
+    }
+  }
+  check(
+    'no photo carries two homepage blocks',
+    crossDupes.length === 0,
+    crossDupes.length ? crossDupes.join(' | ') : 'unique across blocks'
+  );
   const communityCards = await desktop.$$eval('[data-section="community"] a[href^="/community/"]', (els) => els.length);
   check('community shows real events', communityCards >= 1, `${communityCards}`);
   check('personal bar hidden for guests', (await desktop.$('[aria-label="Dành cho bạn"]')) === null);

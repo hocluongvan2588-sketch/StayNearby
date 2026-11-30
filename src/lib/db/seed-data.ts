@@ -439,8 +439,8 @@ export async function runSeed(): Promise<void> {
       {
         id: SEED_IDS.lifestyles.mountainMist,
         slug: 'mountain-mist',
-        nameEn: 'Deep focus',
-        nameVi: 'Tập trung làm việc',
+        nameEn: 'Quiet & focus',
+        nameVi: 'Không gian yên tĩnh',
         descEn: 'Quiet corners, cool air and long uninterrupted work blocks.',
         descVi: 'Góc yên tĩnh, không khí mát và những khối thời gian làm việc dài.',
         img: '/images/lifestyles/mountain-mist.jpg',

@@ -3,10 +3,12 @@
 import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { usePreferences } from './PreferencesProvider';
+import { HOME_STAY_RAIL_ITEM } from './stay-card-layout';
 
 /**
  * Generic horizontal rail (Airbnb pattern): two full items plus a sliver of
- * the third on mobile (w-[43%]), three at md, four at lg. Native scroll-snap
+ * the third on mobile, three at md, four at lg — the widths live in
+ * `stay-card-layout` so grids elsewhere on the page match the rail exactly. Native scroll-snap
  * so touch swipe works; hover arrows scroll for pointer devices. Items bleed
  * to the screen margin so the next card peeks exactly like the Airbnb app.
  *
@@ -17,7 +19,7 @@ import { usePreferences } from './PreferencesProvider';
 export function Rail({
   children,
   ariaLabel,
-  itemClassName = 'w-[43%] shrink-0 snap-start md:w-[31%] lg:w-[23%]',
+  itemClassName = HOME_STAY_RAIL_ITEM,
 }: {
   children: ReactNode;
   ariaLabel?: string;

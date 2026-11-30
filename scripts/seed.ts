@@ -5,7 +5,7 @@ import { runSeed } from '../src/lib/db/seed-data';
 async function main() {
   await runMigrations();
   await runSeed();
-  console.log('[db:seed] Vietnam NomadStays demo database seeded successfully.');
+  console.log('[db:seed] Stayora demo database seeded successfully.');
   await closeDb();
 }
 

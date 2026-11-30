@@ -265,8 +265,8 @@ export function StayCard({
             {title}
           </h3>
           {hasVietNomadRating && (
-            <span className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-[13px] font-medium text-[#17221E]">
-              <Star className="h-3.5 w-3.5" fill="#17221E" />
+            <span className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-[11px] font-medium text-[#17221E] sm:text-[13px]">
+              <Star className="h-3 w-3 sm:h-3.5 sm:w-3.5" fill="#17221E" />
               {stay.guestReviewsAvg!.toFixed(1)}
               <span className="font-normal text-[#53635D]">
                 ({stay.guestReviewsCount})
@@ -288,19 +288,21 @@ export function StayCard({
         </p>
 
         {/* Price: the7-night rate leads, the30-night rate follows quieter */}
+        {/* Prices never wrap mid-number: on a narrow rail card (43% of a
+            phone) "4.928.000 đ" would otherwise break before the currency. */}
         <div className="mt-auto space-y-0.5 pt-1.5">
           {stay.weekDisplayVnd > 0 && (
             <div className="flex items-baseline gap-1.5">
-              <span className="text-[16px] font-semibold text-[#17221E]">
+              <span className="whitespace-nowrap text-[15px] font-semibold text-[#17221E] sm:text-[16px]">
                 {formatMoney(stay.weekDisplayVnd)}
               </span>
-              <span className="text-[13px] text-[#53635D]">
+              <span className="whitespace-nowrap text-[12px] text-[#53635D] sm:text-[13px]">
                 {isVi ? '/ 7 đêm' : '/ 7 nights'}
               </span>
             </div>
           )}
           {stay.monthDisplayVnd > 0 && (
-            <p className="text-[13px] text-[#53635D]">
+            <p className="whitespace-nowrap text-[12px] text-[#53635D] sm:text-[13px]">
               {formatMoney(stay.monthDisplayVnd)}{' '}
               {isVi ? '/ 30 đêm' : '/ 30 nights'}
             </p>

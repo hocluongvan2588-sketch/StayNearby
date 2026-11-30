@@ -3,14 +3,19 @@ import { getCurrentUser } from '@/lib/auth/session';
 import { dbQuery } from '@/lib/db';
 import { getServerPreferences } from '@/lib/preferences';
 import {
+  arrangeLocalMosaic,
   countStaysByLifestyle,
+  destinationInterest,
   guideCoverImage,
   pickFeaturedStays,
   pickHomeGuides,
   pickLocalPlaces,
   pickLongStayDeals,
   pickPopularDestinations,
+  rankByDestinationInterest,
   HOME_FEATURED_COUNT,
+  HOME_GUIDE_COUNT,
+  HOME_LOCAL_COUNT,
   orderHomeLifestyles,
 } from '@/lib/home';
 import {
@@ -56,7 +61,9 @@ export default async function HomePage() {
         ],
         limit: 24,
       }),
-      getFeaturedLocalPlaces(6),
+      // Wider than the mosaic needs: the photo/category filters below drop
+      // duplicates, so ask for more rows than cards.
+      getFeaturedLocalPlaces(40),
       listPublishedEvents({ when: 'upcoming' }, 3),
     ]);
 
@@ -67,6 +74,7 @@ export default async function HomePage() {
   // stay pages and the next confirmed trip. Nothing is inferred or generated.
   let savedIds = new Set<string>();
   let nextTrip: PersonalBarTrip | null = null;
+  let nextTripDestinationSlug: string | null = null;
   let recentlyViewedIds: string[] = [];
 
   if (user) {
@@ -78,10 +86,12 @@ export default async function HomePage() {
         slug: string;
         title_en: string;
         title_vi: string;
+        destination_slug: string;
         destination_name_en: string;
         destination_name_vi: string;
       }>(
         `SELECT b.check_in, b.check_out, s.slug, s.title_en, s.title_vi,
+                d.slug AS destination_slug,
                 d.name_en AS destination_name_en, d.name_vi AS destination_name_vi
          FROM bookings b
          JOIN stays s ON s.id = b.stay_id
@@ -108,6 +118,7 @@ export default async function HomePage() {
     recentlyViewedIds = viewRes.rows.map((r) => r.stay_id);
     const trip = tripRes.rows[0];
     if (trip) {
+      nextTripDestinationSlug = String(trip.destination_slug);
       nextTrip = {
         slug: String(trip.slug),
         titleEn: String(trip.title_en),
@@ -131,6 +142,20 @@ export default async function HomePage() {
       heroImage: stay.heroImage,
     }));
 
+  // --------------------------------------------------------- what they care about
+  // Ranking signal for Local Discovery, Community and Guides: the destination
+  // of the next trip, then saved stays, then stays opened recently. Built only
+  // from rows this guest already has, so a guest with no history gets an empty
+  // list and every block keeps its normal order.
+  const savedStays = savedIds.size > 0 ? stays.filter((stay) => savedIds.has(stay.id)) : [];
+  const interest = destinationInterest({
+    tripDestinationSlug: nextTripDestinationSlug,
+    savedDestinationSlugs: savedStays.map((stay) => stay.destinationSlug),
+    recentDestinationSlugs: recentlyViewedIds
+      .map((id) => stayById.get(id)?.destinationSlug ?? null)
+      .filter((slug): slug is string => Boolean(slug)),
+  });
+
   // ---------------------------------------------------------------- sections
   const heroBanner = cmsItems.find((c) => c.contentType === 'hero_banner');
   const featuredStays = pickFeaturedStays(stays, HOME_FEATURED_COUNT);
@@ -147,13 +172,52 @@ export default async function HomePage() {
     stayCount: lifestyleCounts[lifestyle.slug] ?? 0,
   }));
   const popularDestinations = pickPopularDestinations(destinations, 6);
-  const localLifePlaces = pickLocalPlaces(localPlaces, 6);
-  const guides = pickHomeGuides(cmsItems, prefs.locale);
+  // Community next to Local on the page, so their photos must not collide: the
+  // mosaic avoids every event cover while it still has alternatives.
+  const interestEvents = rankByDestinationInterest(
+    events,
+    interest,
+    (event) => event.destinationSlug
+  );
+  const localLifePlaces = arrangeLocalMosaic(
+    pickLocalPlaces(localPlaces, HOME_LOCAL_COUNT, {
+      avoidImages: interestEvents
+        .map((event) => event.imageUrl)
+        .filter((src): src is string => Boolean(src)),
+      interest,
+      destinationOf: (place) => place.destinationSlug,
+      categoryOf: (place) => place.category,
+    }),
+    (place) => place.category
+  );
+  const guides = pickHomeGuides(cmsItems, prefs.locale, HOME_GUIDE_COUNT, { interest });
   const destinationHeroBySlug = Object.fromEntries(
     destinations.map((destination) => [destination.slug, destination.heroImage])
   );
+  // Photos already visible higher up the page — the guide covers step around
+  // them (see `guideCoverImage`) so one café photo does not appear twice.
+  const usedCoverImages = new Set<string>([
+    ...lifestyleTiles.map((tile) => tile.heroImage),
+    ...featuredStays.map((stay) => stay.heroImage),
+    ...deals.map((stay) => stay.heroImage),
+    ...popularDestinations.map((destination) => destination.heroImage),
+    ...localLifePlaces.map((place) => place.imageUrl),
+    ...interestEvents.map((event) => event.imageUrl ?? ''),
+  ]);
+  const placeImagesByDestination: Record<string, string[]> = {};
+  for (const place of localPlaces) {
+    if (!place.imageUrl) continue;
+    const bucket = (placeImagesByDestination[place.destinationSlug] ??= []);
+    if (!bucket.includes(place.imageUrl)) bucket.push(place.imageUrl);
+  }
   const guideCovers = Object.fromEntries(
-    guides.map((guide) => [guide.id, guideCoverImage(guide, destinationHeroBySlug)])
+    guides.map((guide) => [
+      guide.id,
+      guideCoverImage(guide, destinationHeroBySlug, {
+        placeImagesByDestination,
+        usedImages: usedCoverImages,
+      }),
+    ])
   );
   const savedIdList = Array.from(savedIds);
   const isAuthenticated = Boolean(user);
@@ -289,14 +353,14 @@ export default async function HomePage() {
       )}
 
       {/* 7 — Community (only when a real event is upcoming) */}
-      {events.length > 0 && (
+      {interestEvents.length > 0 && (
         <section data-section="community" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
           <SectionHeader
             title={isVi ? 'Kết nối cộng đồng' : 'Community'}
             linkHref="/community"
             linkLabel={isVi ? 'Xem tất cả sự kiện' : 'See all events'}
           />
-          <CommunityGrid events={events} locale={prefs.locale} />
+          <CommunityGrid events={interestEvents} locale={prefs.locale} />
         </section>
       )}
 
