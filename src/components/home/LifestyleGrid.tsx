@@ -46,7 +46,7 @@ export function LifestyleGrid({ tiles, locale }: { tiles: LifestyleTile[]; local
               />
               {/* Neutral scrim, not a green wash: the photos keep their own
                   colour and only the caption area darkens. */}
-              <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/85 via-black/50 to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/90 via-black/55 to-transparent" />
               <div className="absolute inset-x-0 bottom-0 flex min-h-[4.25rem] flex-col justify-end p-3 sm:p-3.5">
                 <h3 className="line-clamp-2 font-serif-display text-[15px] font-semibold leading-snug text-[#FAF8F3] sm:text-[16px] [text-shadow:0_1px_3px_rgba(0,0,0,0.55),0_2px_14px_rgba(0,0,0,0.35)]">
                   {label}
