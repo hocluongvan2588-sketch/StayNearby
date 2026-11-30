@@ -17,7 +17,7 @@ import { useAuthedAction } from './AuthProvider';
 
 /**
  * Minimal, consistent stay card (Airbnb/Booking-informed, mobile-first):
- * photo first, title up to two lines with the VietNomad rating star on the
+ * photo first, title up to two lines with the Stayora rating star on the
  * title's right, short address, desktop-only type/capacity, and the7-night
  * price leading over the30-night rate. Google scores are never displayed;
  * no amenity/trust chips (they live on the detail page) and no discount
@@ -87,7 +87,7 @@ export function StayCard({
     );
   }
 
-  // VietNomad's own5-point rating, averaged from published guest reviews
+  // Stayora's own5-point rating, averaged from published guest reviews
   // only (no defaults). Hidden entirely when the stay has none.
   const hasVietNomadRating =
     stay.guestReviewsCount > 0 && stay.guestReviewsAvg !== null;
@@ -212,7 +212,7 @@ export function StayCard({
         )}
 
         {/* Top-left: Wi-Fi speed badge (intentional exception to the
-            no-badge rule — a VietNomad signature attribute) */}
+            no-badge rule — a Stayora signature attribute) */}
         {wifiSpeed !== null && (
           <span className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#164E3F] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
             <Wifi className="h-3.5 w-3.5" />
@@ -258,15 +258,15 @@ export function StayCard({
         href={`/stays/${stay.slug}`}
         className="mt-3 flex flex-1 flex-col space-y-1.5"
       >
-        {/* Title row: full title (max two lines) with the VietNomad rating
+        {/* Title row: full title (max two lines) with the Stayora rating
             star on the same line, right side. Hidden with no reviews. */}
         <div className="flex items-start justify-between gap-2">
           <h3 className="line-clamp-2 text-[16px] font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F]">
             {title}
           </h3>
           {hasVietNomadRating && (
-            <span className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-[13px] font-medium text-[#17221E]">
-              <Star className="h-3.5 w-3.5" fill="#17221E" />
+            <span className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-[11px] font-medium text-[#17221E] sm:text-[13px]">
+              <Star className="h-3 w-3 sm:h-3.5 sm:w-3.5" fill="#17221E" />
               {stay.guestReviewsAvg!.toFixed(1)}
               <span className="font-normal text-[#53635D]">
                 ({stay.guestReviewsCount})
@@ -288,19 +288,21 @@ export function StayCard({
         </p>
 
         {/* Price: the7-night rate leads, the30-night rate follows quieter */}
+        {/* Prices never wrap mid-number: on a narrow rail card (43% of a
+            phone) "4.928.000 đ" would otherwise break before the currency. */}
         <div className="mt-auto space-y-0.5 pt-1.5">
           {stay.weekDisplayVnd > 0 && (
             <div className="flex items-baseline gap-1.5">
-              <span className="text-[16px] font-semibold text-[#17221E]">
+              <span className="whitespace-nowrap text-[15px] font-semibold text-[#17221E] sm:text-[16px]">
                 {formatMoney(stay.weekDisplayVnd)}
               </span>
-              <span className="text-[13px] text-[#53635D]">
+              <span className="whitespace-nowrap text-[12px] text-[#53635D] sm:text-[13px]">
                 {isVi ? '/ 7 đêm' : '/ 7 nights'}
               </span>
             </div>
           )}
           {stay.monthDisplayVnd > 0 && (
-            <p className="text-[13px] text-[#53635D]">
+            <p className="whitespace-nowrap text-[12px] text-[#53635D] sm:text-[13px]">
               {formatMoney(stay.monthDisplayVnd)}{' '}
               {isVi ? '/ 30 đêm' : '/ 30 nights'}
             </p>

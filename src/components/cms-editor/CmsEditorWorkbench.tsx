@@ -252,7 +252,7 @@ export function CmsEditorWorkbench({
     return createStandardCmsExtensions({
       placeholder:
         locale === 'vi'
-          ? 'Bắt đầu viết nội dung, hoặc gõ "/" để chèn block VietNomad...'
+          ? 'Bắt đầu viết nội dung, hoặc gõ "/" để chèn block Stayora...'
           : 'Start writing your guide, or type "/" to insert a block...',
       extraExtensions: [
         ...createVietNomadBlockExtensions(),
@@ -774,7 +774,7 @@ export function CmsEditorWorkbench({
             <div className="flex-1 overflow-y-auto p-3 text-xs">
               {leftTab === 'blocks' ? (
                 <div className="space-y-4">
-                  {(['VietNomad Live Data', 'Layout & Media', 'Basic'] as const).map((cat) => {
+                  {(['Stayora Live Data', 'Layout & Media', 'Basic'] as const).map((cat) => {
                     const group = slashItems.filter((i) => i.category === cat);
                     return (
                       <div key={cat}>

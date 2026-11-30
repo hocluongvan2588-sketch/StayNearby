@@ -944,8 +944,8 @@ export async function buildMilestoneEmail(
         headline: locale === 'vi' ? 'Chuyến đi đã kết thúc' : 'Your stay has ended',
         intro:
           locale === 'vi'
-            ? 'Cảm ơn bạn đã ở cùng VietNomad. Một đánh giá ngắn giúp khách sau chọn đúng chỗ, đặc biệt là về tốc độ wifi và độ yên tĩnh.'
-            : 'Thanks for staying with VietNomad. A short review helps the next guest choose well, especially about wifi speed and quietness.',
+            ? 'Cảm ơn bạn đã ở cùng Stayora. Một đánh giá ngắn giúp khách sau chọn đúng chỗ, đặc biệt là về tốc độ wifi và độ yên tĩnh.'
+            : 'Thanks for staying with Stayora. A short review helps the next guest choose well, especially about wifi speed and quietness.',
         actions: [
           {
             label: locale === 'vi' ? 'Viết đánh giá' : 'Write a review',

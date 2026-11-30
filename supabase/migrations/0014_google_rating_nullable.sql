@@ -8,7 +8,7 @@
 -- STATUS: NOT APPLIED — apply only after explicit approval (data change).
 -- Code has already been made null-safe: null = "no Google data" = UI hides
 -- the Google score entirely (never substituted with another fake value).
--- VietNomad guest-review averages (internal, source-labelled) are unaffected.
+-- Stayora guest-review averages (internal, source-labelled) are unaffected.
 
 ALTER TABLE stays ALTER COLUMN google_rating DROP DEFAULT;
 ALTER TABLE stays ALTER COLUMN google_rating DROP NOT NULL;

@@ -1,6 +1,6 @@
-# VietNomad Stays — Comfortable Weekly & Monthly Stays Across Vietnam
+# Stayora — Comfortable Weekly & Monthly Stays Across Vietnam
 
-**VietNomad Stays** is a full-stack bilingual (English & Vietnamese) extended-stay platform for international remote workers and long-stay travelers living in Vietnam, styled with a Modern Warm Indochine aesthetic.
+**Stayora** is a full-stack bilingual (English & Vietnamese) extended-stay platform for international remote workers and long-stay travelers living in Vietnam, styled with a Modern Warm Indochine aesthetic.
 
 ## Key Capabilities
 

@@ -169,10 +169,10 @@ describe('Phase 1 Sync: Platform Settings, FX, Promotions & 5-Axis Member Dashbo
     const today = getTodayIsoVietnam();
     const nextMonth = addDaysIso(today, 45);
 
-    // Create one public VietNomad-funded promo & one private internal promo
+    // Create one public Stayora-funded promo & one private internal promo
     await createPromotion(actor, {
       code: 'PUB14',
-      name: 'Public 14N VietNomad Deal',
+      name: 'Public 14N Stayora Deal',
       discountType: 'fixed_vnd',
       discountValue: 350_000,
       minNights: 14,

@@ -47,7 +47,7 @@ export function MembershipUpgradeClient({ user }: { user: SessionUser | null }) 
               </div>
               <p className="text-xs text-[#53635D]">
                 {isVi
-                  ? `Ưu đãi hoàn ${premiumRewardPct}% và miễn VAT tự động áp dụng khi bạn đặt phòng qua VietNomad.`
+                  ? `Ưu đãi hoàn ${premiumRewardPct}% và miễn VAT tự động áp dụng khi bạn đặt phòng qua Stayora.`
                   : `Your ${premiumRewardPct}% reward credit and VAT-free invoicing are ready to use at checkout.`}
               </p>
               <Link
@@ -118,7 +118,7 @@ export function MembershipUpgradeClient({ user }: { user: SessionUser | null }) 
           <tbody className="divide-y divide-[#E5DFD3]">
             {[
               [isVi ? 'Đặt phòng trực tuyến' : 'Book stays online', true, true],
-              [isVi ? `Hoàn ${premiumRewardPct}% tiền thưởng cho mỗi đặt phòng` : `Earn ${premiumRewardPct}% reward credit on VietNomad stays`, false, true],
+              [isVi ? `Hoàn ${premiumRewardPct}% tiền thưởng cho mỗi đặt phòng` : `Earn ${premiumRewardPct}% reward credit on Stayora stays`, false, true],
               [isVi ? 'Xuất hóa đơn miễn VAT khi có mã số thuế' : 'VAT-free business invoicing with Tax ID', false, true],
               [isVi ? 'Nhận thông báo sớm chỗ ở giảm giá theo tháng' : 'Early access to monthly price drops', false, true],
               [isVi ? 'Lưu chỗ ở và so sánh tốc độ Wi-Fi' : 'Save stays and compare Wi-Fi speeds', true, true],

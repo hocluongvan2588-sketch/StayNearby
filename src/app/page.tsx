@@ -3,32 +3,47 @@ import { getCurrentUser } from '@/lib/auth/session';
 import { dbQuery } from '@/lib/db';
 import { getServerPreferences } from '@/lib/preferences';
 import {
+  arrangeLocalMosaic,
+  countStaysByLifestyle,
+  destinationInterest,
+  guideCoverImage,
+  pickFeaturedStays,
+  pickHomeGuides,
+  pickLocalPlaces,
+  pickLongStayDeals,
+  pickPopularDestinations,
+  rankByDestinationInterest,
+  HOME_FEATURED_COUNT,
+  HOME_GUIDE_COUNT,
+  HOME_LOCAL_COUNT,
+  orderHomeLifestyles,
+} from '@/lib/home';
+import {
   getDestinations,
+  getFeaturedLocalPlaces,
   getLifestyles,
+  listPublishedEvents,
   searchStays,
 } from '@/modules/catalog';
 import { getPublishedCmsContents } from '@/modules/cms';
 import { HomeSearchBar } from '@/components/HomeSearchBar';
-import { DEST_EMOJI } from '@/lib/dest-emoji';
 import { SectionHeader } from '@/components/SectionHeader';
-import { Rail } from '@/components/Rail';
 import { StayRow } from '@/components/StayRow';
+import { PersonalBar, type PersonalBarStay, type PersonalBarTrip } from '@/components/home/PersonalBar';
+import { LifestyleGrid } from '@/components/home/LifestyleGrid';
+import { DestinationGrid } from '@/components/home/DestinationGrid';
+import { DealGrid } from '@/components/home/DealGrid';
+import { LocalLifeGrid } from '@/components/home/LocalLifeGrid';
+import { CommunityGrid } from '@/components/home/CommunityGrid';
+import { GuideGrid } from '@/components/home/GuideGrid';
 
 export const dynamic = 'force-dynamic';
 
-// Technical how-to articles belong in the help center, not the travel
-// guides rail on the homepage.
-const TECHNICAL_GUIDE_SLUGS = new Set(['wifi-speed-test-guide']);
-
-// Vietnamese category names read naturally in sentence case; lifestyle
-// names come from the database in title case.
-function sentenceCaseVi(value: string): string {
-  const lower = value.toLowerCase();
-  return lower.charAt(0).toUpperCase() + lower.slice(1);
-}
+/** Recently opened stays kept in the personalisation bar. */
+const RECENTLY_VIEWED_LIMIT = 4;
 
 export default async function HomePage() {
-  const [prefs, user, destinations, lifestyles, stays, cmsItems] =
+  const [prefs, user, destinations, lifestyles, stays, cmsItems, localPlaces, events] =
     await Promise.all([
       getServerPreferences(),
       getCurrentUser(),
@@ -46,47 +61,176 @@ export default async function HomePage() {
         ],
         limit: 24,
       }),
+      // Wider than the mosaic needs: the photo/category filters below drop
+      // duplicates, so ask for more rows than cards.
+      getFeaturedLocalPlaces(40),
+      listPublishedEvents({ when: 'upcoming' }, 3),
     ]);
-
-  let savedIds = new Set<string>();
-  if (user) {
-    const sv = await dbQuery<{ stay_id: string }>(
-      'SELECT stay_id FROM saved_stays WHERE user_id = $1',
-      [user.id]
-    );
-    savedIds = new Set(sv.rows.map((r) => r.stay_id));
-  }
 
   const isVi = prefs.locale === 'vi';
 
-  const dealsStays = [...stays]
-    .filter((s) => s.dealSavingsPct > 0)
-    .sort((a, b) => b.dealSavingsPct - a.dealSavingsPct)
-    .slice(0, 3);
+  // ---------------------------------------------------------------- personal
+  // Only data the platform already stores for this guest: saved stays, opened
+  // stay pages and the next confirmed trip. Nothing is inferred or generated.
+  let savedIds = new Set<string>();
+  let nextTrip: PersonalBarTrip | null = null;
+  let nextTripDestinationSlug: string | null = null;
+  let recentlyViewedIds: string[] = [];
 
+  if (user) {
+    const [savedRes, tripRes, viewRes] = await Promise.all([
+      dbQuery<{ stay_id: string }>('SELECT stay_id FROM saved_stays WHERE user_id = $1', [user.id]),
+      dbQuery<{
+        check_in: string;
+        check_out: string;
+        slug: string;
+        title_en: string;
+        title_vi: string;
+        destination_slug: string;
+        destination_name_en: string;
+        destination_name_vi: string;
+      }>(
+        `SELECT b.check_in, b.check_out, s.slug, s.title_en, s.title_vi,
+                d.slug AS destination_slug,
+                d.name_en AS destination_name_en, d.name_vi AS destination_name_vi
+         FROM bookings b
+         JOIN stays s ON s.id = b.stay_id
+         JOIN destinations d ON d.id = s.destination_id
+         WHERE b.guest_id = $1
+           AND b.check_out >= CURRENT_DATE
+           AND COALESCE(b.booking_status, '') NOT IN ('cancelled', 'expired')
+           AND b.status <> 'cancelled'
+         ORDER BY b.check_in ASC
+         LIMIT 1`,
+        [user.id]
+      ),
+      dbQuery<{ stay_id: string; viewed_at: string }>(
+        `SELECT stay_id, MAX(created_at) AS viewed_at
+         FROM stay_view_events
+         WHERE viewer_user_id = $1
+         GROUP BY stay_id
+         ORDER BY viewed_at DESC
+         LIMIT $2`,
+        [user.id, RECENTLY_VIEWED_LIMIT]
+      ),
+    ]);
+    savedIds = new Set(savedRes.rows.map((r) => r.stay_id));
+    recentlyViewedIds = viewRes.rows.map((r) => r.stay_id);
+    const trip = tripRes.rows[0];
+    if (trip) {
+      nextTripDestinationSlug = String(trip.destination_slug);
+      nextTrip = {
+        slug: String(trip.slug),
+        titleEn: String(trip.title_en),
+        titleVi: String(trip.title_vi),
+        destinationEn: String(trip.destination_name_en),
+        destinationVi: String(trip.destination_name_vi),
+        checkIn: String(trip.check_in),
+        checkOut: String(trip.check_out),
+      };
+    }
+  }
+
+  const stayById = new Map(stays.map((stay) => [stay.id, stay]));
+  const recentlyViewed: PersonalBarStay[] = recentlyViewedIds
+    .map((id) => stayById.get(id))
+    .filter((stay): stay is NonNullable<typeof stay> => Boolean(stay))
+    .map((stay) => ({
+      slug: stay.slug,
+      titleEn: stay.titleEn,
+      titleVi: stay.titleVi,
+      heroImage: stay.heroImage,
+    }));
+
+  // --------------------------------------------------------- what they care about
+  // Ranking signal for Local Discovery, Community and Guides: the destination
+  // of the next trip, then saved stays, then stays opened recently. Built only
+  // from rows this guest already has, so a guest with no history gets an empty
+  // list and every block keeps its normal order.
+  const savedStays = savedIds.size > 0 ? stays.filter((stay) => savedIds.has(stay.id)) : [];
+  const interest = destinationInterest({
+    tripDestinationSlug: nextTripDestinationSlug,
+    savedDestinationSlugs: savedStays.map((stay) => stay.destinationSlug),
+    recentDestinationSlugs: recentlyViewedIds
+      .map((id) => stayById.get(id)?.destinationSlug ?? null)
+      .filter((slug): slug is string => Boolean(slug)),
+  });
+
+  // ---------------------------------------------------------------- sections
   const heroBanner = cmsItems.find((c) => c.contentType === 'hero_banner');
-  const cmsGuides = cmsItems
-    .filter(
-      (c) =>
-        [
-          'article',
-          'destination_guide',
-          'neighborhood_guide',
-          'community_story',
-          'landing_page',
-        ].includes(c.contentType) && !TECHNICAL_GUIDE_SLUGS.has(c.slug)
-    )
-    .slice(0, 3);
+  const featuredStays = pickFeaturedStays(stays, HOME_FEATURED_COUNT);
+  const { deals } = pickLongStayDeals(
+    stays,
+    featuredStays.map((stay) => stay.id)
+  );
+  const lifestyleCounts = countStaysByLifestyle(stays);
+  const lifestyleTiles = orderHomeLifestyles(lifestyles).map((lifestyle) => ({
+    slug: lifestyle.slug,
+    nameEn: lifestyle.nameEn,
+    nameVi: lifestyle.nameVi,
+    heroImage: lifestyle.heroImage,
+    stayCount: lifestyleCounts[lifestyle.slug] ?? 0,
+  }));
+  const popularDestinations = pickPopularDestinations(destinations, 6);
+  // Community next to Local on the page, so their photos must not collide: the
+  // mosaic avoids every event cover while it still has alternatives.
+  const interestEvents = rankByDestinationInterest(
+    events,
+    interest,
+    (event) => event.destinationSlug
+  );
+  const localLifePlaces = arrangeLocalMosaic(
+    pickLocalPlaces(localPlaces, HOME_LOCAL_COUNT, {
+      avoidImages: interestEvents
+        .map((event) => event.imageUrl)
+        .filter((src): src is string => Boolean(src)),
+      interest,
+      destinationOf: (place) => place.destinationSlug,
+      categoryOf: (place) => place.category,
+    }),
+    (place) => place.category
+  );
+  const guides = pickHomeGuides(cmsItems, prefs.locale, HOME_GUIDE_COUNT, { interest });
+  const destinationHeroBySlug = Object.fromEntries(
+    destinations.map((destination) => [destination.slug, destination.heroImage])
+  );
+  // Photos already visible higher up the page — the guide covers step around
+  // them (see `guideCoverImage`) so one café photo does not appear twice.
+  const usedCoverImages = new Set<string>([
+    ...lifestyleTiles.map((tile) => tile.heroImage),
+    ...featuredStays.map((stay) => stay.heroImage),
+    ...deals.map((stay) => stay.heroImage),
+    ...popularDestinations.map((destination) => destination.heroImage),
+    ...localLifePlaces.map((place) => place.imageUrl),
+    ...interestEvents.map((event) => event.imageUrl ?? ''),
+  ]);
+  const placeImagesByDestination: Record<string, string[]> = {};
+  for (const place of localPlaces) {
+    if (!place.imageUrl) continue;
+    const bucket = (placeImagesByDestination[place.destinationSlug] ??= []);
+    if (!bucket.includes(place.imageUrl)) bucket.push(place.imageUrl);
+  }
+  const guideCovers = Object.fromEntries(
+    guides.map((guide) => [
+      guide.id,
+      guideCoverImage(guide, destinationHeroBySlug, {
+        placeImagesByDestination,
+        usedImages: usedCoverImages,
+      }),
+    ])
+  );
+  const savedIdList = Array.from(savedIds);
+  const isAuthenticated = Boolean(user);
 
   return (
-    <div className="space-y-14 pb-12">
-      {/* Hero + Search */}
+    <div className="pb-12">
+      {/* 1 — Hero + search */}
       <section className="relative overflow-hidden border-b border-[#E5DFD3] bg-[#0F392E]">
         <div className="absolute inset-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/images/hero-vietnam-workation.jpg"
-            alt="Oceanfront terrace in Vietnam"
+            alt={isVi ? 'Sân hiên hướng biển tại Việt Nam' : 'Oceanfront terrace in Vietnam'}
             className="h-full w-full object-cover opacity-55"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[#0F392E]/70 via-[#0F392E]/45 to-[#0F392E]/90" />
@@ -100,8 +244,8 @@ export default async function HomePage() {
                   ? heroBanner.titleVi
                   : heroBanner.titleEn
                 : isVi
-                  ? 'Ở trọn vẹn hơn. Khám phá Việt Nam theo nhịp sống bản địa.'
-                  : 'Stay longer. Live & explore Vietnam like a local.'}
+                  ? 'Ở lâu hơn. Làm việc tốt hơn. Sống như người bản địa.'
+                  : 'Stay longer. Work well. Live like a local.'}
             </h1>
 
             <p className="max-w-2xl text-base leading-relaxed text-[#E7F1EC] sm:text-lg">
@@ -110,8 +254,8 @@ export default async function HomePage() {
                   ? heroBanner.bodyVi
                   : heroBanner.bodyEn
                 : isVi
-                  ? 'Tìm không gian sống lý tưởng tại Việt Nam, từ những kỳ lưu trú theo tuần đến những tháng ngày khám phá và làm việc tại một điểm đến mới.'
-                  : 'Find your ideal place to live in Vietnam, from week-long stays to months of exploring and working in a new destination.'}
+                  ? 'Chỗ ở theo tuần và theo tháng cho người sống và làm việc xa nhà — bắt đầu từ Việt Nam, mở rộng sang những điểm đến tiếp theo.'
+                  : 'Weekly and monthly stays for people living and working away from home — starting in Vietnam, expanding to more destinations.'}
             </p>
           </div>
 
@@ -119,162 +263,116 @@ export default async function HomePage() {
             <HomeSearchBar destinations={destinations} lifestyles={lifestyles} />
           </div>
 
-          {/* Suggestion chips (Airbnb-style): horizontally scrollable white
-              pills with emoji anchors; they bleed to the screen margin so the
-              next chip peeks. */}
+          {/* Quick filters: typography only — no decorative emoji. They bleed to
+              the screen margin so the next pill peeks. */}
           <div className="-mx-4 mt-5 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden">
             <Link
               href="/deals"
-              className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-[#C25E28] px-4 py-2 text-sm font-semibold text-white shadow-md transition hover:bg-[#ad5020]"
+              className="inline-flex shrink-0 snap-start items-center rounded-full bg-[#C25E28] px-4 py-2 text-sm font-semibold text-white shadow-md transition hover:bg-[#ad5020]"
             >
-              🏷️ {isVi ? 'Ưu đãi thuê theo tháng' : 'Monthly deals'}
+              {isVi ? 'Ưu đãi thuê theo tháng' : 'Monthly deals'}
             </Link>
             <Link
               href="/stays"
-              className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-medium text-[#17221E] shadow-md transition hover:shadow-lg"
+              className="inline-flex shrink-0 snap-start items-center rounded-full bg-white px-4 py-2 text-sm font-medium text-[#17221E] shadow-md transition hover:shadow-lg"
             >
-              🌏 {isVi ? 'Khắp Việt Nam' : 'Anywhere in Vietnam'}
+              {isVi ? 'Khắp Việt Nam' : 'Anywhere in Vietnam'}
             </Link>
-            {destinations.map((d) => (
+            {destinations.map((destination) => (
               <Link
-                key={d.id}
-                href={`/destinations/${d.slug}`}
-                className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-medium text-[#17221E] shadow-md transition hover:shadow-lg"
+                key={destination.id}
+                href={`/destinations/${destination.slug}`}
+                className="inline-flex shrink-0 snap-start items-center rounded-full bg-white px-4 py-2 text-sm font-medium text-[#17221E] shadow-md transition hover:shadow-lg"
               >
-                {DEST_EMOJI[d.slug] ?? '📍'} {isVi ? d.nameVi : d.nameEn}
+                {isVi ? destination.nameVi : destination.nameEn}
               </Link>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Featured stays */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      {/* Personalisation — hidden entirely until the guest has real activity */}
+      <PersonalBar
+        locale={prefs.locale}
+        firstName={user?.fullName ?? null}
+        trip={nextTrip}
+        savedCount={savedIds.size}
+        recentlyViewed={recentlyViewed}
+      />
+
+      {/* 2 — Featured stays (the page's only carousel) */}
+      <section data-section="featured" className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:px-8">
         <SectionHeader
           title={isVi ? 'Chỗ ở nổi bật' : 'Featured stays'}
           linkHref="/stays"
           linkLabel={isVi ? 'Xem tất cả chỗ ở' : 'Browse all stays'}
         />
-        <StayRow
-          stays={stays}
-          savedIds={Array.from(savedIds)}
-          isAuthenticated={Boolean(user)}
-        />
+        <StayRow stays={featuredStays} savedIds={savedIdList} isAuthenticated={isAuthenticated} />
       </section>
 
-      {/* Long-stay deals — same StayCard as the featured grid */}
-      {dealsStays.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      {/* 3 — Explore by lifestyle (portrait grid, links straight to search) */}
+      <section data-section="lifestyle" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
+        <SectionHeader title={isVi ? 'Khám phá theo phong cách sống' : 'Explore by lifestyle'} />
+        <LifestyleGrid tiles={lifestyleTiles} locale={prefs.locale} />
+      </section>
+
+      {/* 4 — Popular destinations */}
+      <section data-section="destinations" className="mt-14 border-y border-[#E5DFD3] bg-[#FAF8F3]">
+        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+          <SectionHeader title={isVi ? 'Điểm đến phổ biến' : 'Popular destinations'} />
+          <DestinationGrid destinations={popularDestinations} locale={prefs.locale} />
+        </div>
+      </section>
+
+      {/* 5 — Long-stay deals (static grid, de-duplicated from featured) */}
+      {deals.length > 0 && (
+        <section data-section="deals" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
           <SectionHeader
             title={isVi ? 'Ưu đãi lưu trú dài ngày' : 'Long-stay deals'}
             linkHref="/deals"
             linkLabel={isVi ? 'Xem tất cả ưu đãi' : 'See all deals'}
           />
-          <StayRow
-            stays={dealsStays}
-            savedIds={Array.from(savedIds)}
-            isAuthenticated={Boolean(user)}
+          <DealGrid
+            stays={deals}
+            savedIds={savedIdList}
+            isAuthenticated={isAuthenticated}
           />
         </section>
       )}
 
-      {/* Popular destinations */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <SectionHeader title={isVi ? 'Điểm đến phổ biến' : 'Popular destinations'} />
-        <Rail ariaLabel={isVi ? 'Điểm đến phổ biến' : 'Popular destinations'}>
-          {destinations.map((d) => (
-            <Link key={d.id} href={`/destinations/${d.slug}`} className="group block">
-              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#F2EDE3]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={d.heroImage}
-                  alt={isVi ? d.nameVi : d.nameEn}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                />
-              </div>
-              <div className="mt-3 flex items-baseline justify-between gap-2">
-                <h3 className="text-[16px] font-semibold text-[#17221E] group-hover:text-[#164E3F]">
-                  {isVi ? d.nameVi : d.nameEn}
-                </h3>
-                {d.liveStaysCount > 0 && (
-                  <span className="shrink-0 text-[13px] text-[#53635D]">
-                    {d.liveStaysCount}{' '}
-                {isVi ? 'chỗ ở' : d.liveStaysCount === 1 ? 'stay' : 'stays'}
-                  </span>
-                )}
-              </div>
-            </Link>
-          ))}
-        </Rail>
-      </section>
+      {/* 6 — Local life (verified Local Discovery places; hidden when empty) */}
+      {localLifePlaces.length > 0 && (
+        <section data-section="local" className="mt-14 border-y border-[#E5DFD3] bg-[#FAF8F3]">
+          <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+            <SectionHeader
+              title={isVi ? 'Khám phá cuộc sống địa phương' : 'Discover local life'}
+            />
+            <LocalLifeGrid places={localLifePlaces} locale={prefs.locale} />
+          </div>
+        </section>
+      )}
 
-      {/* Stays by style */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <SectionHeader
-          title={isVi ? 'Tìm chỗ ở theo sở thích' : 'Find stays by style'}
-        />
-        <Rail ariaLabel={isVi ? 'Tìm chỗ ở theo sở thích' : 'Find stays by style'}>
-          {lifestyles.map((l) => (
-            <Link key={l.id} href={`/lifestyles/${l.slug}`} className="group block">
-              <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-[#F2EDE3]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={l.heroImage}
-                  alt={isVi ? l.nameVi : l.nameEn}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                />
-              </div>
-              <h3 className="mt-3 text-[15px] font-semibold text-[#17221E] group-hover:text-[#164E3F]">
-                {isVi ? sentenceCaseVi(l.nameVi) : l.nameEn}
-              </h3>
-            </Link>
-          ))}
-        </Rail>
-      </section>
-
-      {/* Guides — editorial, text-led (cover image renders when CMS provides one) */}
-      {cmsGuides.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      {/* 7 — Community (only when a real event is upcoming) */}
+      {interestEvents.length > 0 && (
+        <section data-section="community" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
           <SectionHeader
-            title={
-              isVi ? 'Cẩm nang lưu trú & Khám phá Việt Nam' : 'Guides & local stories across Vietnam'
-            }
+            title={isVi ? 'Kết nối cộng đồng' : 'Community'}
+            linkHref="/community"
+            linkLabel={isVi ? 'Xem tất cả sự kiện' : 'See all events'}
+          />
+          <CommunityGrid events={interestEvents} locale={prefs.locale} />
+        </section>
+      )}
+
+      {/* 8 — Living & working guides (editorial, with real covers) */}
+      {guides.length > 0 && (
+        <section data-section="guides" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
+          <SectionHeader
+            title={isVi ? 'Cẩm nang sống và làm việc' : 'Living & working guides'}
             linkHref="/guides"
             linkLabel={isVi ? 'Xem tất cả cẩm nang' : 'Explore all guides'}
           />
-          <div className="grid gap-x-8 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
-            {cmsGuides.map((g) => (
-              <Link key={g.id} href={`/guides/${g.slug}`} className="group block">
-                {g.featuredImageUrl ? (
-                  <div className="mb-4 aspect-[16/10] overflow-hidden rounded-2xl bg-[#F2EDE3]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={g.featuredImageUrl}
-                      alt={isVi ? g.titleVi : g.titleEn}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                    />
-                  </div>
-                ) : null}
-                {(g.destinationNameEn || g.categoryNameEn) && (
-                  <p className="mb-2 text-[13px] font-medium text-[#C25E28]">
-                    {g.destinationNameEn
-                      ? isVi
-                        ? g.destinationNameVi || g.destinationNameEn
-                        : g.destinationNameEn
-                      : isVi
-                        ? g.categoryNameVi || g.categoryNameEn
-                        : g.categoryNameEn}
-                  </p>
-                )}
-                <h3 className="font-serif-display text-xl font-semibold leading-snug text-[#17221E] group-hover:text-[#164E3F]">
-                  {isVi ? g.titleVi : g.titleEn}
-                </h3>
-                <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#53635D]">
-                  {(isVi && g.bodyVi ? g.bodyVi : g.bodyEn).slice(0, 160)}
-                </p>
-              </Link>
-            ))}
-          </div>
+          <GuideGrid guides={guides} covers={guideCovers} locale={prefs.locale} />
         </section>
       )}
     </div>

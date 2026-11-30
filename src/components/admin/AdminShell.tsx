@@ -413,7 +413,7 @@ export function AdminShell({
             </span>
             {!collapsed && (
               <div className="min-w-0 leading-tight">
-                <div className="truncate text-sm font-semibold text-[#17221E]">VietNomad BOS</div>
+                <div className="truncate text-sm font-semibold text-[#17221E]">Stayora BOS</div>
                 <div className="truncate text-[10px] font-medium uppercase tracking-wider text-[#C25E28]">
                   {roleName}
                 </div>
@@ -687,7 +687,7 @@ export function AdminShell({
           <div className="fixed inset-0 z-50 flex lg:hidden">
             <div className="flex w-72 flex-col border-r border-[#E5DFD3] bg-white">
               <div className="flex h-14 items-center justify-between border-b border-[#E5DFD3] px-4">
-                <span className="text-sm font-semibold text-[#17221E]">VietNomad BOS</span>
+                <span className="text-sm font-semibold text-[#17221E]">Stayora BOS</span>
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}

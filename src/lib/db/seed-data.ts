@@ -91,8 +91,8 @@ export const DEMO_CREDENTIALS = [
     email: 'host@vietnomad.demo',
     password: 'HostFlow!2026',
     role: 'host' as const,
-    labelEn: 'Host Partner (Book on VietNomad, 0%)',
-    labelVi: 'Chủ nhà đối tác (Đặt qua VietNomad 0%)',
+    labelEn: 'Host Partner (Book on Stayora, 0%)',
+    labelVi: 'Chủ nhà đối tác (Đặt qua Stayora 0%)',
   },
   {
     key: 'hostStayDirect',
@@ -251,7 +251,7 @@ export async function runSeed(): Promise<void> {
         visaDetailsEn:
           'Vietnam offers a straightforward 90-day online e-Visa ($25 to $50) plus 45-day visa exemptions for UK, France, Germany, Japan, South Korea, and Nordic citizens. All listed stays register your temporary residence online automatically.',
         visaDetailsVi:
-          'Việt Nam cấp e-Visa 90 ngày trực tuyến nhanh gọn và miễn thị thực 45 ngày cho nhiều quốc tịch châu Âu, Nhật, Hàn. Mọi chỗ ở trên VietNomad đều hỗ trợ khai báo tạm trú tự động.',
+          'Việt Nam cấp e-Visa 90 ngày trực tuyến nhanh gọn và miễn thị thực 45 ngày cho nhiều quốc tịch châu Âu, Nhật, Hàn. Mọi chỗ ở trên Stayora đều hỗ trợ khai báo tạm trú tự động.',
         costUsd: 780,
         wifi: 420,
         heroImage: '/images/destinations/da-nang.jpg',
@@ -412,20 +412,20 @@ export async function runSeed(): Promise<void> {
       {
         id: SEED_IDS.lifestyles.beachSurf,
         slug: 'beach-surf',
-        nameEn: 'Beach & Surf',
-        nameVi: 'Sống Biển & Lướt Sóng',
-        descEn: 'Morning surf or ocean swims before standup calls in Da Nang and Phu Quoc.',
-        descVi: 'Đón bình minh trên biển trước giờ họp sáng tại Đà Nẵng và Phú Quốc.',
-        img: '/images/stays/danang-mykhe-atelier.jpg',
+        nameEn: 'Beachside living',
+        nameVi: 'Sống gần biển',
+        descEn: 'Sunrise swims, surf breaks and a desk with an ocean view.',
+        descVi: 'Bơi sáng sớm, lướt sóng và bàn làm việc nhìn thẳng ra biển.',
+        img: '/images/lifestyles/beach-surf.jpg',
       },
       {
         id: SEED_IDS.lifestyles.cityPulse,
         slug: 'city-pulse',
-        nameEn: 'City Pulse',
-        nameVi: 'Nhịp Sống Đô Thị',
-        descEn: 'Walkable coffee culture, startup events, and fast urban fiber.',
-        descVi: 'Cà phê đặc sản mỗi góc phố, sự kiện startup và cáp quang siêu tốc.',
-        img: '/images/stays/saigon-thaodien-coliving.jpg',
+        nameEn: 'Urban rhythm',
+        nameVi: 'Nhịp sống đô thị',
+        descEn: 'Walkable neighbourhoods, specialty coffee and fast city fibre.',
+        descVi: 'Khu phố đi bộ, cà phê đặc sản và cáp quang tốc độ cao.',
+        img: '/images/lifestyles/city-pulse.jpg',
       },
       {
         id: SEED_IDS.lifestyles.heritageSlow,
@@ -434,43 +434,43 @@ export async function runSeed(): Promise<void> {
         nameVi: 'Di Sản Sống Chậm',
         descEn: 'Warm Indochine architecture, lantern evenings, and tranquil courtyard desks.',
         descVi: 'Kiến trúc Đông Dương ấm áp, phố cổ đèn lồng và bàn làm việc bên vườn xanh.',
-        img: '/images/stays/hoian-camchau-garden.jpg',
+        img: '/images/lifestyles/heritage-slow.jpg',
       },
       {
         id: SEED_IDS.lifestyles.mountainMist,
         slug: 'mountain-mist',
-        nameEn: 'Mountain & Mist',
-        nameVi: 'Rừng Thông & Sương Mù',
-        descEn: 'Cool 18°C highland sanctuaries built for distraction-free deep focus.',
-        descVi: 'Không gian cao nguyên 18°C se lạnh giúp tập trung sâu tuyệt đối.',
-        img: '/images/stays/dalat-pine-sanctuary.jpg',
+        nameEn: 'Quiet & focus',
+        nameVi: 'Không gian yên tĩnh',
+        descEn: 'Quiet corners, cool air and long uninterrupted work blocks.',
+        descVi: 'Góc yên tĩnh, không khí mát và những khối thời gian làm việc dài.',
+        img: '/images/lifestyles/mountain-mist.jpg',
       },
       {
         id: SEED_IDS.lifestyles.colivingFounders,
         slug: 'coliving-founders',
-        nameEn: 'Coliving & Founders',
-        nameVi: 'Coliving & Cộng Đồng',
-        descEn: 'Curated community dinners, acoustic call booths, and peer accountability.',
-        descVi: 'Bữa tối cộng đồng, bốt họp riêng và mạng lưới founder quốc tế.',
-        img: '/images/workspaces/vietnam-coworking-lounge.jpg',
+        nameEn: 'Coliving & community',
+        nameVi: 'Coliving & cộng đồng',
+        descEn: 'Shared kitchens, community dinners and people building things.',
+        descVi: 'Bếp chung, bữa tối cộng đồng và những người cùng nhau xây dựng.',
+        img: '/images/lifestyles/coliving-founders.jpg',
       },
       {
         id: SEED_IDS.lifestyles.ecoWellness,
         slug: 'eco-wellness',
-        nameEn: 'Eco & Wellness',
-        nameVi: 'Xanh & Cân Bằng',
-        descEn: 'Lush gardens, morning yoga decks, and natural timber-and-stone living.',
-        descVi: 'Vườn nhiệt đới xanh mát, chất liệu tự nhiên và nhịp sống lành mạnh.',
-        img: '/images/stays/hoian-camchau-garden.jpg',
+        nameEn: 'Close to nature',
+        nameVi: 'Gần gũi thiên nhiên',
+        descEn: 'Garden courtyards, timber and stone, and mornings that start slowly.',
+        descVi: 'Sân vườn xanh, chất liệu gỗ đá và buổi sáng bắt đầu chậm rãi.',
+        img: '/images/lifestyles/eco-wellness.jpg',
       },
       {
         id: SEED_IDS.lifestyles.islandLife,
         slug: 'island-life',
-        nameEn: 'Island Workcation',
-        nameVi: 'Làm Việc Trên Đảo',
-        descEn: '30-day visa-free coastal villas with dual-ISP backup internet.',
-        descVi: 'Biệt thự đảo ngọc miễn visa 30 ngày với hai đường truyền internet dự phòng.',
-        img: '/images/stays/phuquoc-coastal-villa.jpg',
+        nameEn: 'Work & retreat',
+        nameVi: 'Làm việc & nghỉ dưỡng',
+        descEn: 'Slow mornings, pool afternoons and a desk that faces the sea.',
+        descVi: 'Sáng thư thái, chiều bên hồ bơi và bàn làm việc hướng biển.',
+        img: '/images/lifestyles/island-life.jpg',
       },
       {
         id: SEED_IDS.lifestyles.soloNomad,
@@ -479,7 +479,7 @@ export async function runSeed(): Promise<void> {
         nameVi: 'Độc Hành Tự Do',
         descEn: 'Safe neighborhoods, keyless check-in, and vibrant local brunch meetups.',
         descVi: 'Khu dân cư an toàn, nhận phòng tự động và cộng đồng gặp mặt hàng tuần.',
-        img: '/images/stays/hanoi-tayho-jade.jpg',
+        img: '/images/lifestyles/solo-nomad.jpg',
       },
     ];
 
@@ -487,7 +487,12 @@ export async function runSeed(): Promise<void> {
       await dbQuery(
         `INSERT INTO lifestyles (id, slug, name_en, name_vi, description_en, description_vi, hero_image)
          VALUES ($1,$2,$3,$4,$5,$6,$7)
-         ON CONFLICT (id) DO NOTHING`,
+         ON CONFLICT (id) DO UPDATE SET
+           name_en = EXCLUDED.name_en,
+           name_vi = EXCLUDED.name_vi,
+           description_en = EXCLUDED.description_en,
+           description_vi = EXCLUDED.description_vi,
+           hero_image = EXCLUDED.hero_image`,
         [l.id, l.slug, l.nameEn, l.nameVi, l.descEn, l.descVi, l.img]
       );
     }
@@ -1540,7 +1545,7 @@ export async function runSeed(): Promise<void> {
       ]
     );
 
-    // Demo VietNomad guest reviews (real stay_reviews rows,5-point scale).
+    // Demo Stayora guest reviews (real stay_reviews rows,5-point scale).
     // The card/detail UI averages only these published rows and hides the
     // score when a stay has none; Google scores stay in the DB but are
     // never displayed.
@@ -1733,7 +1738,7 @@ export async function runSeed(): Promise<void> {
         language: 'en',
         source: 'internal',
         registrationMode: 'internal',
-        organizer: 'VietNomad Community',
+        organizer: 'Stayora Community',
         descEn: 'A slow Sunday brunch for remote workers staying in Da Nang: share a table, swap project stories, and meet people building from An Thuong.',
         descVi: 'Brunch cuối tuần chậm rãi cho người làm việc từ xa tại Đà Nẵng: cùng bàn, chia sẻ câu chuyện dự án và gặp gỡ những người đang làm việc từ An Thượng.',
         img: '/images/community/nomad-brunch-saigon.jpg',
@@ -1777,7 +1782,7 @@ export async function runSeed(): Promise<void> {
         language: 'vi',
         source: 'internal',
         registrationMode: 'internal',
-        organizer: 'VietNomad Community',
+        organizer: 'Stayora Community',
         descEn: 'Cà phê chiều ven hồ cho người nước ngoài và người Việt đang sống tại Hà Nội, có phần hỏi đáp về visa và tạm trú.',
         descVi: 'Cà phê chiều ven hồ cho người nước ngoài và người Việt đang sống tại Hà Nội, có phần hỏi đáp về visa và tạm trú.',
         img: '/images/places/cafe-roastery.jpg',
@@ -1830,7 +1835,7 @@ export async function runSeed(): Promise<void> {
         cat: 'Connectivity',
         titleEn: 'Viettel Unlimited 5G Nomad eSIM (30 Days)',
         titleVi: 'eSIM 5G Viettel Không Giới Hạn (30 Ngày)',
-        partner: 'VietNomad Connectivity',
+        partner: 'Stayora Connectivity',
         sumEn: 'Instant QR activation before landing at HAN, DAD, or SGN. 5G hotspot enabled.',
         sumVi: 'Kích hoạt QR trước khi hạ cánh Nội Bài, Đà Nẵng, Tân Sơn Nhất. Hỗ trợ phát Wi-Fi.',
         price: '$14 / 30 days',

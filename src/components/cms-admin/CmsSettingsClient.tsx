@@ -144,7 +144,7 @@ export function CmsSettingsClient({
                   seoDefaults: { ...s.seoDefaults, gscPropertyUrl: e.target.value },
                 }))
               }
-              placeholder="https://vietnomad.vn/"
+              placeholder="https://stayora.app/"
               className="h-9 w-full rounded-lg border border-[#E5DFD3] px-3"
             />
           </div>

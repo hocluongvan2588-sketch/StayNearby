@@ -2,7 +2,7 @@
  * P8 — Browser evidence for living costs, deposit, asset responsibility & area.
  *
  * Verifies against a live dev server + demo fixtures:
- *   · Stay Detail separates rent / VietNomad fee / mandatory fees /
+ *   · Stay Detail separates rent / Stayora fee / mandatory fees /
  *     predetermined total / online / at check-in / usage / deposit /
  *     "prepare at check-in", and the asset clauses sit inside House rules
  *   · Checkout requires an unticked acknowledgement before the CTA enables
