@@ -10,8 +10,8 @@
  *
  * Safe to re-run: every statement is a plain string replace, so a second run
  * finds nothing. Technical identifiers (`vietnomad*` cookies, `@vietnomad.demo`
- * fixtures, DB enum values) are deliberately untouched — see
- * docs/BRAND_STAYORA.md.
+ * fixtures, DB enum values such as `VIETNOMAD_CERTIFIED`) and URL slugs are
+ * deliberately untouched — see PROTECTED_COLUMNS and docs/BRAND_STAYORA.md.
  */
 import { closeDb, dbQuery, ensureDbReady } from '@/lib/db';
 
@@ -40,6 +40,25 @@ const REPLACEMENTS: Array<[string, string]> = [
   ['VIETNOMAD STAYS', 'STAYORA'],
   ['VietNomad', 'Stayora'],
 ];
+
+/**
+ * Columns that must keep their `vietnomad` spelling: they are enum values read
+ * by code or pinned by CHECK constraints, not display copy. Rewriting them
+ * either fails the constraint or silently breaks the app (a listing would stop
+ * reading as Wi-Fi certified).
+ */
+const PROTECTED_COLUMNS = new Set([
+  'stays.verification_tier', // 'VIETNOMAD_CERTIFIED'
+  'promotions.funding_source', // CHECK: vietnomad | host | shared
+]);
+
+/** Returns why a column must not be rewritten, or null when it is copy. */
+function protectedReason(table: string, column: string): string | null {
+  if (PROTECTED_COLUMNS.has(`${table}.${column}`)) return 'technical identifier';
+  // Slugs are URLs: renaming one would break links already shared with guests.
+  if (column === 'slug') return 'URL slug';
+  return null;
+}
 
 interface ColumnRow extends Record<string, unknown> {
   column_name: string;
@@ -99,6 +118,11 @@ async function main() {
     for (const column of await textColumns(table)) {
       const hits = await countHits(table, column.column_name);
       if (hits === 0) continue;
+      const skip = protectedReason(table, column.column_name);
+      if (skip) {
+        report.push(`  ${table}.${column.column_name}: ${hits} row(s) — kept (${skip})`);
+        continue;
+      }
       totalColumns += 1;
       totalRows += hits;
       const action = APPLY ? `rewritten (${await rewrite(table, column.column_name)} rows)` : 'would rewrite';

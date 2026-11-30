@@ -63,7 +63,10 @@ npx tsx scripts/rebrand-stayora.ts --apply   # ghi
 
 - Phạm vi: `cms_contents`, `cms_settings`, `cms_categories`, `cms_tags`, `places`, `stays`, `stay_rooms`, `promotions`, `marketing_campaigns`, `neighborhoods`, `local_partners`, `support_tickets`, `platform_settings` (chỉ cột text/jsonb).
 - Idempotent: chạy lại lần hai không còn gì để đổi. Không đụng bảng người dùng, không đụng audit log.
+- **Cột được bảo vệ** (`PROTECTED_COLUMNS` trong script): `stays.verification_tier` (`VIETNOMAD_CERTIFIED`) và `promotions.funding_source` (CHECK `vietnomad | host | shared`) là giá trị kỹ thuật, đổi sẽ vi phạm constraint hoặc làm sai logic; cột `slug` cũng bị bỏ qua vì là URL đã chia sẻ. Script in rõ `— kept (...)` cho các cột này.
 - Sau khi chạy: xoá cache ISR nếu có (`/guides/<slug>`), hoặc chờ revalidate.
+
+Đã áp dụng trên project production `du_lich` (`pcsyxwccylfpbgvmmifp`): `cms_settings.seo_defaults.siteName`, 3 `cms_contents.seo_title`, `cms_contents.body_doc_en` + `published_doc_en` (1 bài), 5 `cms_categories.seo_title`, 1 `local_partners.perk_offer`. Còn lại đúng 2 cột kỹ thuật nêu trên.
 
 ## 4. Cấu hình hạ tầng cần cập nhật (ngoài repo)
 
