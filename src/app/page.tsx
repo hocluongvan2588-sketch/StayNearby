@@ -121,8 +121,8 @@ export default async function HomePage() {
       nextTripDestinationSlug = String(trip.destination_slug);
       nextTrip = {
         slug: String(trip.slug),
-        titleEn: String(trip.titleEn),
-        titleVi: String(trip.titleVi),
+        titleEn: String(trip.title_en),
+        titleVi: String(trip.title_vi),
         destinationEn: String(trip.destination_name_en),
         destinationVi: String(trip.destination_name_vi),
         checkIn: String(trip.check_in),
