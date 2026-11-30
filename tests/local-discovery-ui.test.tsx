@@ -88,7 +88,7 @@ describe('LocalPlaceDetailModal', () => {
     expect(screen.getByText('Chỉ đường trên Google Maps')).toBeTruthy();
   });
 
-  it('uses curated source label for VietNomad links', () => {
+  it('uses curated source label for Stayora links', () => {
     render(
       <LocalPlaceDetailModal
         place={makePlace({ linkSource: 'curated', hostNote: undefined })}
@@ -96,7 +96,7 @@ describe('LocalPlaceDetailModal', () => {
         onClose={() => {}}
       />
     );
-    expect(screen.getByText(/VietNomad biên tập/)).toBeTruthy();
+    expect(screen.getByText(/Stayora biên tập/)).toBeTruthy();
     expect(screen.queryByText('Lý do chủ nhà giới thiệu')).toBeNull();
   });
 

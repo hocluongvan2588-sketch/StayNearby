@@ -169,7 +169,7 @@ export function LocalPlaceDetailModal({
                 </span>
               ) : place.linkSource === 'curated' ? (
                 <span className="ml-2 font-normal normal-case text-[#53635D]">
-                  {isVi ? '· VietNomad biên tập' : '· Curated by VietNomad'}
+                  {isVi ? '· Stayora biên tập' : '· Curated by Stayora'}
                 </span>
               ) : null}
             </span>
@@ -222,8 +222,8 @@ export function LocalPlaceDetailModal({
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[#164E3F]">
                 <Sparkles className="h-3.5 w-3.5" />
                 {isVi
-                  ? 'Ưu đãi dành cho khách VietNomad'
-                  : 'VietNomad guest perk'}
+                  ? 'Ưu đãi dành cho khách Stayora'
+                  : 'Stayora guest perk'}
               </div>
               {place.partnerName && (
                 <p className="mt-1 text-[13px] font-medium text-[#17221E]">

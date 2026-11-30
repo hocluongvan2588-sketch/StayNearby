@@ -92,7 +92,7 @@ afterAll(async () => {
   rmSync(uploadsDir, { recursive: true, force: true });
 });
 
-describe('Enterprise CMS Pro & VietNomad Dynamic Blocks', () => {
+describe('Enterprise CMS Pro & Stayora Dynamic Blocks', () => {
   it('sanitizes XSS, demotes H1 in body to H2, cleans pasted HTML, and validates video URLs', () => {
     const rawDoc: TiptapDoc = {
       type: 'doc',
@@ -185,7 +185,7 @@ describe('Enterprise CMS Pro & VietNomad Dynamic Blocks', () => {
       title: 'Da Nang Coworking & 30-Day Living Guide',
       excerpt: 'How to pick Da Nang coworking neighborhoods and long-stay apartments.',
       slug: 'da-nang-coworking-guide',
-      seoTitle: 'Da Nang Coworking & Long-Stay Guide | VietNomad Stays',
+      seoTitle: 'Da Nang Coworking & Long-Stay Guide | Stayora',
       seoDescription:
         'Discover verified apartments near Da Nang coworking hubs, real Wi-Fi speeds, and 30-night rental pricing across My Khe.',
       focusKeyword: 'Da Nang coworking',
@@ -235,8 +235,8 @@ describe('Enterprise CMS Pro & VietNomad Dynamic Blocks', () => {
       excerptEn: 'Testing isolated draft vs live snapshots.',
       bodyDocEn: v1Doc,
       bodyDocVi: v1Doc,
-      seoTitle: 'CMS Pro Isolation Test v1 | VietNomad Stays',
-      seoDescription: 'Comprehensive test of draft vs published snapshot isolation in VietNomad CMS.',
+      seoTitle: 'CMS Pro Isolation Test v1 | Stayora',
+      seoDescription: 'Comprehensive test of draft vs published snapshot isolation in Stayora CMS.',
       focusKeyword: 'CMS Pro isolation',
       mode: 'publish_now',
     });
@@ -332,7 +332,7 @@ describe('Enterprise CMS Pro & VietNomad Dynamic Blocks', () => {
     expect(indexable.some((s) => s.slug === 'cms-pro-isolation-test-v2')).toBe(true);
   });
 
-  it('hydrates live VietNomad blocks, hides paused/expired entities publicly, and enforces media usage guards', async () => {
+  it('hydrates live Stayora blocks, hides paused/expired entities publicly, and enforces media usage guards', async () => {
     const admin = await fetchSessionUser(SEED_IDS.users.admin);
     const actor = await getAdminActorContext(admin);
 

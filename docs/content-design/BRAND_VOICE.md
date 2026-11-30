@@ -2,9 +2,16 @@
 
 ## 1. Brand Positioning
 
-**VietNomad Stays** helps people find comfortable weekly and monthly stays across Vietnam, explore neighborhoods, and experience local life at their own pace.
+**Stayora — Stay. Work. Live. Explore.**
 
-VietNomad is built around four practical pillars:
+Stayora helps people find comfortable weekly and monthly stays, explore neighborhoods, and experience local life at their own pace. Vietnam is our **first market**, not the edge of the brand: write for a guest who may book Da Nang this month and Lisbon next year. When a page is genuinely about a Vietnamese city (destinations, guides, visa), name Vietnam — that is local expertise, not a limitation of the brand.
+
+**Tagline rules**
+- Write it exactly as **Stay. Work. Live. Explore.** — four sentences, full stops, title case, no commas, no trailing "with Stayora".
+- It is a brand asset: keep it in English in both locales. Do not translate it or reorder the pillars.
+- Use it once per surface (footer, social card, app metadata). Body copy should not repeat it as filler.
+
+Stayora is built around four practical pillars:
 - **Stay:** Find serviced apartments, villas, coliving spaces, boutique hotels, and lodges suited for multi-week stays.
 - **Work:** Access reliable Wi-Fi and dedicated desk setups when you need them.
 - **Live:** Settle into everyday life with kitchens, laundry, and clear neighborhood context.
@@ -13,7 +20,7 @@ VietNomad is built around four practical pillars:
 ### Who We Serve
 Our guests include long-stay travelers, couples, families, business travelers, relocating professionals, and remote workers.
 
-**Positioning rule:** Never frame VietNomad as a platform exclusively for "Digital Nomads" or "Remote Workers." Avoid overusing *Digital Nomad*, *Remote Work*, *Workation*, *Productivity*, or *Work-Ready* unless describing an optional filter, verification badge, or workspace amenity. Guests should never feel they need to work remotely to belong on VietNomad.
+**Positioning rule:** Never frame Stayora as a platform exclusively for "Digital Nomads" or "Remote Workers." Avoid overusing *Digital Nomad*, *Remote Work*, *Workation*, *Productivity*, or *Work-Ready* unless describing an optional filter, verification badge, or workspace amenity. Guests should never feel they need to work remotely to belong on Stayora.
 
 ---
 

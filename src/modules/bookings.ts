@@ -1528,7 +1528,7 @@ export async function refundWifiMismatch(
     const b = res.rows[0];
     if (!b) throw new AppError('NOT_FOUND', 'Booking not found.');
     if (actor.role !== 'admin') {
-      throw new AppError('FORBIDDEN', 'Only VietNomad admins can approve an administrative fee refund.');
+      throw new AppError('FORBIDDEN', 'Only Stayora admins can approve an administrative fee refund.');
     }
     if (b.status !== 'RESERVED_LOCKED' && b.status !== 'confirmed') {
       throw new AppError('CONFLICT', 'Administrative fee refund applies to active locked reservations.');
@@ -2002,7 +2002,7 @@ export async function getMemberDashboard(userId: string) {
     }
     list.push({
       id: String(m.id),
-      senderName: m.sender_name ? String(m.sender_name) : 'VietNomad Support',
+      senderName: m.sender_name ? String(m.sender_name) : 'Stayora Support',
       senderRole: m.sender_role ? String(m.sender_role) : 'admin',
       body: String(m.body),
       attachments: att,

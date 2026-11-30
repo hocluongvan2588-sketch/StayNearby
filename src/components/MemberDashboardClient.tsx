@@ -1367,8 +1367,8 @@ export function MemberDashboardClient({
             </h3>
             <p className="text-xs text-[#53635D]">
               {isVi
-                ? 'Gửi yêu cầu về Wi-Fi, nhận phòng, thay đổi đơn hoặc hoàn tiền trực tiếp tới đội ngũ VietNomad.'
-                : 'Report Wi-Fi, property, booking, or refund inquiries directly to VietNomad Support.'}
+                ? 'Gửi yêu cầu về Wi-Fi, nhận phòng, thay đổi đơn hoặc hoàn tiền trực tiếp tới đội ngũ Stayora.'
+                : 'Report Wi-Fi, property, booking, or refund inquiries directly to Stayora Support.'}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -1671,7 +1671,7 @@ export function MemberDashboardClient({
                             >
                               <div className="mb-1 flex items-center justify-between text-[11px]">
                                 <span className="font-semibold text-[#17221E]">
-                                  {isStaff ? `VietNomad Support (${m.senderName})` : m.senderName}
+                                  {isStaff ? `Stayora Support (${m.senderName})` : m.senderName}
                                 </span>
                                 <span className="text-[#53635D]">
                                   {formatDateTimeLabel(m.createdAt, locale)}
@@ -1699,7 +1699,7 @@ export function MemberDashboardClient({
                             placeholder={
                               isVi
                                 ? 'Nhập phản hồi hoặc thông tin bổ sung cho bộ phận hỗ trợ...'
-                                : 'Write a reply to VietNomad Support...'
+                                : 'Write a reply to Stayora Support...'
                             }
                             className="h-9 flex-1 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3"
                           />

@@ -17,7 +17,7 @@ import { CheckoutClient } from '@/components/CheckoutClient';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Xác nhận và thanh toán · VietNomad Stays',
+  title: 'Xác nhận và thanh toán',
   robots: { index: false, follow: false },
 };
 

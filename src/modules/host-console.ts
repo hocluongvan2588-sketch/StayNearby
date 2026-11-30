@@ -695,7 +695,7 @@ export async function generateRoomIcalExport(user: SessionUser, roomId: string) 
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//VietNomad Stays//Host Calendar//EN',
+    'PRODID:-//Stayora//Host Calendar//EN',
     'CALSCALE:GREGORIAN',
     `X-WR-CALNAME:${rm.stay_title} - ${rm.room_name}`,
   ];
@@ -1147,7 +1147,7 @@ export async function exportHostEarningsCsv(
     'Nights',
     'Status',
     'Guest Total (VND)',
-    'VietNomad Online Service Fee (VND)',
+    'Stayora Online Service Fee (VND)',
     'Host Commission (VND)',
     'Host Net Payout 100% (VND)',
     'Refunded Fee (VND)',

@@ -269,8 +269,8 @@ export function StayWorkspaceSection({
                     <p className="text-xs">
                       {isWifiVerified
                         ? isVi
-                          ? 'VietNomad xác minh'
-                          : 'Verified by VietNomad'
+                          ? 'Stayora xác minh'
+                          : 'Verified by Stayora'
                         : isVi
                           ? 'Chủ nhà cung cấp'
                           : 'Reported by host'}

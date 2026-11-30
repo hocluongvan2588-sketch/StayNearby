@@ -168,7 +168,7 @@ export function StayGuestReviewsSection({
     [neighborhoodName, destinationName, 'Vietnam'].filter(Boolean).join(', ')
   )}`;
 
-  // Right-column summary panel — VietNomad reviews only, real data only
+  // Right-column summary panel — Stayora reviews only, real data only
   // (never invented ratings; Google scores are no longer displayed).
   const directCount = reviews.length;
   const directAvg =
@@ -201,7 +201,7 @@ export function StayGuestReviewsSection({
                 reviews.length,
                 'guest review',
                 'guest reviews',
-                'đánh giá từ khách VietNomad',
+                'đánh giá từ khách Stayora',
                 locale
               )}`
             : isVi
@@ -214,8 +214,8 @@ export function StayGuestReviewsSection({
         {reviews.length === 0 ? (
           <p className="text-sm text-[#53635D]">
             {isVi
-              ? 'Chưa có đánh giá trực tiếp từ khách đặt qua VietNomad Stays cho chỗ ở này.'
-              : 'No direct VietNomad Stays guest reviews have been posted for this place yet.'}
+              ? 'Chưa có đánh giá trực tiếp từ khách đặt qua Stayora cho chỗ ở này.'
+              : 'No direct Stayora guest reviews have been posted for this place yet.'}
           </p>
         ) : (
           <div className="mt-6 grid gap-x-10 gap-y-6 md:grid-cols-2">

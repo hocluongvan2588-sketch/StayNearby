@@ -1,7 +1,7 @@
 -- 0007_storefront_bos_sync.sql
 -- Additive schema synchronization between Admin BOS, Host Console, and Public Storefront
 
--- 1. Promotions: public visibility, funding source (VietNomad vs Host), descriptions & user targeting
+-- 1. Promotions: public visibility, funding source (Stayora vs Host), descriptions & user targeting
 ALTER TABLE promotions
   ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT TRUE,
   ADD COLUMN IF NOT EXISTS funding_source TEXT NOT NULL DEFAULT 'vietnomad',

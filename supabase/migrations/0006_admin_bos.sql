@@ -1,4 +1,4 @@
--- VietNomad Stays: Business Operating System (Admin BOS) Schema (P0 + P1 + P2)
+-- Stayora: Business Operating System (Admin BOS) Schema (P0 + P1 + P2)
 -- Backwards-compatible & Single-Source-of-Truth extension over 0001..0005
 
 -- 1. RBAC, Internal Team Profiles, Audit Logs & Saved Table Views

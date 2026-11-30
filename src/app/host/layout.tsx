@@ -22,7 +22,7 @@ export default async function HostLayout({
       <div className="flex min-h-screen items-center justify-center bg-[#FAF8F3] px-4 py-12">
         <div className="w-full max-w-lg space-y-4 rounded-2xl border border-[#E5DFD3] bg-white p-8 text-center">
           <div className="inline-flex items-center rounded-md border border-[#E5DFD3] bg-[#FAF8F3] px-2.5 py-1 text-xs font-semibold text-[#164E3F]">
-            VietNomad Host Console
+            Stayora Host Console
           </div>
           <h1 className="font-serif-display text-2xl font-semibold text-[#17221E]">
             {isVi ? 'Đăng nhập tài khoản chủ nhà' : 'Sign in with a Host account'}

@@ -60,7 +60,7 @@ export interface StayCardItem {
   // Google rating is optional and NEVER defaulted — null = "no Google data".
   googleRating: number | null;
   googleReviewCount: number | null;
-  // Internal VietNomad guest reviews (preferred over Google on cards).
+  // Internal Stayora guest reviews (preferred over Google on cards).
   guestReviewsAvg: number | null;
   guestReviewsCount: number;
   // Price of the stay the guest actually selected (search with dates);
@@ -1235,6 +1235,59 @@ export async function getDestinationLocalPlaces(destinationSlug: string): Promis
       isOnsite: Boolean(p.is_onsite),
       rating: toNullableNumber(p.rating),
       reviewCount: toNullablePositiveInt(p.review_count),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Cross-destination slice of verified Local Discovery places for the homepage.
+ * Featured places win; the rest are ordered by guest rating then name so the
+ * block never shows an arbitrary subset. Returns [] when the database is
+ * unconfigured or empty — the homepage then hides the whole section.
+ */
+export async function getFeaturedLocalPlaces(
+  limit = 6
+): Promise<Array<LocalDiscoveryPlace & { destinationSlug: string; destinationNameEn: string; destinationNameVi: string }>> {
+  try {
+    const res = await dbQuery<Record<string, unknown>>(
+      `SELECT p.id, p.slug, p.name, p.category, p.address, p.lat, p.lng, p.price_range, p.opening_hours,
+              p.description_en, p.description_vi, p.image_url, p.verification_status,
+              p.rating, p.review_count, p.website, p.is_onsite,
+              n.name_en AS neighborhood_name_en, n.name_vi AS neighborhood_name_vi,
+              d.slug AS destination_slug, d.name_en AS destination_name_en, d.name_vi AS destination_name_vi
+       FROM places p
+       JOIN destinations d ON d.id = p.destination_id
+       LEFT JOIN neighborhoods n ON n.id = p.neighborhood_id
+       WHERE p.verification_status = 'verified'
+       ORDER BY p.is_featured DESC, p.rating DESC NULLS LAST, p.name ASC
+       LIMIT $1`,
+      [limit]
+    );
+    return res.rows.map((p) => ({
+      id: String(p.id),
+      slug: String(p.slug),
+      name: String(p.name),
+      category: String(p.category),
+      address: String(p.address ?? ''),
+      lat: toNullableNumber(p.lat),
+      lng: toNullableNumber(p.lng),
+      priceRange: String(p.price_range ?? ''),
+      openingHours: String(p.opening_hours ?? ''),
+      descriptionEn: String(p.description_en ?? ''),
+      descriptionVi: String(p.description_vi ?? ''),
+      imageUrl: String(p.image_url ?? ''),
+      neighborhoodNameEn: p.neighborhood_name_en ? String(p.neighborhood_name_en) : null,
+      neighborhoodNameVi: p.neighborhood_name_vi ? String(p.neighborhood_name_vi) : null,
+      verificationStatus: String(p.verification_status ?? 'verified'),
+      website: String(p.website ?? ''),
+      isOnsite: Boolean(p.is_onsite),
+      rating: toNullableNumber(p.rating),
+      reviewCount: toNullablePositiveInt(p.review_count),
+      destinationSlug: String(p.destination_slug),
+      destinationNameEn: String(p.destination_name_en),
+      destinationNameVi: String(p.destination_name_vi),
     }));
   } catch {
     return [];

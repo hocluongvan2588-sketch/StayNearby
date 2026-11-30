@@ -7,7 +7,7 @@
 > Regression: tsc0 · lint0 · 156/156 · build0 · `tests/local-discovery.test.ts`
 > (11 cases) covers host → moderation → guest lifecycle with RBAC checks.
 
-> Phạm vi: xây dữ liệu địa điểm · đóng góp của chủ nhà · kiểm duyệt của VietNomad ·
+> Phạm vi: xây dữ liệu địa điểm · đóng góp của chủ nhà · kiểm duyệt của Stayora ·
 > trải nghiệm khám phá của khách. **Không** nghiệp vụ thương mại, mã giới thiệu, hoa
 > hồng, chia sẻ doanh thu, Google Places API trả phí, khách tự đăng địa điểm.
 >
@@ -190,7 +190,7 @@ Xếp hạng (CTE, LIMIT 12, chỉ `verified`):
 |---|---|---|
 | 1 | `is_onsite = TRUE` | place flag (admin) |
 | 2 | link `source='host_suggested'` đã duyệt | `stay_nearby_places` |
-| 3 | link `source='curated'` (VietNomad gắn thẳng cho listing) | `stay_nearby_places` |
+| 3 | link `source='curated'` (Stayora gắn thẳng cho listing) | `stay_nearby_places` |
 | 4 | trong bán kính (chỉ khi **cả stay và place có toạ độ**) | haversine + config radii |
 | 5 | `is_featured` cùng destination (lọc thêm nếu cùng neighborhood) | fallback lấp chỗ |
 
@@ -215,7 +215,7 @@ Xếp hạng (CTE, LIMIT 12, chỉ `verified`):
   **nhãn chữ trong modal** (không badge mới trên thẻ).
 - **Modal** (`LocalPlaceDetailModal`): thêm hàng **Website** (nếu có) + nút Maps/
   chỉ đường (đã có) + **lý do host giới thiệu** (`host_note`, nếu có) + nguồn dữ liệu
-  (nhãn chữ: "Chủ nhà giới thiệu" / "VietNomad xác minh"). Chỉ render hàng có dữ liệu.
+  (nhãn chữ: "Chủ nhà giới thiệu" / "Stayora xác minh"). Chỉ render hàng có dữ liệu.
   Đóng modal không mất ngày/khách/lựa chọn đặt phòng (đã đảm bảo — giữ nguyên).
 - **Reuse**: destination page (`DestinationPlacesExplorer`), CMS place block,
   stay detail cùng đọc `places` — không API/module mới; `getDestinationLocalPlaces`
