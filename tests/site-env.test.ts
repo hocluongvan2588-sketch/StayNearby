@@ -19,6 +19,9 @@ function setEnv(overrides: Record<string, string | undefined>) {
   delete process.env.SITE_ENV;
   delete process.env.NEXT_PUBLIC_SITE_ENV;
   delete process.env.NEXT_PHASE;
+  // The hosting-origin fallback must not leak into assertions that expect a throw.
+  delete process.env.VERCEL;
+  delete process.env.VERCEL_URL;
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -162,5 +165,80 @@ describe('preview / live site mode', () => {
     expect(isHostingPreviewOrigin('https://vietnomad.com')).toBe(false);
     expect(isHostingPreviewOrigin('https://www.vietnomad.com')).toBe(false);
     expect(isHostingPreviewOrigin('not a url')).toBe(true);
+  });
+});
+
+describe('public URL when the variable is missing', () => {
+  it('serves from the deployment origin instead of 500ing on Vercel', () => {
+    setEnv({
+      NEXT_PUBLIC_APP_URL: undefined,
+      VERCEL: '1',
+      VERCEL_URL: 'stay-nearby-git-main-acme.vercel.app',
+    });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const cfg = withNodeEnv('production', () => getConfig());
+      expect(cfg.appBaseUrl).toBe('https://stay-nearby-git-main-acme.vercel.app');
+      // Named so /api/health and the preflight can flag the missing variable.
+      expect(cfg.appBaseUrlSource).toBe('hosting-fallback');
+      // A hosting origin is never indexable, so the fallback cannot leak into Google.
+      expect(cfg.siteEnv).toBe('preview');
+      expect(cfg.siteIndexable).toBe(false);
+      expect(cfg.secureCookies).toBe(true);
+      expect(error).toHaveBeenCalledWith(expect.stringMatching(/NEXT_PUBLIC_APP_URL is missing/i));
+    } finally {
+      error.mockRestore();
+      restoreEnv();
+    }
+  });
+
+  it('prefers this deployment over the production alias', () => {
+    setEnv({
+      NEXT_PUBLIC_APP_URL: undefined,
+      VERCEL: '1',
+      VERCEL_URL: 'stay-nearby-git-branch-acme.vercel.app',
+      VERCEL_PROJECT_PRODUCTION_URL: 'stay-nearby.vercel.app',
+    });
+    try {
+      // Session cookies are host-scoped: a checkout redirect must come back here.
+      expect(withNodeEnv('production', () => getConfig()).appBaseUrl).toBe(
+        'https://stay-nearby-git-branch-acme.vercel.app',
+      );
+    } finally {
+      restoreEnv();
+    }
+  });
+
+  it('still fails closed where the runtime cannot report its own origin', () => {
+    setEnv({ NEXT_PUBLIC_APP_URL: undefined });
+    try {
+      expect(() => withNodeEnv('production', () => getConfig())).toThrow(
+        /NEXT_PUBLIC_APP_URL is required in production/i,
+      );
+    } finally {
+      restoreEnv();
+    }
+  });
+
+  it('refuses a VERCEL_URL that is not a public hostname', () => {
+    setEnv({ NEXT_PUBLIC_APP_URL: undefined, VERCEL: '1', VERCEL_URL: 'localhost' });
+    try {
+      expect(() => withNodeEnv('production', () => getConfig())).toThrow(
+        /NEXT_PUBLIC_APP_URL is required in production/i,
+      );
+    } finally {
+      restoreEnv();
+    }
+  });
+
+  it('reports an explicitly configured URL as env-sourced', () => {
+    setEnv({});
+    try {
+      const cfg = withNodeEnv('production', () => getConfig());
+      expect(cfg.appBaseUrlSource).toBe('env');
+      expect(cfg.appBaseUrl).toBe('https://vietnomad.com');
+    } finally {
+      restoreEnv();
+    }
   });
 });

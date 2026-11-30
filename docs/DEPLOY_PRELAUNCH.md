@@ -21,6 +21,15 @@ Cơ chế bảo mật P9 **giữ nguyên 100%** ở cả hai chế độ (xem §
   là mọi trang 500 với dòng
   `NEXT_PUBLIC_APP_URL is required in production` (P9B P1-10, fail-closed).
   Dùng URL Vercel là hợp lệ: guard chỉ chặn thiếu biến hoặc `http://`.
+- **Ngoại lệ duy nhất: chạy trên Vercel.** Runtime tự biết origin của nó
+  (`VERCEL_URL`), nên quên biến **không làm sập site**: app phục vụ bằng
+  `https://<deployment>.vercel.app`, log một dòng `console.error`, và
+  `/api/health` trả `appBaseUrlSource: "hosting-fallback"` (preflight
+  `--target=production` báo **FAIL** cho tới khi sửa). Origin này là URL hosting
+  nên `SITE_ENV` vẫn bị giữ ở `preview`/noindex — không rò rỉ vào Google. Đây là
+  lưới an toàn, **không phải cấu hình**: vẫn phải set biến.
+  Docker/Cloud Run/VPS không có lưới này (runtime không tự biết origin) → thiếu
+  biến là 500 như cũ.
 - `SITE_ENV=preview` bật chế độ **noindex toàn site**: `robots.txt` khoá mọi
   đường, mỗi trang có `<meta name="robots" content="noindex, nofollow">`, và
   proxy gắn `X-Robots-Tag` cho mọi response. Đây là **mặc định** khi biến không
@@ -128,7 +137,9 @@ BASE=https://stay-nearby.vercel.app
 # 1) App sống, DB migrated, đúng chế độ
 curl -s $BASE/api/health | python3 -m json.tool
 #   → status ok · schema migrated · siteEnv "preview" · indexable false
-#     · paymentGateway "sandbox"
+#     · paymentGateway "sandbox" · appBaseUrlSource "env"
+#   appBaseUrlSource khác "env" ⇒ NEXT_PUBLIC_APP_URL chưa có ở runtime
+#   (app đang tự lùi về origin của deployment) → set biến rồi redeploy.
 
 # 2) robots.txt khoá toàn bộ
 curl -s $BASE/robots.txt
@@ -235,8 +246,11 @@ URL tạm `stay-nearby.vercel.app` có thể dùng lại làm preview bất cứ
 
 | Triệu chứng | Nguyên nhân | Cách sửa |
 | --- | --- | --- |
-| Mọi trang 500, log `NEXT_PUBLIC_APP_URL is required in production` | thiếu biến ở runtime | set biến + redeploy |
+| Mọi trang 500, log `NEXT_PUBLIC_APP_URL is required in production` | thiếu biến ở runtime (Docker/Cloud Run/VPS, hoặc Vercel không có `VERCEL_URL`) | set biến + redeploy |
+| Site chạy nhưng `/api/health` báo `appBaseUrlSource: "hosting-fallback"` | thiếu `NEXT_PUBLIC_APP_URL` trên Vercel — app tự lùi về origin của deployment để không sập | set biến + redeploy (preflight `--target=production` còn FAIL tới khi sửa) |
 | Log `must be an https URL in production` | giá trị `http://` hoặc có khoảng trắng | sửa thành `https://…` |
+| Mọi trang 500, log `AUTH_SECRET is required in production` | thiếu biến ở runtime — đây là lỗi **kế tiếp** ngay sau khi sửa `NEXT_PUBLIC_APP_URL` | `openssl rand -base64 48` → set biến + redeploy |
+| Mọi trang 500, log `Database is not migrated` | schema chưa chạy migration | `npm run db:migrate` (hoặc migration step trong pipeline deploy) |
 | Log `SITE_ENV must be "preview" or "live"` | gõ sai (`launch`, `prod`…) — site vẫn chạy nhưng ở preview | sửa đúng một trong hai giá trị |
 | Log `SITE_ENV=live ignored: … hosting/local origin` | bật `live` khi `NEXT_PUBLIC_APP_URL` còn URL Vercel | đổi sang domain thật rồi build lại |
 | `/api/health` báo `indexable: false` dù đã set `live` | kiểm tra 2 dòng trên | sửa nguyên nhân rồi restart |
