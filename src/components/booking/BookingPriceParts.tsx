@@ -231,7 +231,7 @@ export function PriceBreakdownBlock({
       </div>
 
       <div className="flex items-center justify-between gap-3 text-[#53635D]">
-        <span>{isVi ? 'Phí dịch vụ VietNomad' : 'VietNomad service fee'}</span>
+        <span>{isVi ? 'Phí dịch vụ Stayora' : 'Stayora service fee'}</span>
         <span className="shrink-0 whitespace-nowrap tabular-nums text-[#17221E]">{formatMoney(quote.serviceFeeVnd)}</span>
       </div>
 
@@ -259,7 +259,7 @@ export function PriceBreakdownBlock({
       )}
 
       <div className="flex items-center justify-between gap-3 border-t border-[#E5DFD3] pt-2 font-semibold text-[#17221E]">
-        <span>{isVi ? 'Tiền thuê + phí VietNomad' : 'Rent + VietNomad fee'}</span>
+        <span>{isVi ? 'Tiền thuê + phí Stayora' : 'Rent + Stayora fee'}</span>
         <span className="shrink-0 whitespace-nowrap tabular-nums">{formatMoney(quote.totalStayVnd)}</span>
       </div>
 

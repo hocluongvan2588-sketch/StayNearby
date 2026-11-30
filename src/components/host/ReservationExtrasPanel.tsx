@@ -402,8 +402,8 @@ export function ReservationExtrasPanel({
 
       <p className="text-[10px] leading-relaxed text-[#53635D]">
         {isVi
-          ? 'Khách thanh toán trực tiếp cho bạn/đối tác. VietNomad không thu tiền dịch vụ và không tính hoa hồng trên phần này.'
-          : 'Guests pay you or your partner directly. VietNomad collects no service money and no commission on these.'}
+          ? 'Khách thanh toán trực tiếp cho bạn/đối tác. Stayora không thu tiền dịch vụ và không tính hoa hồng trên phần này.'
+          : 'Guests pay you or your partner directly. Stayora collects no service money and no commission on these.'}
       </p>
     </div>
   );

@@ -29,8 +29,8 @@ function buildClientWhatsappHref(
   // P9B P1-09 — unset number => caller hides the button (no invented contact).
   if (!digits) return '';
   const msg = isVi
-    ? `Chào đội hỗ trợ VietNomad, mình muốn hỏi thêm về căn "${stayName}", nhận phòng ${checkIn} (${nights} đêm). Nhờ bạn kiểm tra giúp tình trạng phòng nhé.`
-    : `Hi VietNomad Support, I have a question about "${stayName}" starting ${checkIn} for ${nights} nights. Could you confirm availability and booking terms?`;
+    ? `Chào đội hỗ trợ Stayora, mình muốn hỏi thêm về căn "${stayName}", nhận phòng ${checkIn} (${nights} đêm). Nhờ bạn kiểm tra giúp tình trạng phòng nhé.`
+    : `Hi Stayora Support, I have a question about "${stayName}" starting ${checkIn} for ${nights} nights. Could you confirm availability and booking terms?`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
 }
 

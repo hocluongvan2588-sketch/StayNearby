@@ -70,7 +70,7 @@ export function SeoPanel({
     excerpt ||
     'Practical guide to longer stays, neighborhood life, and verified local insights across Vietnam.'
   ).slice(0, 160);
-  const displayUrl = `vietnomad.stays/guides/${slug || 'your-slug'}`;
+  const displayUrl = `stayora.app/guides/${slug || 'your-slug'}`;
 
   const scoreTone =
     seoReport.grade === 'good'
@@ -276,7 +276,7 @@ export function SeoPanel({
             type="text"
             value={canonicalUrl}
             onChange={(e) => onChange({ canonicalUrl: e.target.value })}
-            placeholder="https://vietnomad.stays/guides/..."
+            placeholder="https://stayora.app/guides/..."
             className="h-8 w-full rounded-lg border border-[#E5DFD3] px-2.5 text-xs"
           />
         </div>

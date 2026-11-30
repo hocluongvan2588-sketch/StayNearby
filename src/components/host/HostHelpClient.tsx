@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Wallet,
 } from 'lucide-react';
+import { BRAND } from '@/lib/brand';
 import { usePreferences } from '@/components/PreferencesProvider';
 
 export function HostHelpClient() {
@@ -23,8 +24,8 @@ export function HostHelpClient() {
         ? `Mô hình thanh toán ${hostCommissionPct}% hoa hồng chủ nhà hoạt động ra sao?`
         : `How does the ${hostCommissionPct}% host commission model work?`,
       body: isVi
-        ? `Khách thanh toán phí dịch vụ đặt phòng trực tuyến cho VietNomad Stays để khóa lịch và xác thực đặt chỗ. Khi khách tới nhận phòng, bạn trực tiếp thu toàn bộ giá phòng (chuyển khoản VietQR, thẻ hoặc tiền mặt) mà không bị nền tảng khấu trừ hoa hồng bất ngờ. Sau khi thu tiền, bạn vào mục Đặt phòng hoặc Tổng quan hôm nay bấm "Xác nhận nhận phòng & đã thu tiền".`
-        : `Guests pay a booking service fee online to VietNomad Stays to lock dates. Upon arrival, you collect your full room rate directly from the guest (bank transfer, QR, card, or cash) with ${hostCommissionPct}% host commission. Once collected, click "Confirm check-in & rent received" inside Reservations or Today’s queue.`,
+        ? `Khách thanh toán phí dịch vụ đặt phòng trực tuyến cho Stayora để khóa lịch và xác thực đặt chỗ. Khi khách tới nhận phòng, bạn trực tiếp thu toàn bộ giá phòng (chuyển khoản VietQR, thẻ hoặc tiền mặt) mà không bị nền tảng khấu trừ hoa hồng bất ngờ. Sau khi thu tiền, bạn vào mục Đặt phòng hoặc Tổng quan hôm nay bấm "Xác nhận nhận phòng & đã thu tiền".`
+        : `Guests pay a booking service fee online to Stayora to lock dates. Upon arrival, you collect your full room rate directly from the guest (bank transfer, QR, card, or cash) with ${hostCommissionPct}% host commission. Once collected, click "Confirm check-in & rent received" inside Reservations or Today’s queue.`,
     },
     {
       icon: CalendarClock,
@@ -41,8 +42,8 @@ export function HostHelpClient() {
         ? 'Đồng bộ lịch iCal 2 chiều chống trùng phòng'
         : '2-way iCal sync & double-booking prevention',
       body: isVi
-        ? 'Trong mục Lịch & Giá bán phòng, sao chép link xuất iCal (.ics) của VietNomad Stays để dán vào Airbnb/Booking.com, đồng thời dán link iCal từ kênh ngoài vào ô Nhập iCal. Hệ thống tự động khóa các đêm đã có khách ở kênh ngoài và sử dụng khóa giao dịch cơ sở dữ liệu để không bao giờ nhận trùng 2 đơn cùng ngày.'
-        : 'Copy your RFC 5545 export link from Calendar into Airbnb or Booking.com, and paste your external iCal link into the Import box. VietNomad Stays blocks imported busy dates and enforces database-level night locks to eliminate double bookings.',
+        ? 'Trong mục Lịch & Giá bán phòng, sao chép link xuất iCal (.ics) của Stayora để dán vào Airbnb/Booking.com, đồng thời dán link iCal từ kênh ngoài vào ô Nhập iCal. Hệ thống tự động khóa các đêm đã có khách ở kênh ngoài và sử dụng khóa giao dịch cơ sở dữ liệu để không bao giờ nhận trùng 2 đơn cùng ngày.'
+        : 'Copy your RFC 5545 export link from Calendar into Airbnb or Booking.com, and paste your external iCal link into the Import box. Stayora blocks imported busy dates and enforces database-level night locks to eliminate double bookings.',
     },
     {
       icon: ShieldCheck,
@@ -95,8 +96,8 @@ export function HostHelpClient() {
             </div>
             <p className="mt-0.5 text-[#53635D]">
               {isVi
-                ? 'Đội ngũ vận hành VietNomad Stays hỗ trợ chủ nhà từ 08:00 – 22:00 hằng ngày.'
-                : 'VietNomad Stays Partner Operations is available daily from 08:00 to 22:00 ICT.'}
+                ? 'Đội ngũ vận hành Stayora hỗ trợ chủ nhà từ 08:00 – 22:00 hằng ngày.'
+                : 'Stayora Partner Operations is available daily from 08:00 to 22:00 ICT.'}
             </p>
           </div>
         </div>
@@ -109,11 +110,11 @@ export function HostHelpClient() {
             {isVi ? 'Mở Hộp thư' : 'Open Inbox'}
           </Link>
           <a
-            href="mailto:hosts@vietnomadstays.vn"
+            href={`mailto:${BRAND.hostsEmail}`}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#164E3F] px-3.5 py-2 font-semibold text-white hover:bg-[#0F392E]"
           >
             <Mail className="h-3.5 w-3.5" />
-            hosts@vietnomadstays.vn
+            {BRAND.hostsEmail}
           </a>
         </div>
       </section>

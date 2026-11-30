@@ -1,4 +1,4 @@
-# VietNomad Guest Platform — UI Principles (StayCard & Listing Detail)
+# Stayora Guest Platform — UI Principles (StayCard & Listing Detail)
 
 Long-lived rules agreed in the2026-11 UI/UX refinement. New UI work must follow
 these; if a change conflicts with them, report before implementing.
@@ -43,7 +43,7 @@ marketplace (Airbnb / Booking.com), never an AI-generated SaaS landing page:
 
 - The service-fee **rate is never displayed as a percentage anywhere in the
   product UI** — guest, host, transactional email, proof images, checkout
-  line items. Show absolute amounts only ("Phí dịch vụ VietNomad" + amount).
+  line items. Show absolute amounts only ("Phí dịch vụ Stayora" + amount).
 - Rate values still drive pricing math via `platform_settings`; only the
   display is amount-only. Admin config screens may show the raw rate because
   they ARE the rate editor.
@@ -65,7 +65,7 @@ marketplace (Airbnb / Booking.com), never an AI-generated SaaS landing page:
   list, prose content) — information groups are not boxed into cards.
   Registration split is strict: internal events reuse the RSVP API (login,
   duplicate, capacity, cancel); external events show a plain link to the
-  organizer's official page, never a VietNomad login wall or a VietNomad
+  organizer's official page, never a Stayora login wall or a Stayora
   attendance count. Ended/cancelled events disappear from lists; the detail
   page stays with a status label.
 - **Honesty:** no fabricated attendance, capacity, organizer, or visa rules.
@@ -108,7 +108,7 @@ marketplace (Airbnb / Booking.com), never an AI-generated SaaS landing page:
 - Address: use `formatStayLocationLabel()` (dedupes repeated city segments).
   Never expose the exact street address on cards or before the address-privacy
   rule allows it.
-- Ratings: internal VietNomad guest reviews first; Google only as fallback and
+- Ratings: internal Stayora guest reviews first; Google only as fallback and
   always labelled "Google". Never render a default score for a listing with no
   reviews.
 
@@ -138,7 +138,7 @@ marketplace (Airbnb / Booking.com), never an AI-generated SaaS landing page:
 2. **Guest-rated** — Internet quality average + rating count when enough
    eligible reviews exist; always captioned as experience, not Mbps
    verification.
-3. **VietNomad verified** — "Wi-Fi Verified" badge only from the platform
+3. **Stayora verified** — "Wi-Fi Verified" badge only from the platform
    verification process (`is_wifi_verified`), never from host data.
 
 Jitter ≠ Ping; missing parameters stay missing (never defaulted, never
@@ -203,7 +203,7 @@ Jitter ≠ Ping; missing parameters stay missing (never defaulted, never
   checkout with a **default-off checkbox**, and the selection never changes the
   online total, the room price, or the 12% service-fee inputs.
 - Always show the standing note: the host confirms services after booking and
-  the guest **pays the provider directly** — VietNomad never collects service
+  the guest **pays the provider directly** — Stayora never collects service
   money and charges no commission on extras.
 - Stay Detail renders the section (post-Amenities/Workspace, pre-Neighborhood)
   only when the stay has enabled services; a compact `Name · Price/Unit` list
@@ -244,7 +244,7 @@ Jitter ≠ Ping; missing parameters stay missing (never defaulted, never
 
 ## Local Discovery (contribution, moderation, ranking)
 
-- **One shared `places` database.** Hosts and the VietNomad team both contribute;
+- **One shared `places` database.** Hosts and the Stayora team both contribute;
   never build parallel place stores. Hosts propose via the Listing Editor
   ("6. Giới thiệu khu vực"); proposals land in `place_suggestions` as `pending`
   and are **never public before moderation**.
@@ -252,7 +252,7 @@ Jitter ≠ Ping; missing parameters stay missing (never defaulted, never
   stay's `host_suggested` links. Unlinking removes the listing relationship
   only — the shared place row always survives.
 - **Ranking on stay detail** (spec §7, `src/lib/discovery-ranking.ts`):
-  onsite → host-approved links → VietNomad curated links → category radius
+  onsite → host-approved links → Stayora curated links → category radius
   (only when stay AND place have coordinates) → featured/fill. Radii live in
   `platform_settings` key `local_discovery` via `getLocalDiscoveryConfig()` —
   never hardcoded in components.

@@ -60,7 +60,7 @@ export interface StayCardItem {
   // Google rating is optional and NEVER defaulted — null = "no Google data".
   googleRating: number | null;
   googleReviewCount: number | null;
-  // Internal VietNomad guest reviews (preferred over Google on cards).
+  // Internal Stayora guest reviews (preferred over Google on cards).
   guestReviewsAvg: number | null;
   guestReviewsCount: number;
   // Price of the stay the guest actually selected (search with dates);

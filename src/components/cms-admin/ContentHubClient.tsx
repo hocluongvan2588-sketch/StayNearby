@@ -120,7 +120,7 @@ export function ContentHubClient({
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-serif-display text-2xl font-semibold text-[#17221E]">
-            VietNomad Enterprise CMS &amp; SEO Hub
+            Stayora Enterprise CMS &amp; SEO Hub
           </h1>
           <p className="text-sm text-[#53635D]">
             Block editorial studio, live stay &amp; neighborhood embeds, Yoast-grade SEO checks, EN/VI translations, and attribution insights.

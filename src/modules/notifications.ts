@@ -22,7 +22,7 @@ export function buildConciergeWhatsappUrl(params: {
 
   const parts = isVi
     ? [
-        'Xin chào đội ngũ hỗ trợ VietNomad.',
+        'Xin chào đội ngũ hỗ trợ Stayora.',
         params.stayTitle ? `Tôi cần tư vấn chỗ ở: ${params.stayTitle}.` : '',
         params.checkIn ? `Ngày nhận phòng dự kiến: ${params.checkIn}.` : '',
         params.nights ? `Thời gian ở: ${params.nights} đêm.` : '',
@@ -30,7 +30,7 @@ export function buildConciergeWhatsappUrl(params: {
         'Nhờ bạn xác nhận tình trạng phòng trống và hướng dẫn đặt giữ chỗ.',
       ]
     : [
-        'Hi VietNomad Support,',
+        'Hi Stayora Support,',
         params.stayTitle ? `I have a question about: ${params.stayTitle}.` : '',
         params.checkIn ? `Check-in: ${params.checkIn}.` : '',
         params.nights ? `Stay length: ${params.nights} nights.` : '',
@@ -177,7 +177,7 @@ export async function dispatchBookingLockedNotifications(
       speedtestProofUrl: row.speedtest_proof_url,
     },
     guaranteeNote:
-      'Confirmed on VietNomad Stays. Property cancellation policy applies.',
+      'Confirmed on Stayora. Property cancellation policy applies.',
   };
 
   const guestStatus = await maybeSendResendEmail(

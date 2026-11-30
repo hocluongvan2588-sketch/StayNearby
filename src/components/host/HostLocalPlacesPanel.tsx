@@ -12,7 +12,7 @@ import {
 /**
  * Host Console → Listing Editor → "6. Local Recommendations".
  * Optional contribution flow: search existing verified places or propose a
- * new one. Everything lands in place_suggestions as 'pending' — VietNomad
+ * new one. Everything lands in place_suggestions as 'pending' — Stayora
  * moderates before anything is public. Hosts never edit shared place data.
  */
 
@@ -168,7 +168,7 @@ export function HostLocalPlacesPanel({ stayId }: { stayId: string }) {
         placeId,
         reason: form.reason.trim() || undefined,
       });
-      setNotice(t('Đã gửi đề xuất — chờ VietNomad duyệt.', 'Suggested — awaiting VietNomad review.'));
+      setNotice(t('Đã gửi đề xuất — chờ Stayora duyệt.', 'Suggested — awaiting Stayora review.'));
       setQuery('');
       setHits([]);
       await reload();
@@ -204,7 +204,7 @@ export function HostLocalPlacesPanel({ stayId }: { stayId: string }) {
           distanceLabel: form.distanceLabel.trim() || undefined,
           imageUrl: form.imageUrl.trim() || undefined,
         });
-        setNotice(t('Đã gửi đề xuất — chờ VietNomad duyệt.', 'Suggested — awaiting VietNomad review.'));
+        setNotice(t('Đã gửi đề xuất — chờ Stayora duyệt.', 'Suggested — awaiting Stayora review.'));
       }
       setForm(emptyForm);
       setEditingId(null);
@@ -276,8 +276,8 @@ export function HostLocalPlacesPanel({ stayId }: { stayId: string }) {
           value={query}
           onChange={setQuery}
           hint={t(
-            'Chỉ tìm trong địa điểm VietNomad đã xác minh cùng điểm đến.',
-            'Only VietNomad-verified places in the same destination.'
+            'Chỉ tìm trong địa điểm Stayora đã xác minh cùng điểm đến.',
+            'Only Stayora-verified places in the same destination.'
           )}
         />
         {searching ? <p className="text-xs text-[#53635D]">…</p> : null}
@@ -496,7 +496,7 @@ export function HostLocalPlacesPanel({ stayId }: { stayId: string }) {
                   <p className="text-xs text-[#53635D]">
                     {l.source === 'host_suggested'
                       ? t('Bạn giới thiệu', 'You recommended')
-                      : t('VietNomad gắn cho listing', 'Curated by VietNomad')}
+                      : t('Stayora gắn cho listing', 'Curated by Stayora')}
                     {l.hostNote ? ` · ${l.hostNote}` : ''}
                   </p>
                 </div>

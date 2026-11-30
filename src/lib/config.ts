@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { BRAND } from '@/lib/brand';
 import crypto from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -126,7 +127,7 @@ function resolveAppBaseUrl(isProduction: boolean): string {
   if (!configured) {
     if (isProduction && !isBuildPhase) {
       throw new Error(
-        'NEXT_PUBLIC_APP_URL is required in production (e.g. https://vietnomad.com). Refusing to serve pages with localhost links.',
+        'NEXT_PUBLIC_APP_URL is required in production (e.g. https://stayora.app). Refusing to serve pages with localhost links.',
       );
     }
     return 'http://localhost:3000';
@@ -294,7 +295,7 @@ export function getConfig(): AppConfig {
   const siteEnv = resolveSiteEnv(appBaseUrl);
 
   const config: AppConfig = {
-    brandName: 'VietNomad Stays',
+    brandName: BRAND.name,
     appBaseUrl,
     siteEnv,
     siteIndexable: siteEnv === 'live',
@@ -310,7 +311,7 @@ export function getConfig(): AppConfig {
     conciergeWhatsapp: process.env.NEXT_PUBLIC_CONCIERGE_WHATSAPP?.trim() || '',
     resendApiKey: process.env.RESEND_API_KEY?.trim() || '',
     resendFromEmail:
-      process.env.RESEND_FROM_EMAIL?.trim() || 'VietNomad Stays <bookings@vietnomad.stays>',
+      process.env.RESEND_FROM_EMAIL?.trim() || BRAND.emailFrom,
     adminAlertWebhookUrl: process.env.ADMIN_ALERT_WEBHOOK_URL?.trim() || '',
     cronSecret: process.env.CRON_SECRET?.trim() || '',
     stripeSecretKey: process.env.STRIPE_SECRET_KEY?.trim() || '',

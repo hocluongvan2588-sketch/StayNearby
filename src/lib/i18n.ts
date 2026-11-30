@@ -274,7 +274,7 @@ export function formatVerificationTierLabel(tier: string, locale: Locale): strin
 }
 
 export function formatBusinessModelLabel(_model: string, locale: Locale): string {
-  return locale === 'vi' ? 'Đặt qua VietNomad' : 'Book on VietNomad';
+  return locale === 'vi' ? 'Đặt qua Stayora' : 'Book on Stayora';
 }
 
 export function formatKitchenTypeLabel(kitchen: string, locale: Locale): string {

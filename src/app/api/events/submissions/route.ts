@@ -202,7 +202,7 @@ export async function POST(req: Request) {
     return okJson({
       submitted: true,
       message:
-        'Đã nhận sự kiện của bạn. VietNomad sẽ kiểm duyệt trước khi xuất bản.',
+        'Đã nhận sự kiện của bạn. Stayora sẽ kiểm duyệt trước khi xuất bản.',
     });
   } catch (err) {
     return errJson(err);

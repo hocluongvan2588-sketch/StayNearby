@@ -13,7 +13,8 @@
     "db:reset": "tsx scripts/migrate.ts && tsx scripts/seed.ts",
     "test": "vitest run",
     "db:backup": "bash scripts/backup-db.sh",
-    "db:restore": "bash scripts/restore-db.sh"
+    "db:restore": "bash scripts/restore-db.sh",
+    "evidence:brand": "node scripts/screenshot-brand.cjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.15",

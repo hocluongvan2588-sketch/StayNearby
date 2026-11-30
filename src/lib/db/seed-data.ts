@@ -91,8 +91,8 @@ export const DEMO_CREDENTIALS = [
     email: 'host@vietnomad.demo',
     password: 'HostFlow!2026',
     role: 'host' as const,
-    labelEn: 'Host Partner (Book on VietNomad, 0%)',
-    labelVi: 'Chủ nhà đối tác (Đặt qua VietNomad 0%)',
+    labelEn: 'Host Partner (Book on Stayora, 0%)',
+    labelVi: 'Chủ nhà đối tác (Đặt qua Stayora 0%)',
   },
   {
     key: 'hostStayDirect',
@@ -251,7 +251,7 @@ export async function runSeed(): Promise<void> {
         visaDetailsEn:
           'Vietnam offers a straightforward 90-day online e-Visa ($25 to $50) plus 45-day visa exemptions for UK, France, Germany, Japan, South Korea, and Nordic citizens. All listed stays register your temporary residence online automatically.',
         visaDetailsVi:
-          'Việt Nam cấp e-Visa 90 ngày trực tuyến nhanh gọn và miễn thị thực 45 ngày cho nhiều quốc tịch châu Âu, Nhật, Hàn. Mọi chỗ ở trên VietNomad đều hỗ trợ khai báo tạm trú tự động.',
+          'Việt Nam cấp e-Visa 90 ngày trực tuyến nhanh gọn và miễn thị thực 45 ngày cho nhiều quốc tịch châu Âu, Nhật, Hàn. Mọi chỗ ở trên Stayora đều hỗ trợ khai báo tạm trú tự động.',
         costUsd: 780,
         wifi: 420,
         heroImage: '/images/destinations/da-nang.jpg',
@@ -1540,7 +1540,7 @@ export async function runSeed(): Promise<void> {
       ]
     );
 
-    // Demo VietNomad guest reviews (real stay_reviews rows,5-point scale).
+    // Demo Stayora guest reviews (real stay_reviews rows,5-point scale).
     // The card/detail UI averages only these published rows and hides the
     // score when a stay has none; Google scores stay in the DB but are
     // never displayed.
@@ -1733,7 +1733,7 @@ export async function runSeed(): Promise<void> {
         language: 'en',
         source: 'internal',
         registrationMode: 'internal',
-        organizer: 'VietNomad Community',
+        organizer: 'Stayora Community',
         descEn: 'A slow Sunday brunch for remote workers staying in Da Nang: share a table, swap project stories, and meet people building from An Thuong.',
         descVi: 'Brunch cuối tuần chậm rãi cho người làm việc từ xa tại Đà Nẵng: cùng bàn, chia sẻ câu chuyện dự án và gặp gỡ những người đang làm việc từ An Thượng.',
         img: '/images/community/nomad-brunch-saigon.jpg',
@@ -1777,7 +1777,7 @@ export async function runSeed(): Promise<void> {
         language: 'vi',
         source: 'internal',
         registrationMode: 'internal',
-        organizer: 'VietNomad Community',
+        organizer: 'Stayora Community',
         descEn: 'Cà phê chiều ven hồ cho người nước ngoài và người Việt đang sống tại Hà Nội, có phần hỏi đáp về visa và tạm trú.',
         descVi: 'Cà phê chiều ven hồ cho người nước ngoài và người Việt đang sống tại Hà Nội, có phần hỏi đáp về visa và tạm trú.',
         img: '/images/places/cafe-roastery.jpg',
@@ -1830,7 +1830,7 @@ export async function runSeed(): Promise<void> {
         cat: 'Connectivity',
         titleEn: 'Viettel Unlimited 5G Nomad eSIM (30 Days)',
         titleVi: 'eSIM 5G Viettel Không Giới Hạn (30 Ngày)',
-        partner: 'VietNomad Connectivity',
+        partner: 'Stayora Connectivity',
         sumEn: 'Instant QR activation before landing at HAN, DAD, or SGN. 5G hotspot enabled.',
         sumVi: 'Kích hoạt QR trước khi hạ cánh Nội Bài, Đà Nẵng, Tân Sơn Nhất. Hỗ trợ phát Wi-Fi.',
         price: '$14 / 30 days',

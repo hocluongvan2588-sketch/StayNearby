@@ -100,8 +100,8 @@ export default async function HomePage() {
                   ? heroBanner.titleVi
                   : heroBanner.titleEn
                 : isVi
-                  ? 'Ở trọn vẹn hơn. Khám phá Việt Nam theo nhịp sống bản địa.'
-                  : 'Stay longer. Live & explore Vietnam like a local.'}
+                  ? 'Ở lâu hơn. Làm việc tốt hơn. Sống như người bản địa.'
+                  : 'Stay longer. Work well. Live like a local.'}
             </h1>
 
             <p className="max-w-2xl text-base leading-relaxed text-[#E7F1EC] sm:text-lg">
@@ -110,8 +110,8 @@ export default async function HomePage() {
                   ? heroBanner.bodyVi
                   : heroBanner.bodyEn
                 : isVi
-                  ? 'Tìm không gian sống lý tưởng tại Việt Nam, từ những kỳ lưu trú theo tuần đến những tháng ngày khám phá và làm việc tại một điểm đến mới.'
-                  : 'Find your ideal place to live in Vietnam, from week-long stays to months of exploring and working in a new destination.'}
+                  ? 'Chỗ ở theo tuần và theo tháng cho người sống và làm việc xa nhà — bắt đầu từ Việt Nam, mở rộng sang những điểm đến tiếp theo.'
+                  : 'Weekly and monthly stays for people living and working away from home — starting in Vietnam, expanding to more destinations.'}
             </p>
           </div>
 

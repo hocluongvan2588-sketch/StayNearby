@@ -10,7 +10,7 @@ import { SectionHeader } from '@/components/SectionHeader';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Cộng đồng | VietNomad Stays',
+  title: 'Cộng đồng',
   description:
     'Khám phá sự kiện, workshop và hoạt động địa phương tại Việt Nam theo thành phố, thời gian và sở thích.',
 };
@@ -218,7 +218,7 @@ export default async function CommunityPage({
           href="/community/submit"
           className="font-semibold text-[#164E3F] hover:underline"
         >
-          {isVi ? 'Đăng sự kiện lên VietNomad' : 'Submit it to VietNomad'}
+          {isVi ? 'Đăng sự kiện lên Stayora' : 'Submit it to Stayora'}
         </Link>
       </p>
     </div>
