@@ -2,15 +2,22 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Heart, Search, User } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Heart,
+  MessageSquare,
+  Search,
+  Sunrise,
+  User,
+} from 'lucide-react';
 import type { SessionUser } from '@/lib/auth/session';
 import { usePreferences } from './PreferencesProvider';
 import { useAuth } from './AuthProvider';
 
 /**
- * Mobile bottom tab bar (Airbnb app pattern): Explore / Wishlist / Account.
- * Hidden where another surface owns the bottom edge: listing detail (mobile
- * booking bar), host & admin consoles, and auth pages.
+ * Mobile bottom tab bar (5 items: Khám phá, Yêu thích, Chuyến đi, Tin nhắn, Tài khoản)
+ * Outline icons, active color brand green (#164E3F).
+ * Safe area support. Hidden at Checkout/focused screens.
  */
 export function MobileTabBar({ user }: { user: SessionUser | null }) {
   const pathname = usePathname() ?? '/';
@@ -18,6 +25,14 @@ export function MobileTabBar({ user }: { user: SessionUser | null }) {
   const { openAuth } = useAuth();
   const isVi = locale === 'vi';
 
+  // Hidden at Checkout and focused screens
+  const isCheckout = pathname.startsWith('/stays/') && pathname.includes('/checkout');
+  const isFocused = pathname.startsWith('/host') || pathname.startsWith('/admin') || isCheckout;
+  const isAuthArea = pathname.startsWith('/login') || pathname.startsWith('/register');
+
+  if (isFocused || isAuthArea) return null;
+
+  // Areas for active state
   const isExploreArea =
     pathname === '/' ||
     pathname.startsWith('/stays') ||
@@ -27,16 +42,9 @@ export function MobileTabBar({ user }: { user: SessionUser | null }) {
     pathname.startsWith('/guides') ||
     pathname.startsWith('/community');
   const isWishlistArea = pathname.startsWith('/dashboard');
-  const isAuthArea =
-    pathname.startsWith('/login') || pathname.startsWith('/register');
-
-  const hidden =
-    pathname.startsWith('/stays/') ||
-    pathname.startsWith('/host') ||
-    pathname.startsWith('/admin') ||
-    isAuthArea;
-
-  if (hidden) return null;
+  const isTripArea = pathname.startsWith('/dashboard'); // Chuyến đi (Dashboard/Trips)
+  const isMessageArea = pathname.startsWith('/messages') || pathname.startsWith('/dashboard'); // Simplified
+  const isAccountArea = pathname.startsWith('/dashboard') || isAuthArea;
 
   const tabs = [
     {
@@ -54,6 +62,20 @@ export function MobileTabBar({ user }: { user: SessionUser | null }) {
       active: isWishlistArea && Boolean(user),
     },
     {
+      key: 'trip',
+      href: user ? '/dashboard' : '/login',
+      label: isVi ? 'Chuyến đi' : 'Trips',
+      icon: Sunrise,
+      active: isTripArea && Boolean(user),
+    },
+    {
+      key: 'message',
+      href: user ? '/dashboard' : '/login',
+      label: isVi ? 'Tin nhắn' : 'Messages',
+      icon: MessageSquare,
+      active: isMessageArea && Boolean(user),
+    },
+    {
       key: 'account',
       href: user ? '/dashboard' : '/login',
       label: user
@@ -64,7 +86,7 @@ export function MobileTabBar({ user }: { user: SessionUser | null }) {
           ? 'Đăng nhập'
           : 'Log in',
       icon: User,
-      active: isAuthArea && !user,
+      active: isAccountArea && !user,
     },
   ];
 
@@ -82,20 +104,18 @@ export function MobileTabBar({ user }: { user: SessionUser | null }) {
               href={t.href}
               aria-current={t.active ? 'page' : undefined}
               onClick={(e) => {
-                // Signed-out taps on Wishlist/Account open the auth sheet
-                // in place instead of navigating away from the page.
-                if (!user && t.href === '/login') {
+                if (!user && (t.href === '/login' || t.key === 'wishlist' || t.key === 'trip' || t.key === 'message')) {
                   e.preventDefault();
                   openAuth();
                 }
               }}
               className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition ${
-                t.active ? 'text-[#C25E28]' : 'text-[#53635D]'
+                t.active ? 'text-[#164E3F]' : 'text-[#53635D]'
               }`}
             >
               <Icon
-                className="h-5 w-5"
-                fill={t.active && t.key === 'wishlist' ? 'currentColor' : 'none'}
+                className={`h-5 w-5 ${t.active ? 'fill-[#164E3F]' : 'fill-none'}`}
+                strokeWidth={t.active ? 0 : 2}
               />
               <span>{t.label}</span>
             </Link>

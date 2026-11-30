@@ -127,7 +127,7 @@ export function StayCard({
 
   return (
     <article className="group flex flex-col">
-      <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#F2EDE3]">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[#F2EDE3]">
         <Link
           href={`/stays/${stay.slug}`}
           className="relative block h-full w-full"
@@ -162,7 +162,8 @@ export function StayCard({
         </Link>
 
         {/* Controls: arrows scroll the strip, dots jump to a photo —
-            swipe itself is handled natively by the scroll container. */}
+            swipe itself is handled natively by the scroll container.
+            Mobile: No navigation buttons on mobile (hidden) */}
         {photos.length > 1 && (
           <>
             <button
@@ -173,7 +174,7 @@ export function StayCard({
                 if (!el) return;
                 el.scrollBy({ left: -el.clientWidth, behavior: 'smooth' });
               }}
-              className="absolute left-2 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#17221E] shadow-sm opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
+              className={`absolute left-2 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#17221E] shadow-sm opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hidden lg:flex`}
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -185,7 +186,7 @@ export function StayCard({
                 if (!el) return;
                 el.scrollBy({ left: el.clientWidth, behavior: 'smooth' });
               }}
-              className="absolute right-11 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#17221E] shadow-sm opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
+              className={`absolute right-11 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#17221E] shadow-sm opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hidden lg:flex`}
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -261,7 +262,7 @@ export function StayCard({
         {/* Title row: full title (max two lines) with the Stayora rating
             star on the same line, right side. Hidden with no reviews. */}
         <div className="flex items-start justify-between gap-2">
-          <h3 className="line-clamp-2 text-[16px] font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F]">
+          <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F]">
             {title}
           </h3>
           {hasVietNomadRating && (
