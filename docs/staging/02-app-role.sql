@@ -20,7 +20,13 @@
 --     (DDL) still have to run as `postgres`, not as `app_rw`.
 -- ============================================================================
 
--- 1. Role: LOGIN only. No SUPERUSER / CREATEDB / CREATEROLE / BYPASSRLS.
+-- 1. Role: LOGIN only. No SUPERUSER / CREATEDB / CREATEROLE.
+--
+--    BYPASSRLS *is* required (see §1b). Every table has RLS enabled with zero
+--    policies: that is what blocks Supabase's anon/authenticated REST API. The
+--    app is the only Postgres client and does its own authorization, so a role
+--    that does not bypass RLS reads 0 rows from all 82 tables and is rejected
+--    on writes — the site would look empty instead of failing loudly.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_rw') THEN
@@ -29,7 +35,9 @@ BEGIN
 END $$;
 
 ALTER ROLE app_rw WITH LOGIN PASSWORD '<SET_A_STRONG_PASSWORD>';
-ALTER ROLE app_rw NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION;
+ALTER ROLE app_rw NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+-- 1b. Required: RLS has no policies for this role, so it must bypass them.
+ALTER ROLE app_rw BYPASSRLS;
 
 -- 2. Connect + use the schema (USAGE only: no CREATE, so no DDL).
 GRANT CONNECT ON DATABASE postgres TO app_rw;
@@ -56,7 +64,7 @@ BEGIN
   END IF;
 END $$;
 
--- 6. Verify — expect: rolsuper=false, rolbypassrls=false, rolcreatedb=false,
+-- 6. Verify — expect: rolsuper=false, rolbypassrls=TRUE, rolcreatedb=false,
 --    can_dml=true, can_truncate=false.
 SELECT r.rolname, r.rolsuper, r.rolcreatedb, r.rolcreaterole, r.rolbypassrls,
        has_table_privilege('app_rw', 'public.stays', 'SELECT')  AS can_select,

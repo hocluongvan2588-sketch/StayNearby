@@ -80,9 +80,24 @@ Production và Preview**, vì `NEXT_PUBLIC_*` được nhúng vào bundle **lúc
 > nó báo lỗi rõ ràng và trả 503 thay vì ghi dữ liệu vào `/tmp` (dữ liệu sẽ mất
 > sau mỗi cold start).
 >
-> Role tối thiểu `app_rw` (khuyến nghị, xem `docs/staging/02-app-role.sql`) chưa
-> có thì tạm dùng user `postgres` của project để chạy thử, rồi chuyển sang
-> `app_rw` trước launch.
+> **Role nào?** Hai lựa chọn, cả hai đều phải là **pooler user** dạng
+> `<role>.<project-ref>` (với `postgres` là `postgres.<project-ref>`):
+>
+> 1. **Nhanh (đang test):** dùng `postgres` — có sẵn, mật khẩu DB ở
+>    *Project Settings → Database*. Nhược điểm: superuser-ish, preflight sẽ
+>    `FAIL db: application role` khi chạy `--target=production`.
+> 2. **Đúng chuẩn (khuyến nghị trước launch):** role `app_rw`
+>    (`docs/staging/02-app-role.sql`), chỉ `LOGIN` + `SELECT/INSERT/UPDATE/DELETE`,
+>    không DDL. Nếu role đã tồn tại từ trước, chạy 2 câu trong SQL Editor:
+>
+>    ```sql
+>    alter role app_rw with login password '<MAT_KHAU_MANH>';
+>    alter role app_rw bypassrls;   -- bắt buộc: 82 bảng bật RLS và không có policy nào cho app_rw
+>    ```
+>
+>    Thiếu `bypassrls` thì app **không báo lỗi** mà đọc ra 0 dòng (site trông
+>    như trống). Preflight kiểm tra đúng trường hợp này ở dòng
+>    `db: rls readable by app role`.
 
 Sau khi thêm/đổi biến: **Deployments → Redeploy**. Với `NEXT_PUBLIC_APP_URL`
 buộc phải build lại (Next nhúng biến `NEXT_PUBLIC_*` vào bundle); `SITE_ENV` chỉ

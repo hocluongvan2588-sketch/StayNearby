@@ -50,7 +50,7 @@ Thời gian: mỗi STEP < 1 giây trên DB 14 stay. Không có `CONCURRENTLY`, k
 ## 3. `app_rw` + pooler
 
 1. Sinh mật khẩu: `openssl rand -base64 32` (lưu vào secret manager — **không** gửi vào chat, không commit).
-2. Mở `02-app-role.sql`, thay `<SET_A_STRONG_PASSWORD>`, Run. (Nếu tên database **không** phải `postgres`, sửa dòng `GRANT CONNECT ON DATABASE postgres` cho khớp.) Kỳ vọng ở câu verify cuối: `rolsuper=false`, `rolbypassrls=false`, `can_truncate=false`, `can_create=false`.
+2. Mở `02-app-role.sql`, thay `<SET_A_STRONG_PASSWORD>`, Run. (Nếu tên database **không** phải `postgres`, sửa dòng `GRANT CONNECT ON DATABASE postgres` cho khớp.) Kỳ vọng ở câu verify cuối: `rolsuper=false`, `rolbypassrls=true` (**bắt buộc** — mọi bảng bật RLS và không có policy nào cho `app_rw`, xem `02-app-role.sql` §1b), `can_truncate=false`, `can_create=false`.
 3. Dashboard → *Project Settings* → *Database* → **Connection pooling** → lấy chuỗi **Transaction** (port 6543), user `app_rw.pcsyxwccylfpbgvmmifp`, mật khẩu ở bước 1.
 4. Cập nhật `DATABASE_URL` của môi trường staging sang chuỗi đó (`?sslmode=require`), thêm `DB_POOL_MAX=3`, rồi redeploy.
 5. Giữ lại URL `postgres` trong secret manager: **migration lần sau vẫn phải chạy bằng `postgres`** (app_rw không có quyền DDL — đúng thiết kế).
@@ -98,7 +98,7 @@ Trước khi giao, toàn bộ 5 file đã chạy thật trên một cluster Post
 | Bước diễn tập | Kết quả |
 | --- | --- |
 | `01-apply-0021-0026.sql` trên DB 21 dòng | `schema_migrations` → **27**, không lỗi |
-| `02-app-role.sql` | `app_rw`: `rolsuper=false`, `rolbypassrls=false`, `can_truncate=false`, `can_create=false`, `can_select/insert=true` |
+| `02-app-role.sql` | `app_rw`: `rolsuper=false`, `rolbypassrls=true` (RLS không có policy cho role này), `can_truncate=false`, `can_create=false`, `can_select/insert=true` |
 | `03-verify.sql` | **13/13 PASS** |
 | `04-rollback.sql` → 22 dòng, rồi chạy lại `01`+`02` | về **27** dòng, mọi câu lệnh idempotent |
 | `npm run db:seed` + `scripts/p9c-verify.ts` trên DB vừa migrate | **37/37 PASS** — code mới chạy được trên schema do bộ SQL này tạo ra |
@@ -123,7 +123,7 @@ Thực hiện qua Supabase connector (SQL Editor API), không phải bằng `psq
 | STEP 6 · 0026 | OK → **27** (6 cột refund, 3 cột MFA, `rate_limit_buckets`, `error_events`) |
 | `03-verify.sql` | **13/13 PASS** — 27 migration · RLS 82/82 · đủ cột/bảng/index |
 | Toàn vẹn dữ liệu | 7 bảng bị đổi schema được so **md5 từng dòng** với snapshot (trừ đúng các cột mới): **identical**, số dòng không đổi. Snapshot đã `DROP` sau khi so |
-| `app_rw` | Đã tạo: `rolsuper=f, rolcreatedb=f, rolcreaterole=f, rolbypassrls=f, rolreplication=f`, `SELECT/INSERT/UPDATE/DELETE=t`, `TRUNCATE=f`, `CREATE schema=f`. **Chưa đặt password** (xem §9.2) |
+| `app_rw` | Đã tạo: `rolsuper=f, rolcreatedb=f, rolcreaterole=f, rolreplication=f`, `SELECT/INSERT/UPDATE/DELETE=t`, `TRUNCATE=f`, `CREATE schema=f`. **Cần `ALTER ROLE app_rw BYPASSRLS`** (nếu chưa, app đọc 0 dòng trên 82 bảng RLS) và **chưa đặt password** (xem §9.2) |
 
 ### 9.1 Sự cố STEP 5 — chính là P0-03 trên dữ liệu thật
 
