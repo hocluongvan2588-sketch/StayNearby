@@ -4,10 +4,11 @@ import type { Locale } from '@/lib/i18n';
 import type { PublishedCmsItem } from '@/modules/cms';
 
 /**
- * "Living & working guides" — editorial cards with a real cover. The cover
- * chain (CMS featured image → OG image → destination photo → category photo)
- * lives in `guideCoverImage`, so guides authored without a hero image still
- * read as articles instead of empty boxes.
+ * "Cẩm nang sống và làm việc"
+ * - Horizontal list.
+ * - Thumbnail left, title and reading time right.
+ * - No large full-width images.
+ * - Link to see all guides.
  */
 export function GuideGrid({
   guides,
@@ -22,60 +23,62 @@ export function GuideGrid({
   const isVi = locale === 'vi';
   if (guides.length === 0) return null;
 
+  // Horizontal list: thumbnail left, text right.
+  // We use a flex row with overflow-x-auto for mobile carousel or a list.
+  // Prompt: "Sử dụng danh sách bài viết dạng ngang." -> Horizontal list.
+  
   return (
-    // Two editorial guides get two wider columns instead of two thirds of a
-    // three-column row, so the block never looks like a card is missing.
-    <div
-      className={`grid gap-x-6 gap-y-10 sm:grid-cols-2 ${
-        guides.length === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-3'
-      }`}
-    >
-      {guides.map((guide) => {
-        const eyebrow = guide.destinationNameEn || guide.categoryNameEn || '';
-        const eyebrowLabel = guide.destinationNameEn
-          ? isVi
-            ? guide.destinationNameVi || guide.destinationNameEn
-            : guide.destinationNameEn
-          : isVi
-            ? guide.categoryNameVi || guide.categoryNameEn || ''
-            : guide.categoryNameEn || '';
-        const body = (isVi && guide.excerptVi ? guide.excerptVi : guide.excerptEn) || guide.bodyEn;
-        return (
-          <Link
-            key={guide.id}
-            href={`/guides/${guide.slug}`}
-            className="group block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#164E3F]"
-          >
-            <div className="relative mb-4 aspect-[16/10] overflow-hidden rounded-2xl bg-[#F2EDE3]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={covers[guide.id]}
-                alt={isVi ? guide.titleVi : guide.titleEn}
-                loading="lazy"
-                className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-              />
-            </div>
-            {/* Reserved even when empty so the three titles share a baseline. */}
-            <p className="mb-2 min-h-[16px] text-[12px] font-semibold uppercase tracking-[0.12em] text-[#A67C2E]">
-              {eyebrow ? eyebrowLabel : ''}
-            </p>
-            <h3 className="font-serif-display text-xl font-semibold leading-snug text-[#17221E] group-hover:text-[#164E3F]">
-              {isVi ? guide.titleVi : guide.titleEn}
-            </h3>
-            <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#53635D]">
-              {body.slice(0, 160)}
-            </p>
-            {guide.readingTimeMinutes > 0 ? (
-              <p className="mt-2.5 flex items-center gap-1.5 text-[12px] font-medium text-[#53635D]">
-                <Clock className="h-3.5 w-3.5" />
-                {isVi
-                  ? `${guide.readingTimeMinutes} phút đọc`
-                  : `${guide.readingTimeMinutes} min read`}
-              </p>
-            ) : null}
-          </Link>
-        );
-      })}
+    <div className="relative -mx-4 overflow-hidden sm:-mx-6 lg:-mx-8">
+      <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 px-4 [scrollbar-width:none] sm:px-6 lg:px-8 [&::-webkit-scrollbar]:hidden">
+        {guides.map((guide) => {
+          const eyebrow = guide.destinationNameEn || guide.categoryNameEn || '';
+          const eyebrowLabel = guide.destinationNameEn
+            ? isVi
+              ? guide.destinationNameVi || guide.destinationNameEn
+              : guide.destinationNameEn
+            : isVi
+              ? guide.categoryNameVi || guide.categoryNameEn || ''
+              : guide.categoryNameEn || '';
+          const body = (isVi && guide.excerptVi ? guide.excerptVi : guide.excerptEn) || guide.bodyEn;
+          
+          return (
+            <Link
+              key={guide.id}
+              href={`/guides/${guide.slug}`}
+              className="group flex shrink-0 snap-start w-[85%] md:w-[45%] lg:w-[31%] items-center gap-3 rounded-[12px] border border-[#E5DFD3] bg-[#FAF8F3] p-2 transition hover:bg-[#E7F1EC]"
+            >
+              {/* Thumbnail left */}
+              <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-[8px] bg-[#F2EDE3] md:h-20 md:w-28">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={covers[guide.id]}
+                  alt={isVi ? guide.titleVi : guide.titleEn}
+                  loading="lazy"
+                  className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+                />
+              </div>
+              
+              {/* Content right */}
+              <div className="flex-1 min-w-0 space-y-0.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A67C2E] line-clamp-1">
+                  {eyebrowLabel}
+                </p>
+                <h3 className="font-serif-display text-[14px] font-semibold leading-snug text-[#17221E] group-hover:text-[#164E3F] line-clamp-2">
+                  {isVi ? guide.titleVi : guide.titleEn}
+                </h3>
+                {guide.readingTimeMinutes > 0 ? (
+                  <p className="flex items-center gap-1 text-[11px] font-medium text-[#53635D]">
+                    <Clock className="h-3 w-3" />
+                    {isVi
+                      ? `${guide.readingTimeMinutes} phút đọc`
+                      : `${guide.readingTimeMinutes} min read`}
+                  </p>
+                ) : null}
+              </div>
+            </Link>
+          );
+        })}
+      </div>
     </div>
   );
 }

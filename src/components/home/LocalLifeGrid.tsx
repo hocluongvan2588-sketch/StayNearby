@@ -9,87 +9,100 @@ export interface LocalLifeItem extends LocalDiscoveryPlace {
 }
 
 /**
- * "Local life" — an editorial mosaic over verified Local Discovery places.
- *
- * No cards, no borders, no thumbnails: a wide lead photo, a companion beside
- * it and three supports underneath, each with the place name in the display
- * serif, its category and city as an eyebrow, and a two-line description. The
- * shape is editorial rather than a product grid, so this block stops looking
- * like a second stay list.
- *
- * Nothing is generated: places come from the admin console, and a block with no
- * verified place hides entirely. Each photo opens its destination page, where
- * the full local list lives.
+ * "Khám phá cuộc sống địa phương"
+ * - One prominent location with large horizontal image.
+ * - Remaining locations as small image carousel.
+ * - Name and essential info. No extra card layers/borders/shadows.
  */
 export function LocalLifeGrid({ places, locale }: { places: LocalLifeItem[]; locale: Locale }) {
   const isVi = locale === 'vi';
   if (places.length === 0) return null;
 
+  const leadPlace = places[0];
+  const restPlaces = places.slice(1);
+
+  const description = isVi ? leadPlace.descriptionVi : leadPlace.descriptionEn;
+  const destination = isVi ? leadPlace.destinationNameVi : leadPlace.destinationNameEn;
+  const categoryLabel = formatPlaceCategoryLabel(leadPlace.category, locale);
+
   return (
-    <div className="grid gap-x-5 gap-y-9 sm:grid-cols-2 lg:grid-cols-12">
-      {places.map((place, index) => {
-        const lead = index < 2;
-        const description = isVi ? place.descriptionVi : place.descriptionEn;
-        const destination = isVi ? place.destinationNameVi : place.destinationNameEn;
-        const span = lead ? (index === 0 ? 'lg:col-span-7' : 'lg:col-span-5') : 'lg:col-span-4';
-        const media = lead
-          ? 'aspect-[4/3] lg:aspect-auto lg:h-[380px]'
-          : 'aspect-[4/3] lg:aspect-auto lg:h-[290px]';
+    <div className="relative -mx-4 overflow-hidden sm:-mx-6 lg:-mx-8">
+      {/* Lead place: Large horizontal image */}
+      <div className="mx-4 mb-6 sm:mx-6 lg:mx-8">
+        <Link
+          href={`/destinations/${leadPlace.destinationSlug}`}
+          className="group block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#164E3F]"
+        >
+          <div className="relative aspect-[2/1] md:aspect-[3/2] overflow-hidden rounded-[12px] bg-[#F2EDE3]">
+            {leadPlace.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={leadPlace.imageUrl}
+                alt={leadPlace.name}
+                loading="lazy"
+                className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+              />
+            ) : null}
+          </div>
 
-        return (
-          <Link
-            key={place.id}
-            href={`/destinations/${place.destinationSlug}`}
-            className={`group block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#164E3F] ${span}`}
-          >
-            <div className={`relative overflow-hidden rounded-2xl bg-[#F2EDE3] ${media}`}>
-              {place.imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={place.imageUrl}
-                  alt={place.name}
-                  loading="lazy"
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                />
-              ) : null}
-            </div>
-
-            <p className="mt-3.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#A67C2E]">
-              {formatPlaceCategoryLabel(place.category, locale)}
-              <span aria-hidden className="px-1.5 text-[#B9AC96]">
-                ·
-              </span>
+          <div className="mt-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#A67C2E]">
+              {categoryLabel}
+              <span aria-hidden className="px-1.5 text-[#B9AC96]">·</span>
               <span className="normal-case tracking-normal text-[#53635D]">{destination}</span>
-              {place.rating !== null ? (
-                <span className="normal-case tracking-normal text-[#53635D]">
-                  <span aria-hidden className="px-1.5 text-[#B9AC96]">
-                    ·
-                  </span>
-                  {place.rating.toFixed(1)}
-                </span>
-              ) : null}
             </p>
-
-            <h3
-              className={`mt-1.5 font-serif-display font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F] ${
-                lead ? 'text-[19px] sm:text-[22px]' : 'text-[17px] sm:text-[18px]'
-              }`}
-            >
-              {place.name}
+            <h3 className="mt-1 font-serif-display text-[17px] font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F]">
+              {leadPlace.name}
             </h3>
-
             {description ? (
-              <p
-                className={`mt-1.5 line-clamp-2 text-[#53635D] ${
-                  lead ? 'text-[14px] leading-relaxed' : 'text-[13.5px] leading-relaxed'
-                }`}
-              >
+              <p className="mt-1 line-clamp-2 text-[13px] text-[#53635D]">
                 {description}
               </p>
             ) : null}
-          </Link>
-        );
-      })}
+          </div>
+        </Link>
+      </div>
+
+      {/* Remaining locations: Small image carousel */}
+      {restPlaces.length > 0 && (
+        <div className="relative -mx-4 overflow-hidden sm:-mx-6 lg:-mx-8">
+          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 px-4 [scrollbar-width:none] sm:px-6 lg:px-8 [&::-webkit-scrollbar]:hidden">
+            {restPlaces.map((place) => {
+              const desc = isVi ? place.descriptionVi : place.descriptionEn;
+              const dest = isVi ? place.destinationNameVi : place.destinationNameEn;
+              const cat = formatPlaceCategoryLabel(place.category, locale);
+
+              return (
+                <Link
+                  key={place.id}
+                  href={`/destinations/${place.destinationSlug}`}
+                  className="shrink-0 snap-start w-[45%] md:w-[30%] lg:w-[23%] flex flex-col"
+                >
+                  <div className="relative aspect-[4/3] overflow-hidden rounded-[12px] bg-[#F2EDE3]">
+                    {place.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={place.imageUrl}
+                        alt={place.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+                      />
+                    ) : null}
+                  </div>
+                  <div className="mt-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A67C2E] line-clamp-1">
+                      {cat} · {dest}
+                    </p>
+                    <h3 className="mt-0.5 font-serif-display text-[13px] font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F] line-clamp-1">
+                      {place.name}
+                    </h3>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
