@@ -10,10 +10,11 @@
  *    host declines (cancelBookingByHost). A strict-policy stay must NOT promise
  *    the 48h refund — it says the deposit is non-refundable instead.
  *
- * 2. "Why is the deposit 0 ₫?" — reward credit is applied automatically
- *    (useBookingSelection defaults the toggle on), so a premium member can land
- *    on feeOnlineVnd = 0. A bare "0 ₫" reads as a bug, so the row states what
- *    covered it. Mirrors the live case: Đà Lạt 7 nights, 4.400.000 ₫ rent,
+ * 2. "Why is the deposit 0 ₫?" — at checkout the reward-credit tick is on by
+ *    default, so a member can land on feeOnlineVnd = 0. A bare "0 ₫" reads as a
+ *    bug, so the row states what covered it — in one short line, Airbnb style:
+ *    the amount is already on the tick and in the breakdown, so the note does
+ *    not repeat it. Mirrors the live case: Đà Lạt 7 nights, 4.400.000 ₫ rent,
  *    528.000 ₫ fee − 220.000 ₫ VAT-free = 308.000 ₫ paid by credit.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -73,55 +74,55 @@ describe('payment split: the hold deposit row', () => {
 describe('payment split: what the deposit gets the guest', () => {
   it('answers in place with the real guarantees, and closes again', () => {
     render(<PaymentSplitBlock ctl={fakeCtl()} />);
-    expect(screen.queryByText('Khoản cọc này bảo vệ bạn:')).toBeNull();
+    expect(screen.queryByText('Cọc này bảo vệ bạn:')).toBeNull();
     expect(label().getAttribute('aria-expanded')).toBe('false');
 
     fireEvent.click(label());
     expect(label().getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByText('Khoản cọc này bảo vệ bạn:')).toBeTruthy();
+    expect(screen.getByText('Cọc này bảo vệ bạn:')).toBeTruthy();
     // nights are locked the moment the fee is paid
-    expect(screen.getByText(/những đêm bạn chọn bị khoá/)).toBeTruthy();
+    expect(screen.getByText(/không ai đặt được chỗ này/)).toBeTruthy();
     // cooling_off: full refund inside 48h (pricing.ts:261-267)
-    expect(screen.getByText('Đổi ý trong 48 giờ đầu: hoàn 100% khoản cọc.')).toBeTruthy();
+    expect(screen.getByText('Đổi ý trong 48 giờ đầu: hoàn 100%.')).toBeTruthy();
     // host decline: full refund (bookings.ts:1393-1473)
-    expect(screen.getByText('Chủ nhà từ chối yêu cầu: hoàn 100% khoản cọc.')).toBeTruthy();
+    expect(screen.getByText('Chủ nhà từ chối: hoàn 100%.')).toBeTruthy();
     // adequate_notice on a moderate 7-night stay = 7 days of notice → credit back
     expect(
-      screen.getByText(/báo trước 7 ngày trước ngày nhận phòng: hoàn 100% dưới dạng tiền thưởng/)
+      screen.getByText(/Báo trước 7 ngày: hoàn 100% bằng tiền thưởng/)
     ).toBeTruthy();
     // price locked, rest paid to the host at check-in
-    expect(screen.getByText(/Giá đã chốt lúc đặt, không tăng/)).toBeTruthy();
+    expect(screen.getByText(/Giá chốt lúc đặt/)).toBeTruthy();
 
     fireEvent.click(label());
-    expect(screen.queryByText('Khoản cọc này bảo vệ bạn:')).toBeNull();
+    expect(screen.queryByText('Cọc này bảo vệ bạn:')).toBeNull();
   });
 
   it('a flexible stay asks for 48 hours of notice, not a day per night', () => {
     render(<PaymentSplitBlock ctl={fakeCtl({ cancellationPolicy: 'flexible', totalNights: 30 })} />);
     fireEvent.click(label());
     expect(
-      screen.getByText(/báo trước 48 giờ trước ngày nhận phòng: hoàn 100% dưới dạng tiền thưởng/)
+      screen.getByText(/Báo trước 48 giờ: hoàn 100% bằng tiền thưởng/)
     ).toBeTruthy();
   });
 
   it('never promises a refund a strict stay does not give', () => {
     render(<PaymentSplitBlock ctl={fakeCtl({ cancellationPolicy: 'strict' })} />);
     fireEvent.click(label());
-    expect(screen.getByText(/khoản cọc không hoàn lại/)).toBeTruthy();
+    expect(screen.getByText(/cọc không hoàn lại/)).toBeTruthy();
     expect(screen.queryByText(/Đổi ý trong 48 giờ đầu/)).toBeNull();
-    expect(screen.queryByText(/dưới dạng tiền thưởng/)).toBeNull();
+    expect(screen.queryByText(/bằng tiền thưởng/)).toBeNull();
     // the host-decline refund still applies — that one is not policy-gated
-    expect(screen.getByText('Chủ nhà từ chối yêu cầu: hoàn 100% khoản cọc.')).toBeTruthy();
+    expect(screen.getByText('Chủ nhà từ chối: hoàn 100%.')).toBeTruthy();
   });
 
   it('says the same in English', () => {
     render(<PaymentSplitBlock ctl={fakeCtl({ isVi: false })} />);
     expect(screen.getByRole('button', { name: /Hold deposit today/ })).toBeTruthy();
     fireEvent.click(label());
-    expect(screen.getByText('What this deposit gets you:')).toBeTruthy();
-    expect(screen.getByText(/the nights you picked are locked/)).toBeTruthy();
-    expect(screen.getByText(/within the first 48 hours: the deposit is refunded in full/)).toBeTruthy();
-    expect(screen.getByText(/If the host declines your request/)).toBeTruthy();
+    expect(screen.getByText('What your deposit covers:')).toBeTruthy();
+    expect(screen.getByText(/nobody else can book these nights/)).toBeTruthy();
+    expect(screen.getByText(/within 48 hours: full refund/)).toBeTruthy();
+    expect(screen.getByText(/Host declines: full refund/)).toBeTruthy();
     expect(screen.getByText('Pay host at check-in')).toBeTruthy();
   });
 });
@@ -134,7 +135,7 @@ describe('payment split: a 0 ₫ deposit is explained, never bare', () => {
     expect(screen.getByText('0 ₫')).toBeTruthy();
     expect(
       screen.getByText(
-        'Tiền thưởng 308.000 ₫ đã trả toàn bộ khoản này — hôm nay bạn không phải thanh toán.'
+        'Tiền thưởng đã trả khoản này — hôm nay không phải thanh toán.'
       )
     ).toBeTruthy();
   });
@@ -146,7 +147,7 @@ describe('payment split: a 0 ₫ deposit is explained, never bare', () => {
       />
     );
     expect(
-      screen.getByText('Mã DALAT100 đã miễn toàn bộ khoản này — hôm nay bạn không phải thanh toán.')
+      screen.getByText('Mã DALAT100 đã miễn khoản này — hôm nay không phải thanh toán.')
     ).toBeTruthy();
     expect(screen.queryByText(/Tiền thưởng/)).toBeNull();
   });
@@ -154,13 +155,13 @@ describe('payment split: a 0 ₫ deposit is explained, never bare', () => {
   it('says no deposit applies when there is simply no fee', () => {
     render(<PaymentSplitBlock ctl={fakeCtl({ feeOnlineVnd: 0 })} />);
     expect(
-      screen.getByText('Chỗ ở này không thu khoản giữ chỗ — bạn trả toàn bộ cho chủ nhà khi nhận phòng.')
+      screen.getByText('Chỗ ở này không thu cọc — trả toàn bộ khi nhận phòng.')
     ).toBeTruthy();
   });
 
   it('keeps the note out of the way when there is something to pay', () => {
     render(<PaymentSplitBlock ctl={fakeCtl()} />);
-    expect(screen.queryByText(/hôm nay bạn không phải thanh toán/)).toBeNull();
+    expect(screen.queryByText(/hôm nay không phải thanh toán/)).toBeNull();
   });
 
   it('explains the zero in English too', () => {
@@ -171,7 +172,7 @@ describe('payment split: a 0 ₫ deposit is explained, never bare', () => {
     );
     expect(
       screen.getByText(
-        'Your reward credit (308,000 ₫) covers this in full — nothing to pay today.'
+        'Covered by your reward credit — nothing due today.'
       )
     ).toBeTruthy();
   });
