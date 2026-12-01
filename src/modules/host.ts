@@ -925,6 +925,10 @@ function summarizeGuestPolicy(
     {
       nights: snapshot.nights ?? toNum(row.nights, 1),
       guests: snapshot.guests ?? toNum(row.guests_count, 1),
+      // Only a snapshot that recorded the party can price the pet fee: an older
+      // booking never declared one, so the row shows the host's rate rather
+      // than charging a pet nobody mentioned.
+      ...(snapshot.party ? { pets: snapshot.party.petsCount } : {}),
     },
     locale
   );

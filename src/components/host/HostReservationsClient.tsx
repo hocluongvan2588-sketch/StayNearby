@@ -12,6 +12,7 @@ import {
   type HostReservationItem,
 } from './ReservationSideDrawer';
 import type { HostReservationsData } from '@/modules/host-console';
+import { formatPartyShort, partyFromCounts } from '@/lib/party';
 
 export type HostReservationsPayload = HostReservationsData;
 
@@ -203,7 +204,8 @@ export function HostReservationsClient({
                   <td className="px-4 py-3">
                     <div className="font-semibold text-[#17221E]">{row.guestName}</div>
                     <div className="text-[11px] text-[#53635D]">
-                      {row.guestsCount} {isVi ? 'khách' : 'guests'} · {row.nationality}
+                      {formatPartyShort(partyFromCounts(row), isVi ? 'vi' : 'en')} ·{' '}
+                      {row.nationality}
                     </div>
                   </td>
                   <td className="px-4 py-3">

@@ -9,6 +9,7 @@ import type {
   HostOpsTask,
   HostOperationsData,
 } from '@/modules/host-ops';
+import { formatPartyShort, partyFromCounts } from '@/lib/party';
 
 const TASK_LIMIT = 7;
 
@@ -549,7 +550,8 @@ function ArrivingCard({
           </p>
           <p className="text-xs text-[#53635D]">
             {isVi ? booking.stayTitleVi : booking.stayTitleEn} · {isVi ? booking.roomNameVi : booking.roomNameEn} ·{' '}
-            {booking.guestsCount} {isVi ? 'khách' : 'guests'} · {booking.nights} {isVi ? 'đêm' : 'nights'}
+            {formatPartyShort(partyFromCounts(booking), isVi ? 'vi' : 'en')} ·{' '}
+            {booking.nights} {isVi ? 'đêm' : 'nights'}
           </p>
         </div>
         <StatusText tone={booking.hostConfirmedAt ? 'ok' : 'warn'}>

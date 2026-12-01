@@ -210,6 +210,12 @@ export async function getHostOverviewData(
         checkOut: toIsoDate(b.check_out),
         nights: toNum(b.nights),
         guestsCount: toNum(b.guests_count, 1),
+        // Who is coming. Rows booked before the composition existed only carry
+        // the head count, so those guests are all adults.
+        adultsCount: toNum(b.adults_count, 0) || toNum(b.guests_count, 1),
+        childrenCount: toNum(b.children_count, 0),
+        infantsCount: toNum(b.infants_count, 0),
+        petsCount: toNum(b.pets_count, 0),
         wholesaleTotalVnd: toNum(b.wholesale_total_vnd),
         feeOnlineVnd:
           toNum(b.booking_fee_online_vnd) > 0
@@ -856,6 +862,10 @@ export async function getHostReservationsData(
       checkOut,
       nights: toNum(b.nights),
       guestsCount: toNum(b.guests_count, 1),
+      adultsCount: toNum(b.adults_count, 0) || toNum(b.guests_count, 1),
+      childrenCount: toNum(b.children_count, 0),
+      infantsCount: toNum(b.infants_count, 0),
+      petsCount: toNum(b.pets_count, 0),
       wholesaleTotalVnd: toNum(b.wholesale_total_vnd),
       feeOnlineVnd,
       payAtCheckinVnd,

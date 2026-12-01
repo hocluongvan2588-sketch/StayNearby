@@ -116,6 +116,10 @@ interface BookingRow extends Record<string, unknown> {
   default_min_nights: number | null;
   extra_night_vnd: string | number;
   guests_count: number;
+  adults_count?: number | string | null;
+  children_count?: number | string | null;
+  infants_count?: number | string | null;
+  pets_count?: number | string | null;
   living_costs: unknown;
   house_rules: unknown;
   pet_friendly: boolean;
@@ -172,7 +176,8 @@ async function loadBooking(tx: DbClient, bookingId: string): Promise<BookingRow>
             s.title_en, s.title_vi, s.host_id, r.units_total, s.default_min_nights,
             s.living_costs, s.house_rules, s.pet_friendly, s.cancellation_policy,
             s.checkin_from, s.checkout_before,
-            b.guests_count, p.extra_night_vnd,
+            b.guests_count, b.adults_count, b.children_count, b.infants_count, b.pets_count,
+            p.extra_night_vnd,
             g.full_name AS guest_name, g.email AS guest_email, g.preferred_locale AS guest_locale,
             h.full_name AS host_name, h.email AS host_email, h.preferred_locale AS host_locale
      FROM bookings b
@@ -425,6 +430,14 @@ export async function createStayExtensionRequest(
       livingCosts: parseLivingCosts(booking.living_costs),
       nights: toNum(booking.nights) + quote.nights,
       guests: Math.max(1, toNum(booking.guests_count, 1)),
+      // The extension is priced for the same party, so a declared pet fee keeps
+      // counting the pets that are actually arriving.
+      party: {
+        adultsCount: toNum(booking.adults_count, 0) || Math.max(1, toNum(booking.guests_count, 1)),
+        childrenCount: toNum(booking.children_count, 0),
+        infantsCount: toNum(booking.infants_count, 0),
+        petsCount: toNum(booking.pets_count, 0),
+      },
       cancellationPolicy: booking.cancellation_policy,
     });
     await tx.query(

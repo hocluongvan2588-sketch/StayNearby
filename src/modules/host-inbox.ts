@@ -26,7 +26,8 @@ export async function getHostInboxData(
               s.title_en AS stay_title_en, s.title_vi AS stay_title_vi, s.slug AS stay_slug, s.hero_image AS stay_image,
               u.full_name AS guest_name, u.email AS guest_email, u.nationality AS guest_nationality, u.phone AS guest_phone,
               b.booking_code, b.status AS booking_status, b.check_in, b.check_out, b.nights,
-              b.guests_count, b.pay_at_checkin_vnd, b.wholesale_total_vnd, b.booking_fee_online_vnd
+              b.guests_count, b.adults_count, b.children_count, b.infants_count, b.pets_count,
+              b.pay_at_checkin_vnd, b.wholesale_total_vnd, b.booking_fee_online_vnd
        FROM conversations c
        JOIN stays s ON s.id = c.stay_id
        JOIN users u ON u.id = c.guest_id
@@ -62,6 +63,11 @@ export async function getHostInboxData(
       checkOut,
       nights: c.nights ? toNum(c.nights) : null,
       guestsCount: c.guests_count ? toNum(c.guests_count) : null,
+      // Who is coming, so the host can answer "is the cot ready?" from the inbox.
+      adultsCount: c.guests_count ? toNum(c.adults_count, 0) || toNum(c.guests_count) : null,
+      childrenCount: c.guests_count ? toNum(c.children_count, 0) : null,
+      infantsCount: c.guests_count ? toNum(c.infants_count, 0) : null,
+      petsCount: c.guests_count ? toNum(c.pets_count, 0) : null,
       payAtCheckinVnd,
       feeOnlineVnd: toNum(c.booking_fee_online_vnd),
       guestId: String(c.guest_id),

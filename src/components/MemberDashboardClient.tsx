@@ -56,6 +56,7 @@ import { GatewayCheckoutPanel } from './GatewayCheckoutPanel';
 import { StayExtensionPanel, type StayExtensionSummary } from './StayExtensionPanel';
 import { TripExtrasSection } from './TripExtrasSection';
 import { usePreferences } from './PreferencesProvider';
+import { formatPartyLabel, partyFromCounts } from '@/lib/party';
 
 export interface MemberDashboardData {
   bookings: Array<{
@@ -91,6 +92,11 @@ export interface MemberDashboardData {
     checkOut: string;
     nights: number;
     guestsCount: number;
+    /** Who is coming — absent on bookings made before the composition existed. */
+    adultsCount?: number;
+    childrenCount?: number;
+    infantsCount?: number;
+    petsCount?: number;
     wholesaleTotalVnd: number;
     serviceFeeVnd: number;
     feeOnlineVnd: number;
@@ -761,7 +767,8 @@ export function MemberDashboardClient({
                         </div>
                         <div className="text-xs text-[#53635D]">
                           {formatNightsLabel(b.nights, locale)} · {formatStayDateLabel(b.checkIn, locale)}{' '}
-                          {isVi ? 'đến' : 'to'} {formatStayDateLabel(b.checkOut, locale)}
+                          {isVi ? 'đến' : 'to'} {formatStayDateLabel(b.checkOut, locale)} ·{' '}
+                          {formatPartyLabel(partyFromCounts(b), locale)}
                         </div>
                       </div>
                     </div>

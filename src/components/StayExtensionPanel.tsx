@@ -447,7 +447,13 @@ export function StayExtensionPanel({
                             <ul className="mt-2 space-y-1">
                               {computeLivingCostSummary(
                                 policy.livingCosts ?? { version: 1, items: {}, other: [], deposit: { required: null, amountVnd: null, payWhen: null, method: null, deductionNoteEn: '', deductionNoteVi: '', refundWithinDays: null } },
-                                { nights: quote?.quote.nights ? quote.quote.nights : 1, guests },
+                                {
+                                  nights: quote?.quote.nights ? quote.quote.nights : 1,
+                                  guests,
+                                  // The extension reuses the original party, so a
+                                  // declared pet fee keeps counting the same pets.
+                                  ...(policy.party ? { pets: policy.party.petsCount } : {}),
+                                },
                                 locale,
                               )
                                 .lines.filter((line) => line.kind !== 'not_applicable')
