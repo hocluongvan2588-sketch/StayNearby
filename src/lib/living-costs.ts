@@ -639,7 +639,12 @@ const vnd = (amount: number, locale: Locale) =>
  */
 export function computeLivingCostSummary(
   costs: LivingCosts,
-  params: { nights: number; guests: number },
+  /**
+   * `pets` is optional on purpose: a booking selection passes the number the
+   * guest declared, while the policy page and the host preview pass nothing and
+   * get the declared rate shown instead of a made-up quantity.
+   */
+  params: { nights: number; guests: number; pets?: number },
   locale: Locale
 ): LivingCostSummary {
   const isVi = locale === 'vi';
@@ -747,7 +752,17 @@ export function computeLivingCostSummary(
       let computable = true;
       if (unit === 'per_night') qty = nights;
       else if (unit === 'per_stay') qty = 1;
-      else if (unit === 'per_pet_stay') qty = 1;
+      else if (unit === 'per_pet_stay') {
+        // A pet fee is per pet the guest actually brings — never an assumed one.
+        // Without a count (policy page, host preview) the declared rate is shown
+        // instead of inventing a quantity; with zero pets there is no row at all.
+        if (params.pets === undefined) {
+          computable = false;
+        } else {
+          qty = Math.max(0, Math.round(params.pets));
+          if (qty === 0) continue;
+        }
+      }
       else if (unit === 'per_person_night') {
         const included = item.includedGuests ?? guests;
         qty = Math.max(0, guests - included) * nights;

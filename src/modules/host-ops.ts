@@ -78,6 +78,10 @@ export interface HostOpsBooking {
   checkOut: string;
   nights: number;
   guestsCount: number;
+  adultsCount: number;
+  childrenCount: number;
+  infantsCount: number;
+  petsCount: number;
   stayStatus: string;
   status: string;
   arrivalTime: string | null;
@@ -243,6 +247,7 @@ export async function getHostOperationsData(
   const bookingsRes = await dbQuery<Record<string, unknown>>(
     `SELECT b.id, b.booking_code, b.stay_id, b.room_id, b.status, b.booking_status,
             b.stay_status, b.check_in, b.check_out, b.nights, b.guests_count,
+            b.adults_count, b.children_count, b.infants_count, b.pets_count,
             b.guest_note, b.expected_arrival_time, b.arrival_note, b.flight_info,
             b.guest_checkin_confirmed_at, b.host_checkin_confirmed_at,
             b.checkout_confirmed_at, b.no_show_reported_at,
@@ -415,6 +420,10 @@ export async function getHostOperationsData(
       checkOut,
       nights: toNum(b.nights),
       guestsCount: toNum(b.guests_count, 1),
+      adultsCount: toNum(b.adults_count, 0) || toNum(b.guests_count, 1),
+      childrenCount: toNum(b.children_count, 0),
+      infantsCount: toNum(b.infants_count, 0),
+      petsCount: toNum(b.pets_count, 0),
       stayStatus: String(b.stay_status ?? 'upcoming'),
       status: String(b.status),
       arrivalTime: b.expected_arrival_time ? String(b.expected_arrival_time).slice(0, 5) : null,

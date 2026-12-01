@@ -21,6 +21,7 @@ import {
   formatStayDateLabel,
   formatStayLocationLabel,
 } from '@/lib/i18n';
+import { formatPartyLabel, formatPartyShort } from '@/lib/party';
 import type { StayDetail } from '@/modules/catalog';
 import { buildPolicyGroups } from '@/lib/stay-policy';
 import { GatewayCheckoutPanel } from './GatewayCheckoutPanel';
@@ -189,7 +190,15 @@ export function CheckoutClient({
 
   const quote = ctl.quote;
   const nightsLabel = formatCountNoun(ctl.totalNights, 'night', 'nights', 'đêm', locale);
-  const guestsLabel = formatCountNoun(ctl.guestsCount, 'guest', 'guests', 'khách', locale);
+  // Who is coming, short (summary rows) and full (the rows a host reads).
+  const party = {
+    adultsCount: ctl.adultsCount,
+    childrenCount: ctl.childrenCount,
+    infantsCount: ctl.infantsCount,
+    petsCount: ctl.petsCount,
+  };
+  const partyShortLabel = formatPartyShort(party, locale);
+  const partyLabel = formatPartyLabel(party, locale);
   const dateRange = `${formatStayDateLabel(ctl.checkIn, locale)} → ${formatStayDateLabel(ctl.checkOut, locale)}`;
   const location = formatStayLocationLabel([
     isVi ? stay.neighborhoodVi : stay.neighborhoodEn,
@@ -213,6 +222,12 @@ export function CheckoutClient({
       checkIn: ctl.checkIn,
       nights: ctl.totalNights,
       guestsCount: ctl.guestsCount,
+      // Who is coming: the server re-derives the head count from these and the
+      // signed quote covers them, so the party cannot change after pricing.
+      adultsCount: ctl.adultsCount,
+      childrenCount: ctl.childrenCount,
+      infantsCount: ctl.infantsCount,
+      petsCount: ctl.petsCount,
       applyVatFree: ctl.applyVatFree,
       useRewardCredit: ctl.useRewardCredit,
       promotionCode: ctl.options.promoCode || undefined,
@@ -424,7 +439,7 @@ export function CheckoutClient({
             </div>
             <div className="flex justify-between gap-3 text-[#53635D]">
               <dt>{isVi ? 'Khách' : 'Guests'}</dt>
-              <dd className="text-right font-medium text-[#17221E]">{guestsLabel}</dd>
+              <dd className="text-right font-medium text-[#17221E]">{partyLabel}</dd>
             </div>
           </dl>
           <div className="mt-5 flex flex-wrap gap-2">
@@ -481,7 +496,7 @@ export function CheckoutClient({
         </div>
         <div className="flex items-start justify-between gap-3">
           <dt className="text-[#53635D]">{isVi ? 'Khách' : 'Guests'}</dt>
-          <dd className="text-right font-medium text-[#17221E]">{guestsLabel}</dd>
+          <dd className="text-right font-medium text-[#17221E]">{partyShortLabel}</dd>
         </div>
       </dl>
 
@@ -656,7 +671,7 @@ export function CheckoutClient({
           </div>
           <div className="flex justify-between gap-3">
             <dt className="text-[#53635D]">{isVi ? 'Số khách' : 'Guests'}</dt>
-            <dd className="text-right font-medium text-[#17221E]">{guestsLabel}</dd>
+            <dd className="text-right font-medium text-[#17221E]">{partyLabel}</dd>
           </div>
         </dl>
         <label className="mt-4 block">

@@ -36,6 +36,8 @@ export default async function StayCheckoutPage({
   const initialSelection = parseCheckoutSelection(query, {
     rooms: stay.rooms.map((room) => ({ id: room.id, maxGuests: room.maxGuests })),
     defaultCheckIn: addDaysIso(getTodayIsoVietnam(), 7),
+    // A hand-edited `&p=2` must not smuggle pets into a stay that refuses them.
+    petFriendly: stay.petFriendly,
   });
 
   return (

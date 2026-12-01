@@ -26,7 +26,15 @@ export interface QuoteSelection {
   packageId: string;
   checkIn: string;
   nights: number;
+  /** Adults + children — the number the room maximum is checked against. */
   guestsCount: number;
+  /**
+   * The rest of the party. Optional so tokens signed before "Who's coming"
+   * still verify: a missing field normalizes to zero.
+   */
+  childrenCount?: number;
+  infantsCount?: number;
+  petsCount?: number;
   promoCode: string | null;
   useRewardCredit: boolean;
   applyVatFree: boolean;
@@ -99,6 +107,9 @@ export function normalizeSelection(selection: QuoteSelection): QuoteSelection {
     ...selection,
     promoCode: selection.promoCode?.trim().toUpperCase() || null,
     extras: [...new Set(selection.extras.filter(Boolean))].sort(),
+    childrenCount: Math.max(0, Math.round(selection.childrenCount ?? 0)),
+    infantsCount: Math.max(0, Math.round(selection.infantsCount ?? 0)),
+    petsCount: Math.max(0, Math.round(selection.petsCount ?? 0)),
   };
 }
 
@@ -112,6 +123,9 @@ export function selectionMatches(a: QuoteSelection, b: QuoteSelection): boolean 
     left.checkIn === right.checkIn &&
     left.nights === right.nights &&
     left.guestsCount === right.guestsCount &&
+    left.childrenCount === right.childrenCount &&
+    left.infantsCount === right.infantsCount &&
+    left.petsCount === right.petsCount &&
     left.promoCode === right.promoCode &&
     left.useRewardCredit === right.useRewardCredit &&
     left.applyVatFree === right.applyVatFree &&

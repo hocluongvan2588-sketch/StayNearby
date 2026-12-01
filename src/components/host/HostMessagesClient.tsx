@@ -16,6 +16,7 @@ import {
   User,
 } from 'lucide-react';
 import { formatBookingStatusLabel, formatVndExact } from '@/lib/i18n';
+import { formatPartyShort, partyFromCounts } from '@/lib/party';
 import { usePreferences } from '@/components/PreferencesProvider';
 import type {
   HostInboxPayload,
@@ -543,6 +544,23 @@ export function HostMessagesClient({
                       {selectedConv.checkIn} → {selectedConv.checkOut} ({selectedConv.nights}n)
                     </span>
                   </div>
+                  {selectedConv.guestsCount !== null && (
+                    <div className="flex items-center gap-1.5 text-[#53635D]">
+                      <User className="h-3.5 w-3.5" />
+                      <span>
+                        {formatPartyShort(
+                          partyFromCounts({
+                            guestsCount: selectedConv.guestsCount,
+                            adultsCount: selectedConv.adultsCount,
+                            childrenCount: selectedConv.childrenCount,
+                            infantsCount: selectedConv.infantsCount,
+                            petsCount: selectedConv.petsCount,
+                          }),
+                          locale
+                        )}
+                      </span>
+                    </div>
+                  )}
                   {selectedConv.payAtCheckinVnd > 0 && (
                     <div className="border-t border-[#E5DFD3] pt-2">
                       <div className="text-[#53635D]">

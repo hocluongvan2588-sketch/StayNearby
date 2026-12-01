@@ -21,6 +21,7 @@ import {
 } from '@/lib/i18n';
 import { usePreferences } from '@/components/PreferencesProvider';
 import { ReservationExtrasPanel } from '@/components/host/ReservationExtrasPanel';
+import { formatPartyLabel, partyFromCounts } from '@/lib/party';
 
 export interface HostReservationItem {
   id: string;
@@ -47,6 +48,11 @@ export interface HostReservationItem {
   checkOut: string;
   nights: number;
   guestsCount: number;
+  /** Who is coming; absent on bookings made before the composition existed. */
+  adultsCount?: number;
+  childrenCount?: number;
+  infantsCount?: number;
+  petsCount?: number;
   wholesaleTotalVnd: number;
   feeOnlineVnd: number;
   payAtCheckinVnd: number;
@@ -490,7 +496,7 @@ export function ReservationSideDrawer({
                 </div>
                 <div className="text-xs text-[#53635D]">
                   {isVi ? reservation.roomNameVi : reservation.roomNameEn} ·{' '}
-                  {reservation.guestsCount} {isVi ? 'khách' : 'guest(s)'}
+                  {formatPartyLabel(partyFromCounts(reservation), isVi ? 'vi' : 'en')}
                 </div>
               </div>
             </div>

@@ -15,6 +15,7 @@ import {
   type StayPackageTier,
 } from '@/lib/business-rules';
 import type { CheckoutSelection } from '@/lib/checkout-selection';
+import { clampParty, partyGuestsCount, type PartyComposition } from '@/lib/party';
 import { addDaysIso, enumerateStayNights, getTodayIsoVietnam } from '@/lib/dates';
 import { formatStayDateLabel } from '@/lib/i18n';
 import { computeLivingCostSummary } from '@/lib/living-costs';
@@ -124,7 +125,23 @@ export function useBookingSelection({
   const [extraNights, setExtraNights] = useState(() =>
     Math.min(60, Math.max(0, initial?.extraNights ?? 0)),
   );
-  const [guestsCount, setGuestsCount] = useState(() => Math.max(1, initial?.guestsCount ?? 1));
+  // Who is coming (Airbnb's panel): adults and children occupy beds, infants do
+  // not, and pets are only offered where the stay allows them. Stored raw and
+  // clamped by derivation below, exactly like the check-in date — a room switch
+  // or a hand-edited URL heals here instead of in an effect.
+  const [party, setParty] = useState<PartyComposition>(() => {
+    const wanted = stay.rooms.find((r) => r.id === initial?.roomId) ?? defaultRoom;
+    const children = Math.max(0, initial?.childrenCount ?? 0);
+    return clampParty(
+      {
+        adultsCount: Math.max(1, (initial?.guestsCount ?? 1) - children),
+        childrenCount: children,
+        infantsCount: initial?.infantsCount ?? 0,
+        petsCount: initial?.petsCount ?? 0,
+      },
+      { maxGuests: wanted?.maxGuests ?? 1, petsAllowed: Boolean(stay.petFriendly) }
+    );
+  });
 
   const [applyVatFree, setApplyVatFree] = useState(
     Boolean(user?.membershipTier === 'premium' && user?.vatTaxId),
@@ -241,6 +258,9 @@ export function useBookingSelection({
           baseTier?: number;
           extraNights?: number;
           guestsCount?: number;
+          childrenCount?: number;
+          infantsCount?: number;
+          petsCount?: number;
         };
         if (draft.roomId && stay.rooms.some((r) => r.id === draft.roomId)) {
           setRoomId(draft.roomId);
@@ -257,7 +277,13 @@ export function useBookingSelection({
           setExtraNights(draft.extraNights);
         }
         if (typeof draft.guestsCount === 'number' && draft.guestsCount >= 1) {
-          setGuestsCount(draft.guestsCount);
+          const children = Math.max(0, draft.childrenCount ?? 0);
+          setParty({
+            adultsCount: Math.max(1, draft.guestsCount - children),
+            childrenCount: children,
+            infantsCount: Math.max(0, draft.infantsCount ?? 0),
+            petsCount: Math.max(0, draft.petsCount ?? 0),
+          });
         }
       } catch {
         // Ignore malformed drafts
@@ -268,6 +294,36 @@ export function useBookingSelection({
 
   const selectedRoom = stay.rooms.find((r) => r.id === roomId) ?? defaultRoom;
   const selectedPkg = selectedRoom?.packages[0] ?? defaultPkg;
+
+  /** Beds this room has, and whether the stay takes pets at all. */
+  const maxGuests = Math.max(1, selectedRoom?.maxGuests ?? 1);
+  const petsAllowed = Boolean(stay.petFriendly);
+  const effectiveParty = useMemo(
+    () => clampParty(party, { maxGuests, petsAllowed }),
+    [party, maxGuests, petsAllowed]
+  );
+  /** The capacity number everything downstream already speaks. */
+  const guestsCount = Math.min(maxGuests, Math.max(1, partyGuestsCount(effectiveParty)));
+
+  const setAdultsCount = useCallback((value: number) => {
+    setParty((prev) => ({ ...prev, adultsCount: Math.round(value) }));
+  }, []);
+  const setChildrenCount = useCallback((value: number) => {
+    setParty((prev) => ({ ...prev, childrenCount: Math.max(0, Math.round(value)) }));
+  }, []);
+  const setInfantsCount = useCallback((value: number) => {
+    setParty((prev) => ({ ...prev, infantsCount: Math.max(0, Math.round(value)) }));
+  }, []);
+  const setPetsCount = useCallback((value: number) => {
+    setParty((prev) => ({ ...prev, petsCount: Math.max(0, Math.round(value)) }));
+  }, []);
+  /** The head count the old one-field picker set: adults absorb the difference. */
+  const setGuestsCount = useCallback((value: number) => {
+    setParty((prev) => ({
+      ...prev,
+      adultsCount: Math.max(1, Math.round(value) - prev.childrenCount),
+    }));
+  }, []);
 
   // Effective minimum = strictest of platform setting × listing default ×
   // property-type floor — the same rule the catalogue card measures with.
@@ -436,11 +492,14 @@ export function useBookingSelection({
       livingCosts: stay.livingCosts,
       nights: totalNights,
       guests: guestsCount,
+      // The policy the guest reads must price the pet fee against the pets they
+      // declared, exactly like the snapshot the server freezes on the booking.
+      party: effectiveParty,
       ...(quote
         ? { payment: { onlineVnd: quote.feeOnlineVnd, atCheckinVnd: quote.payAtCheckinVnd } }
         : {}),
     }),
-    [stay, minNights, quote, totalNights, guestsCount],
+    [stay, minNights, quote, totalNights, guestsCount, effectiveParty],
   );
 
   // P8 — every mandatory figure the guest can know before booking.
@@ -448,10 +507,10 @@ export function useBookingSelection({
     () =>
       computeLivingCostSummary(
         stay.livingCosts,
-        { nights: totalNights, guests: guestsCount },
+        { nights: totalNights, guests: guestsCount, pets: effectiveParty.petsCount },
         locale,
       ),
-    [stay.livingCosts, totalNights, guestsCount, locale],
+    [stay.livingCosts, totalNights, guestsCount, effectiveParty.petsCount, locale],
   );
 
   const predeterminedTotalVnd = quote ? quote.totalStayVnd + costSummary.fixedTotalVnd : 0;
@@ -469,6 +528,7 @@ export function useBookingSelection({
     checkIn,
     baseTier,
     extraNights: effectiveExtraNights,
+    ...effectiveParty,
     guestsCount,
   };
 
@@ -540,12 +600,15 @@ export function useBookingSelection({
           baseTier,
           extraNights: effectiveExtraNights,
           guestsCount,
+          childrenCount: effectiveParty.childrenCount,
+          infantsCount: effectiveParty.infantsCount,
+          petsCount: effectiveParty.petsCount,
         }),
       );
     } catch {
       // Storage unavailable — best effort
     }
-  }, [stay.slug, roomId, checkIn, baseTier, effectiveExtraNights, guestsCount]);
+  }, [stay.slug, roomId, checkIn, baseTier, effectiveExtraNights, guestsCount, effectiveParty]);
 
   return {
     stay,
@@ -564,6 +627,17 @@ export function useBookingSelection({
     setExtraNights,
     guestsCount,
     setGuestsCount,
+    // who is coming
+    adultsCount: effectiveParty.adultsCount,
+    childrenCount: effectiveParty.childrenCount,
+    infantsCount: effectiveParty.infantsCount,
+    petsCount: effectiveParty.petsCount,
+    setAdultsCount,
+    setChildrenCount,
+    setInfantsCount,
+    setPetsCount,
+    maxGuests,
+    petsAllowed,
     applyVatFree,
     setApplyVatFree,
     useRewardCredit,
