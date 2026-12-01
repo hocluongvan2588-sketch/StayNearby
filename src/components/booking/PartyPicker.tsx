@@ -1,6 +1,6 @@
 'use client';
 
-import { Minus, Plus } from 'lucide-react';
+import { ChevronDown, Minus, Plus } from 'lucide-react';
 import type { BookingSelectionController } from './useBookingSelection';
 import { MAX_INFANTS, MAX_PETS, PARTY_ROW_LABELS, partyGuestsCount } from '@/lib/party';
 
@@ -83,16 +83,29 @@ export function PartySummary({
       onClick={onToggle}
       aria-expanded={open}
       aria-controls="party-panel"
-      className={`block w-full text-left ${dense ? 'px-3 py-2' : 'px-3.5 py-2.5'}`}
+      className={`flex w-full items-start justify-between gap-2 text-left ${
+        dense ? 'px-3 py-2' : 'px-3.5 py-2.5'
+      }`}
     >
-      <span className={FIELD_LABEL}>{isVi ? 'Số khách' : 'Guests'}</span>
-      <span
-        className={`mt-0.5 block truncate font-semibold text-[#17221E] ${
-          dense ? 'text-[12px]' : 'text-[13px]'
-        }`}
-      >
-        {summary}
+      <span className="min-w-0">
+        <span className={FIELD_LABEL}>{isVi ? 'Số khách' : 'Guests'}</span>
+        <span
+          className={`mt-0.5 block truncate font-semibold text-[#17221E] ${
+            dense ? 'text-[12px]' : 'text-[13px]'
+          }`}
+        >
+          {summary}
+        </span>
       </span>
+      {/* The field opens a panel, so it carries the same caret a native select
+          would — flipped while open. Hairline, no shadow, muted like the rest. */}
+      <ChevronDown
+        aria-hidden
+        strokeWidth={1.75}
+        className={`mt-1 h-4 w-4 shrink-0 text-[#53635D] transition-transform duration-200 ${
+          open ? 'rotate-180' : ''
+        }`}
+      />
     </button>
   );
 }
