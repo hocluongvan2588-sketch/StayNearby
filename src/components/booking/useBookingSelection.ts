@@ -9,6 +9,7 @@ import {
   propertyTypeMinNights,
 } from '@/lib/availability-window';
 import {
+  DEFAULT_STAY_PACKAGE_TIER,
   POLICY_MIN_NIGHTS,
   resolveEffectiveMinNights,
   type StayPackageTier,
@@ -105,7 +106,12 @@ export function useBookingSelection({
     const requested = initial?.checkIn;
     return requested && requested >= getTodayIsoVietnam() ? requested : fallbackCheckIn;
   });
-  const [baseTier, setBaseTier] = useState<StayPackageTier>(initial?.baseTier ?? 30);
+  // Opens on the week tier (see DEFAULT_STAY_PACKAGE_TIER). A stay whose own
+  // minimum is longer stays honest: `extraNightsFloor` below lifts the total to
+  // that minimum and the field prints it.
+  const [baseTier, setBaseTier] = useState<StayPackageTier>(
+    initial?.baseTier ?? DEFAULT_STAY_PACKAGE_TIER,
+  );
   const [extraNights, setExtraNights] = useState(() =>
     Math.min(60, Math.max(0, initial?.extraNights ?? 0)),
   );

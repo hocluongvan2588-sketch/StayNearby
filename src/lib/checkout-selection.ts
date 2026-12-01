@@ -1,11 +1,15 @@
-import { STAY_PACKAGE_TIERS, type StayPackageTier } from './business-rules';
+import {
+  DEFAULT_STAY_PACKAGE_TIER,
+  STAY_PACKAGE_TIERS,
+  type StayPackageTier,
+} from './business-rules';
 
 /**
  * The guest's booking selection travels from the stay page to the checkout
  * page inside the URL. That makes refresh, deep links and the browser Back
  * button work without a second copy of the booking state:
  *
- *   /stays/<slug>/checkout?in=2026-12-06&n=30&x=0&g=2&room=<uuid>
+ *   /stays/<slug>/checkout?in=2026-12-06&n=7&x=0&g=2&room=<uuid>
  *
  * Everything that is not a booking input (promo code, host note, extras) is a
  * checkout option and lives in sessionStorage — see `useBookingSelection`.
@@ -73,7 +77,7 @@ export function parseCheckoutSelection(
   const tier = toInt(readRaw(params, 'n'));
   const baseTier: StayPackageTier = isTier(tier)
     ? tier
-    : (context.fallbackTier ?? 30);
+    : (context.fallbackTier ?? DEFAULT_STAY_PACKAGE_TIER);
 
   const extra = toInt(readRaw(params, 'x')) ?? 0;
   const extraNights = Math.min(MAX_EXTRA_NIGHTS, Math.max(0, extra));
