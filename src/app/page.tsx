@@ -88,9 +88,13 @@ export default async function HomePage() {
 
   return (
     <div className="space-y-14 pb-12">
-      {/* Hero + Search */}
-      <section className="relative overflow-hidden border-b border-[#E5DFD3] bg-[#0F392E]">
-        <div className="absolute inset-0">
+      {/* Hero + Search.
+          Phones open the way the guest asked for — and the way Airbnb does:
+          plain white, the search capsule first, no title, no copy, no photo,
+          no green band. From `sm` up the editorial hero (image + headline on
+          the deep green) comes back; desktop is untouched. */}
+      <section className="relative overflow-hidden border-b border-[#E5DFD3] bg-white sm:bg-[#0F392E]">
+        <div className="absolute inset-0 hidden sm:block">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/images/hero-vietnam-workation.jpg"
@@ -100,8 +104,20 @@ export default async function HomePage() {
           <div className="absolute inset-0 bg-gradient-to-b from-[#0F392E]/70 via-[#0F392E]/45 to-[#0F392E]/90" />
         </div>
 
-        <div className="relative mx-auto max-w-7xl px-4 pb-16 pt-16 sm:px-6 sm:pt-24 lg:px-8">
-          <div className="max-w-3xl space-y-5 text-[#FAF8F3]">
+        <div className="relative mx-auto max-w-7xl px-4 pb-6 pt-5 sm:px-6 sm:pb-16 sm:pt-24 lg:px-8">
+          {/* The visible headline is desktop-only, but the page keeps one h1
+              for screen readers and crawlers on phones. */}
+          <h1 className="sr-only sm:hidden">
+            {heroBanner
+              ? isVi
+                ? heroBanner.titleVi
+                : heroBanner.titleEn
+              : isVi
+                ? 'Ở trọn vẹn hơn. Khám phá Việt Nam theo nhịp sống bản địa.'
+                : 'Stay longer. Live & explore Vietnam like a local.'}
+          </h1>
+
+          <div className="hidden max-w-3xl space-y-5 text-[#FAF8F3] sm:block">
             <h1 className="font-serif-display text-[32px] font-semibold leading-[1.1] tracking-tight sm:text-[48px]">
               {heroBanner
                 ? isVi
@@ -123,7 +139,7 @@ export default async function HomePage() {
             </p>
           </div>
 
-          <div className="mt-8">
+          <div className="sm:mt-8">
             <HomeSearchBar destinations={destinations} lifestyles={lifestyles} />
           </div>
 
