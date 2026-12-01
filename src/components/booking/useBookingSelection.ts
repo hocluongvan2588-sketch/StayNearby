@@ -3,12 +3,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { SessionUser } from '@/lib/auth/session';
 import {
+  READINESS_HORIZON_DAYS,
+  canHostStay,
+  freeRunNights,
+  propertyTypeMinNights,
+} from '@/lib/availability-window';
+import {
   POLICY_MIN_NIGHTS,
   resolveEffectiveMinNights,
   type StayPackageTier,
 } from '@/lib/business-rules';
 import type { CheckoutSelection } from '@/lib/checkout-selection';
 import { addDaysIso, enumerateStayNights, getTodayIsoVietnam } from '@/lib/dates';
+import { formatStayDateLabel } from '@/lib/i18n';
 import { computeLivingCostSummary } from '@/lib/living-costs';
 import { calculateStayQuote, type PromotionAdjustmentInput } from '@/lib/pricing';
 import type { StayDetail } from '@/modules/catalog';
@@ -91,7 +98,10 @@ export function useBookingSelection({
     const requested = initial?.roomId;
     return stay.rooms.some((r) => r.id === requested) ? (requested as string) : defaultRoom?.id ?? '';
   });
-  const [checkIn, setCheckIn] = useState(() => {
+  // What the guest asked for. The date the rest of the hook works with is
+  // derived from it (see `checkIn` below), so an unusable request can never
+  // leak into pricing, the policy snapshot or the booking payload.
+  const [checkInRequested, setCheckInRequested] = useState(() => {
     const requested = initial?.checkIn;
     return requested && requested >= getTodayIsoVietnam() ? requested : fallbackCheckIn;
   });
@@ -221,7 +231,9 @@ export function useBookingSelection({
           setRoomId(draft.roomId);
         }
         if (draft.checkIn && draft.checkIn >= getTodayIsoVietnam()) {
-          setCheckIn(draft.checkIn);
+          // Raw on purpose: the derivation below snaps it when the restored
+          // date no longer has a bookable window behind it.
+          setCheckInRequested(draft.checkIn);
         }
         if ([7, 14, 21, 30].includes(draft.baseTier ?? 0)) {
           setBaseTier(draft.baseTier as StayPackageTier);
@@ -242,20 +254,109 @@ export function useBookingSelection({
   const selectedRoom = stay.rooms.find((r) => r.id === roomId) ?? defaultRoom;
   const selectedPkg = selectedRoom?.packages[0] ?? defaultPkg;
 
-  // Effective minimum = strictest of platform setting × listing default.
+  // Effective minimum = strictest of platform setting × listing default ×
+  // property-type floor — the same rule the catalogue card measures with.
   const minNights = useMemo(
     () =>
-      resolveEffectiveMinNights({
-        platformMinNights: platformConfig.defaultMinNights,
-        stayMinNights: stay.defaultMinNights,
-      }),
-    [platformConfig.defaultMinNights, stay.defaultMinNights],
+      Math.max(
+        propertyTypeMinNights(stay.propertyType),
+        resolveEffectiveMinNights({
+          platformMinNights: platformConfig.defaultMinNights,
+          stayMinNights: stay.defaultMinNights,
+        }),
+      ),
+    [platformConfig.defaultMinNights, stay.defaultMinNights, stay.propertyType],
   );
+
+  // --- Bookable check-in dates ------------------------------------------------
+  // The server already loaded this room's blocked nights for the next
+  // READINESS_HORIZON_DAYS days, so the picker judges dates with the very same
+  // helpers as the card. A gap shorter than the minimum is a leftover between
+  // bookings: it is never offered, and picking one lands the guest on the
+  // nearest date that can host a full stay.
+  const horizonEndIso = useMemo(
+    () => addDaysIso(getTodayIsoVietnam(), READINESS_HORIZON_DAYS),
+    []
+  );
+  const blockedNights = useMemo(
+    () => new Set(selectedRoom?.unavailableDates ?? []),
+    [selectedRoom]
+  );
+
+  /** Selectable only when a full minimum stay fits behind this check-in. */
+  const isValidCheckIn = useCallback(
+    (dateIso: string): boolean => {
+      if (!dateIso || dateIso < getTodayIsoVietnam()) return false;
+      return canHostStay({ fromIso: dateIso, horizonEndIso, nights: minNights, blockedNights });
+    },
+    [blockedNights, horizonEndIso, minNights]
+  );
+
+  /** Soonest check-in at or after `fromIso` that can host `nights` nights. */
+  const nextValidCheckIn = useCallback(
+    (fromIso: string, nights: number): string | null => {
+      const todayIso = getTodayIsoVietnam();
+      let cursor = fromIso < todayIso ? todayIso : fromIso;
+      while (cursor < horizonEndIso) {
+        if (canHostStay({ fromIso: cursor, horizonEndIso, nights, blockedNights })) return cursor;
+        cursor = addDaysIso(cursor, 1);
+      }
+      return null;
+    },
+    [blockedNights, horizonEndIso]
+  );
+
+  // Derived, never stored: whatever was requested, the selection the rest of the
+  // hook sees is a date the calendar can honour. A restored draft, a room switch
+  // or a lock that landed after render all heal here without an effect, and the
+  // request survives so a room where it does work keeps it.
+  const snappedCheckIn = useMemo(() => {
+    if (!checkInRequested || isValidCheckIn(checkInRequested)) return null;
+    return nextValidCheckIn(checkInRequested, minNights);
+  }, [checkInRequested, isValidCheckIn, minNights, nextValidCheckIn]);
+
+  const checkIn = snappedCheckIn ?? checkInRequested;
+
+  /** Why the date moved — or why nothing is bookable — in the guest's language. */
+  const dateNotice = useMemo(() => {
+    if (!checkInRequested || isValidCheckIn(checkInRequested)) return null;
+    if (snappedCheckIn) {
+      return isVi
+        ? `Khoảng trống sau ngày bạn chọn ngắn hơn ${minNights} đêm tối thiểu, nên lịch đã chuyển sang ngày gần nhất đặt được trọn kỳ: ${formatStayDateLabel(snappedCheckIn, locale)}.`
+        : `That date only has a gap shorter than the ${minNights}-night minimum, so the calendar moved to the nearest date that can host a full stay: ${formatStayDateLabel(snappedCheckIn, locale)}.`;
+    }
+    return isVi
+      ? `Phòng này không còn chuỗi trống liền mạch nào đủ ${minNights} đêm trong ${READINESS_HORIZON_DAYS} ngày tới.`
+      : `This room has no contiguous ${minNights}-night window left in the next ${READINESS_HORIZON_DAYS} days.`;
+  }, [checkInRequested, isVi, isValidCheckIn, locale, minNights, snappedCheckIn]);
+
+  /** The setter the UI calls — an unusable date is snapped by the derivation. */
+  const setCheckIn = useCallback((value: string) => {
+    if (value) setCheckInRequested(value);
+  }, []);
 
   const extraNightsFloor = Math.max(0, minNights - baseTier);
   const effectiveExtraNights = Math.max(extraNights, extraNightsFloor);
   const totalNights = baseTier + effectiveExtraNights;
   const checkOut = addDaysIso(checkIn, totalNights);
+
+  /** Free nights still contiguous behind the chosen check-in. */
+  const freeNightsFromCheckIn = useMemo(
+    () => freeRunNights({ fromIso: checkIn, horizonEndIso, blockedNights }),
+    [blockedNights, checkIn, horizonEndIso]
+  );
+
+  /**
+   * Soonest date that fits the length the guest actually selected — the minimum
+   * rule above keeps short gaps unselectable, this covers a longer stay that
+   * does not fit behind the current check-in. Null when it already fits.
+   */
+  const suggestedCheckIn = useMemo(() => {
+    if (canHostStay({ fromIso: checkIn, horizonEndIso, nights: totalNights, blockedNights })) {
+      return null;
+    }
+    return nextValidCheckIn(checkIn, totalNights);
+  }, [blockedNights, checkIn, horizonEndIso, nextValidCheckIn, totalNights]);
 
   const nightOverridesVnd = useMemo(() => {
     if (!selectedRoom) return [];
@@ -438,6 +539,10 @@ export function useBookingSelection({
     setRoomId,
     checkIn,
     setCheckIn,
+    isValidCheckIn,
+    dateNotice,
+    suggestedCheckIn,
+    freeNightsFromCheckIn,
     baseTier,
     setBaseTier,
     extraNights,

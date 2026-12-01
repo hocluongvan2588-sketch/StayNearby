@@ -53,11 +53,21 @@ export function SelectionFields({
       <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-[#D4CEC2] bg-white">
         <label className={`block border-b border-r border-[#D4CEC2] ${field}`}>
           <span className={FIELD_LABEL}>{isVi ? 'Nhận phòng' : 'Check-in'}</span>
+          {/* A native date input cannot grey single days out, so the calendar
+              refuses them instead: a date whose contiguous free run is shorter
+              than the minimum is snapped to the nearest bookable one, and the
+              reason is printed right here. */}
           <input
             type="date"
             min={getTodayIsoVietnam()}
             value={ctl.checkIn}
             onChange={(e) => ctl.setCheckIn(e.target.value)}
+            title={
+              isVi
+                ? `Chỉ chọn được ngày còn trống liền mạch từ ${ctl.minNights} đêm trở lên.`
+                : `Only dates with at least ${ctl.minNights} free nights in a row can be selected.`
+            }
+            aria-invalid={!ctl.isValidCheckIn(ctl.checkIn)}
             className={`mt-0.5 w-full bg-transparent font-semibold text-[#17221E] outline-none ${text}`}
           />
         </label>
@@ -117,6 +127,36 @@ export function SelectionFields({
           </select>
         </label>
       </div>
+
+      {/* Why the calendar moved, or why nothing is bookable. Full width under
+          the grid on purpose: inside the narrow check-in cell these sentences
+          wrap into a tall column on phones and stretch the row. */}
+      {ctl.dateNotice && (
+        <p className="rounded-xl bg-[#FAEDE5] px-3.5 py-2 text-[12px] leading-snug text-[#C25E28]">
+          {ctl.dateNotice}
+        </p>
+      )}
+
+      {/* The selected length may be longer than the free run behind the current
+          check-in — offer the soonest date that fits instead of letting the
+          guest discover it at checkout. */}
+      {ctl.suggestedCheckIn && (
+        <button
+          type="button"
+          onClick={() => ctl.setCheckIn(ctl.suggestedCheckIn!)}
+          className="w-full rounded-xl bg-[#FAEDE5] px-3.5 py-2 text-left text-[12px] font-medium leading-snug text-[#C25E28] transition hover:bg-[#f6e2d6]"
+        >
+          {isVi
+            ? `Kỳ ${ctl.totalNights} đêm chỉ đặt được từ ${formatStayDateLabel(
+                ctl.suggestedCheckIn,
+                locale
+              )} — chạm để chuyển sang ngày này`
+            : `A ${ctl.totalNights}-night stay is possible from ${formatStayDateLabel(
+                ctl.suggestedCheckIn,
+                locale
+              )} at the earliest — tap to move to that date`}
+        </button>
+      )}
 
       <div className="flex items-center justify-between gap-3 rounded-xl bg-[#FAF8F3] px-3.5 py-2">
         <span className="text-xs font-medium text-[#53635D]">

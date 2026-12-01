@@ -59,11 +59,18 @@ export default async function HomePage() {
 
   const isVi = prefs.locale === 'vi';
 
+  // Deals rail: curated, genuinely cheaper, and still bookable — a deal whose
+  // calendar has no minimum-length window left would send the guest to a page
+  // that cannot take the booking.
   const dealsStays = [...stays]
     // Same gate as the card badge and /deals: a curated deal that really saves.
-    .filter((s) => s.isDealFeatured && s.dealSavingsPct > 0)
+    .filter((s) => s.isDealFeatured && s.dealSavingsPct > 0 && s.hasValidWindow)
     .sort((a, b) => b.dealSavingsPct - a.dealSavingsPct)
     .slice(0, 3);
+
+  // The featured grid never repeats a card the deals rail above already shows.
+  const dealIds = new Set(dealsStays.map((s) => s.id));
+  const featuredStays = stays.filter((s) => !dealIds.has(s.id));
 
   const heroBanner = cmsItems.find((c) => c.contentType === 'hero_banner');
   const cmsGuides = cmsItems
@@ -149,36 +156,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Featured stays */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <SectionHeader
-          title={isVi ? 'Chỗ ở nổi bật' : 'Featured stays'}
-          linkHref="/stays"
-          linkLabel={isVi ? 'Xem tất cả chỗ ở' : 'Browse all stays'}
-        />
-        <StayRow
-          stays={stays}
-          savedIds={Array.from(savedIds)}
-          isAuthenticated={Boolean(user)}
-        />
-      </section>
-
-      {/* Long-stay deals — same StayCard as the featured grid */}
-      {dealsStays.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeader
-            title={isVi ? 'Ưu đãi lưu trú dài ngày' : 'Long-stay deals'}
-            linkHref="/deals"
-            linkLabel={isVi ? 'Xem tất cả ưu đãi' : 'See all deals'}
-          />
-          <StayRow
-            stays={dealsStays}
-            savedIds={Array.from(savedIds)}
-            isAuthenticated={Boolean(user)}
-          />
-        </section>
-      )}
-
       {/* Popular destinations */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <SectionHeader title={isVi ? 'Điểm đến phổ biến' : 'Popular destinations'} />
@@ -207,6 +184,37 @@ export default async function HomePage() {
             </Link>
           ))}
         </Rail>
+      </section>
+
+      {/* Long-stay deals — same StayCard as the featured grid */}
+      {dealsStays.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <SectionHeader
+            title={isVi ? 'Ưu đãi lưu trú dài ngày' : 'Long-stay deals'}
+            linkHref="/deals"
+            linkLabel={isVi ? 'Xem tất cả ưu đãi' : 'See all deals'}
+          />
+          <StayRow
+            stays={dealsStays}
+            savedIds={Array.from(savedIds)}
+            isAuthenticated={Boolean(user)}
+          />
+        </section>
+      )}
+
+      {/* Featured stays — ordered by the readiness algorithm in catalog.ts,
+          minus every card the deals rail above already shows */}
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <SectionHeader
+          title={isVi ? 'Chỗ ở nổi bật' : 'Featured stays'}
+          linkHref="/stays"
+          linkLabel={isVi ? 'Xem tất cả chỗ ở' : 'Browse all stays'}
+        />
+        <StayRow
+          stays={featuredStays}
+          savedIds={Array.from(savedIds)}
+          isAuthenticated={Boolean(user)}
+        />
       </section>
 
       {/* Stays by style */}

@@ -4,7 +4,16 @@ import {
   MIN_NIGHTS_TECHNICAL,
   POLICY_MIN_NIGHTS,
   clampHostMinNights,
+  resolveEffectiveMinNights,
 } from '@/lib/business-rules';
+import {
+  READY_NOW_DAYS,
+  READINESS_HORIZON_DAYS,
+  isWithinDays,
+  propertyTypeMinNights,
+  resolveStayReadiness,
+  type StayReadiness,
+} from '@/lib/availability-window';
 import { addDaysIso, enumerateStayNights, getTodayIsoVietnam } from '@/lib/dates';
 import type { Locale } from '@/lib/i18n';
 import { calculateStayQuote } from '@/lib/pricing';
@@ -64,6 +73,18 @@ export interface StayCardItem {
   // Internal VietNomad guest reviews (preferred over Google on cards).
   guestReviewsAvg: number | null;
   guestReviewsCount: number;
+  /**
+   * Bookability, measured from room_night_locks over the next
+   * READINESS_HORIZON_DAYS days on the rooms still open for sale — never
+   * guessed. A gap shorter than the stay's own minimum is a leftover between
+   * bookings, so it proves nothing: such a stay reports hasValidWindow false.
+   */
+  isReadyNow: boolean;
+  /** Nearest check-in that can host the full minimum stay; null when none can. */
+  earliestAvailableDate: string | null;
+  hasValidWindow: boolean;
+  /** iCal feed state of the presented room: idle | synced (…) | error: … */
+  icalSyncStatus: string;
   // Price of the stay the guest actually selected (search with dates);
   // null when no dates chosen -> show7-night and30-night prices instead.
   selectedStayNights: number | null;
@@ -313,7 +334,8 @@ function mapStayRowToCard(
   row: Record<string, unknown>,
   lifestyleSlugs: string[],
   feeConfig?: PlatformFeeConfig,
-  selectedNights?: number
+  selectedNights?: number,
+  readiness?: StayReadiness | null
 ): StayCardItem {
   const pkgInput = {
     wholesale7Vnd: toNum(row.wholesale_7_vnd),
@@ -422,6 +444,10 @@ function mapStayRowToCard(
     isWifiVerified,
     isWorkReady,
     verifiedAt,
+    isReadyNow: readiness?.isReadyNow ?? false,
+    earliestAvailableDate: readiness?.earliestAvailableDate ?? null,
+    hasValidWindow: readiness?.hasValidWindow ?? true,
+    icalSyncStatus: String(row.ical_sync_status ?? 'idle'),
     hasWorkspace,
     hasErgonomicChair: Boolean(row.has_ergonomic_chair),
     hasExternalMonitor: Boolean(row.has_external_monitor),
@@ -555,6 +581,34 @@ export interface SearchStaysFilter {
   sort?: 'featured' | 'wifi_desc' | 'price_asc' | 'savings_desc' | 'rating_desc';
 }
 
+/**
+ * Effective minimum stay used to judge readiness: the platform floor x the
+ * listing default x the property type floor.
+ */
+function effectiveMinNightsFor(row: DbRow, platformMinNights: number): number {
+  const propertyType =
+    row.property_type === null || row.property_type === undefined
+      ? null
+      : String(row.property_type);
+  return Math.max(
+    propertyTypeMinNights(propertyType),
+    resolveEffectiveMinNights({
+      platformMinNights,
+      stayMinNights: toNumOrNull(row.default_min_nights),
+    })
+  );
+}
+
+/**
+ * iCal trust tier. stay_rooms.ical_sync_status is free text — 'idle' until a
+ * sync runs, 'synced (N dates locked)' on success, 'error: …' on failure — so
+ * this is a prefix match, never an equality against a literal like 'SUCCESS'.
+ */
+function isIcalSynced(status: string | null | undefined): boolean {
+  const value = String(status ?? '').trim().toLowerCase();
+  return value.startsWith('synced') || value.startsWith('success') || value === 'ok';
+}
+
 /** Wi-Fi sort rank: NULL (chưa cập nhật) always sorts last. */
 function wifiRank(s: StayCardItem): number {
   return s.wifiDownloadMbps ?? -1;
@@ -577,7 +631,7 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
       `SELECT s.*,
               d.slug AS destination_slug, d.name_en AS destination_name_en, d.name_vi AS destination_name_vi,
               p.room_id AS default_room_id, p.beds_count, p.max_guests, p.units_total,
-              p.room_bedrooms, p.room_bathrooms, p.room_area_sqm,
+              p.room_bedrooms, p.room_bathrooms, p.room_area_sqm, p.ical_sync_status,
               p.wholesale_7_vnd, p.wholesale_14_vnd, p.wholesale_21_vnd, p.wholesale_30_vnd,
               p.compare_30_vnd, p.extra_night_vnd, p.is_deal_featured, p.deal_month_label,
               p.valid_from, p.valid_to,
@@ -593,7 +647,7 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
                 sp.is_deal_featured, sp.deal_month_label, sp.valid_from, sp.valid_to,
                 sr.beds_count, sr.max_guests, sr.units_total,
                 sr.bedrooms AS room_bedrooms, sr.bathrooms AS room_bathrooms,
-                sr.area_sqm AS room_area_sqm
+                sr.area_sqm AS room_area_sqm, sr.ical_sync_status
          FROM stay_packages sp
          JOIN stay_rooms sr ON sr.id = sp.room_id
          WHERE sp.stay_id = s.id AND sp.is_listed = TRUE
@@ -674,7 +728,7 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
               sp.is_deal_featured, sp.deal_month_label, sp.valid_from, sp.valid_to,
               sr.beds_count, sr.max_guests, sr.units_total,
               sr.bedrooms AS room_bedrooms, sr.bathrooms AS room_bathrooms,
-              sr.area_sqm AS room_area_sqm
+              sr.area_sqm AS room_area_sqm, sr.ical_sync_status
        FROM stay_packages sp
        JOIN stay_rooms sr ON sr.id = sp.room_id
        WHERE sp.stay_id = ANY($1::uuid[])
@@ -690,6 +744,97 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
     }
   }
 
+  // Readiness: over the next READINESS_HORIZON_DAYS days, does the stay still
+  // have a contiguous free run long enough for ITS OWN minimum stay, on a room
+  // that is actually open for sale? Short gaps are leftovers between bookings.
+  const todayIso = getTodayIsoVietnam();
+  const readinessByStay = new Map<string, StayReadiness>();
+  const stayIds = res.rows.map((r) => String(r.id));
+  if (stayIds.length > 0) {
+    if (dateRange !== null) {
+      // The guest gave dates and the stay already survived the night-by-night
+      // filter, so their own range is the proof — no second scan needed.
+      const requestedNights = toNum(filters.nights);
+      for (const r of res.rows) {
+        const provable =
+          requestedNights >= effectiveMinNightsFor(r, feeConfig.defaultMinNights)
+            ? filters.checkIn!
+            : null;
+        readinessByStay.set(String(r.id), {
+          earliestAvailableDate: provable,
+          isReadyNow: isWithinDays(provable, todayIso, READY_NOW_DAYS),
+          hasValidWindow: true,
+        });
+      }
+    } else {
+      const horizonEnd = addDaysIso(todayIso, READINESS_HORIZON_DAYS);
+      const [openRoomsRes, windowLocksRes] = await Promise.all([
+        dbQuery<{ room_id: string; stay_id: string }>(
+          `SELECT DISTINCT sp.room_id, sr.stay_id
+           FROM stay_packages sp
+           JOIN stay_rooms sr ON sr.id = sp.room_id
+           WHERE sp.is_listed = TRUE AND sr.stay_id = ANY($1::uuid[])`,
+          [stayIds]
+        ),
+        dbQuery<{
+          room_id: string;
+          stay_date: string | Date;
+          units_total: number;
+          booked_units: number;
+          blocked_units: number;
+          held_units: number;
+        }>(
+          `SELECT rnl.room_id, rnl.stay_date, sr.units_total, rnl.booked_units,
+                  rnl.blocked_units, COALESCE(rnl.held_units, 0) AS held_units
+           FROM room_night_locks rnl
+           JOIN stay_rooms sr ON sr.id = rnl.room_id
+           WHERE sr.stay_id = ANY($1::uuid[])
+             AND rnl.stay_date >= $2::date AND rnl.stay_date < $3::date`,
+          [stayIds, todayIso, horizonEnd]
+        ),
+      ]);
+
+      const openRoomsByStay = new Map<string, string[]>();
+      for (const rm of openRoomsRes.rows) {
+        const list = openRoomsByStay.get(String(rm.stay_id)) ?? [];
+        list.push(String(rm.room_id));
+        openRoomsByStay.set(String(rm.stay_id), list);
+      }
+      const blockedByRoom = new Map<string, Set<string>>();
+      for (const lock of windowLocksRes.rows) {
+        // A night is gone only when every unit of the room is gone.
+        if (
+          toNum(lock.booked_units) + toNum(lock.blocked_units) + toNum(lock.held_units) <
+          toNum(lock.units_total)
+        ) {
+          continue;
+        }
+        const roomId = String(lock.room_id);
+        const iso =
+          lock.stay_date instanceof Date
+            ? lock.stay_date.toISOString().slice(0, 10)
+            : String(lock.stay_date).slice(0, 10);
+        const set = blockedByRoom.get(roomId) ?? new Set<string>();
+        set.add(iso);
+        blockedByRoom.set(roomId, set);
+      }
+
+      for (const r of res.rows) {
+        const id = String(r.id);
+        readinessByStay.set(
+          id,
+          resolveStayReadiness({
+            todayIso,
+            minNights: effectiveMinNightsFor(r, feeConfig.defaultMinNights),
+            openRoomsBlockedNights: (openRoomsByStay.get(id) ?? []).map(
+              (roomId) => blockedByRoom.get(roomId) ?? new Set<string>()
+            ),
+          })
+        );
+      }
+    }
+  }
+
   let items = res.rows
     .filter((r) => !resolvingPairs || pairByStay.has(String(r.id)))
     .map((r) => {
@@ -698,7 +843,8 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
         pair ? { ...r, ...pair } : r,
         lsMap.get(String(r.id)) ?? [],
         feeConfig,
-        filters.nights
+        filters.nights,
+        readinessByStay.get(String(r.id)) ?? null
       );
     });
 
@@ -772,13 +918,29 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
 
   const sortBy = filters.sort ?? 'featured';
   items.sort((a, b) => {
+    // Undated browse only: a stay with no bookable minimum-length window left in
+    // the next 90 days sinks below everything else, whatever the chosen sort is.
+    // With dates the night-by-night filter already removed those stays.
+    if (dateRange === null && a.hasValidWindow !== b.hasValidWindow) {
+      return a.hasValidWindow ? -1 : 1;
+    }
     if (sortBy === 'price_asc') return a.monthDisplayVnd - b.monthDisplayVnd;
     if (sortBy === 'savings_desc')
       return b.dealSavingsPct + b.stayLongerSavingsPct - (a.dealSavingsPct + a.stayLongerSavingsPct);
     if (sortBy === 'rating_desc') return ratingRank(b) - ratingRank(a);
     if (sortBy === 'wifi_desc') return wifiRank(b) - wifiRank(a);
+    // 'featured' — four tiers:
+    // 1. ready to host now (a minimum stay can start within READY_NOW_DAYS)
+    // 2. Admin pins: is_featured first, then featured_rank ascending
+    // 3. iCal trust: a calendar feed that really synced beats never-synced/error,
+    //    because its nights are the least likely to double-book
+    // 4. Wi-Fi speed descending
+    if (a.isReadyNow !== b.isReadyNow) return a.isReadyNow ? -1 : 1;
     if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
     if (a.featuredRank !== b.featuredRank) return a.featuredRank - b.featuredRank;
+    const icalGap =
+      Number(isIcalSynced(b.icalSyncStatus)) - Number(isIcalSynced(a.icalSyncStatus));
+    if (icalGap !== 0) return icalGap;
     return wifiRank(b) - wifiRank(a);
   });
 
@@ -804,7 +966,8 @@ export async function getStayDetailBySlug(slug: string): Promise<StayDetail | nu
               COALESCE(p.room_bathrooms, r.bathrooms) AS room_bathrooms,
               COALESCE(p.room_area_sqm, r.area_sqm) AS room_area_sqm,
               p.wholesale_7_vnd, p.wholesale_14_vnd, p.wholesale_21_vnd, p.wholesale_30_vnd,
-              p.compare_30_vnd, p.extra_night_vnd, p.is_deal_featured, p.deal_month_label
+              p.compare_30_vnd, p.extra_night_vnd, p.is_deal_featured, p.deal_month_label,
+              p.ical_sync_status
        FROM stays s
        JOIN users u ON u.id = s.host_id
        JOIN destinations d ON d.id = s.destination_id
@@ -817,7 +980,7 @@ export async function getStayDetailBySlug(slug: string): Promise<StayDetail | nu
                 sp.is_deal_featured, sp.deal_month_label,
                 sr.beds_count, sr.max_guests,
                 sr.bedrooms AS room_bedrooms, sr.bathrooms AS room_bathrooms,
-                sr.area_sqm AS room_area_sqm
+                sr.area_sqm AS room_area_sqm, sr.ical_sync_status
          FROM stay_packages sp
          JOIN stay_rooms sr ON sr.id = sp.room_id
          WHERE sp.stay_id = s.id AND sp.is_listed = TRUE
@@ -1193,8 +1356,20 @@ export async function getStayDetailBySlug(slug: string): Promise<StayDetail | nu
       !wifiStats.has_open_complaint
   );
 
+  // The detail page already loads 90 days of room_night_locks per room, so the
+  // card it publishes measures readiness from exactly the same data the date
+  // picker validates against.
+  const detailReadiness = resolveStayReadiness({
+    todayIso: today,
+    minNights: effectiveMinNightsFor(row, feeConfig.defaultMinNights),
+    openRoomsBlockedNights: rooms
+      .filter((rm) => rm.packages.length > 0)
+      .map((rm) => new Set<string>(rm.unavailableDates)),
+  });
+
   return {
     ...card,
+    ...detailReadiness,
     hostId: String(row.host_user_id ?? row.host_id),
     hostName: String(row.host_name),
     hostNationality: String(row.host_nationality),
