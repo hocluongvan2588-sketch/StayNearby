@@ -7,24 +7,31 @@ import {
   ChevronLeft,
   ChevronRight,
   Heart,
+  Home,
+  MapPin,
   ShieldCheck,
   Star,
   Wifi,
 } from 'lucide-react';
-import { formatAreaPrimary, formatCountNoun, formatPropertyTypeLabel } from '@/lib/i18n';
+import { formatCountNoun, formatPropertyTypeShortLabel } from '@/lib/i18n';
+import { formatCardLocation } from '@/lib/card-location';
 import type { StayCardItem } from '@/modules/catalog';
 import { usePreferences } from './PreferencesProvider';
 import { useAuthedAction } from './AuthProvider';
 
 /**
  * Minimal, consistent stay card (Airbnb/Booking-informed, mobile-first):
- * photo first, title up to two lines with the VietNomad rating star on the
- * title's right, short address, desktop-only type/capacity, and the7-night
- * price leading over the30-night rate. The star shows exactly the number the
- * `rating_desc` sort ranks on: VietNomad guest reviews first, the Google score
- * as a fallback for a stay with no internal review yet (never a link out).
- * No amenity/trust chips (they live on the detail page) and no discount
- * badge for the ordinary week-vs-month price step.
+ * photo first, then a body that fills the card's whole width — one truncated
+ * title line with the VietNomad rating star holding its right end, one line
+ * for area · type · capacity, and under a hairline rule the price on the left
+ * with the readiness pill on the right, so neither side is dead space. The
+ * star shows exactly the number the `rating_desc` sort ranks on: VietNomad
+ * guest reviews first, the Google score as a fallback for a stay with no
+ * internal review yet (never a link out). No amenity/trust chips (they live on
+ * the detail page) and no discount badge for the ordinary week-vs-month price
+ * step. Widths are the card's own (container queries), not the viewport's: the
+ * same component is 154px wide in a phone rail and 380px wide in a desktop
+ * grid, and only the wide one has room for the two-column price row.
  */
 
 /** "05/12" in Vietnamese, "Dec 5" in English — the readiness line stays short. */
@@ -74,34 +81,33 @@ export function StayCard({
   const isVi = locale === 'vi';
   const title = isVi ? stay.titleVi : stay.titleEn;
 
-  // Short address: locality only, then a compact city label
-  // ("Thảo Điền, TP.HCM"). Display-only; no data or pricing changes.
-  const neighborhoodRaw = (isVi ? stay.neighborhoodVi : stay.neighborhoodEn) ?? '';
-  const destinationName = isVi ? stay.destinationNameVi : stay.destinationNameEn;
-  const cityLabel = /hồ chí minh|ho chi minh/i.test(destinationName)
-    ? isVi
-      ? 'TP.HCM'
-      : 'HCMC'
-    : destinationName;
-  const locality = neighborhoodRaw.split(',')[0]?.trim() ?? '';
-  const locationLabel =
-    locality && !cityLabel.toLowerCase().includes(locality.toLowerCase())
-      ? `${locality}, ${cityLabel}`
-      : locality || cityLabel;
+  // One location line, deliberately vague below the city: formatCardLocation
+  // returns the broadest area a card may show ("Bán đảo Sơn Trà, Đà Nẵng"),
+  // never the ward, street or hill stored in stays.neighborhood_*, so a guest
+  // cannot find the building on a map and book around the platform. The detail
+  // page and the booking still carry the full address.
+  const locationLabel = formatCardLocation(stay, locale);
 
-  // Desktop meta line: property type + capacity only. Amenities, badges and
-  // cancellation terms are detail-page material, not card noise.
-  const metaBits: string[] = [formatPropertyTypeLabel(stay.propertyType, locale)];
-  // P8 — the private area of the room type this card presents. Only a real
-  // declared figure is shown; a missing area stays silent (never "0 m²").
-  // Cards stay compact: m² only, never a "0 m²" for an undeclared room.
-  const areaLabel = formatAreaPrimary(stay.areaSqm);
-  if (areaLabel) metaBits.push(areaLabel);
-  if (stay.maxGuests > 0) {
-    metaBits.push(
-      formatCountNoun(stay.maxGuests, 'guest', 'guests', 'khách', locale)
-    );
-  }
+  // Same line, after the area: property type and capacity in the short card
+  // wording. Amenities, badges, floor area and cancellation terms are
+  // detail-page material — a card that lists everything reads as nothing.
+  const typeLabel = formatPropertyTypeShortLabel(stay.propertyType, locale);
+  const guestsLabel =
+    stay.maxGuests > 0
+      ? formatCountNoun(stay.maxGuests, 'guest', 'guests', 'khách', locale)
+      : '';
+
+  // Readiness earns a pill only when the calendar proves a full minimum stay
+  // can start soon; with no proof the card stays silent about dates.
+  const readyDate =
+    stay.isReadyNow && stay.earliestAvailableDate
+      ? formatReadyDate(stay.earliestAvailableDate, isVi)
+      : '';
+  const readyLabel = readyDate
+    ? isVi
+      ? `Sẵn sàng từ ${readyDate}`
+      : `Available from ${readyDate}`
+    : '';
 
   // VietNomad's own5-point rating, averaged from published guest reviews
   // only (no defaults). Hidden entirely when the stay has none.
@@ -162,7 +168,7 @@ export function StayCard({
   }
 
   return (
-    <article className="group flex flex-col">
+    <article className="group @container flex flex-col">
       <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#F2EDE3]">
         <Link
           href={`/stays/${stay.slug}`}
@@ -292,18 +298,19 @@ export function StayCard({
 
       <Link
         href={`/stays/${stay.slug}`}
-        className="mt-3 flex flex-1 flex-col space-y-1.5"
+        className="mt-3 flex flex-1 flex-col gap-1.5"
       >
-        {/* Title row: full title (max two lines) with the VietNomad rating
-            star on the same line, right side. Hidden with no reviews. */}
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="line-clamp-2 text-[16px] font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F]">
+        {/* Title: exactly one line, so a stray word no longer wraps and pushes
+            this card taller than its neighbours, with the rating star holding
+            the right end of that same line. */}
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="line-clamp-1 min-w-0 flex-1 text-[15px] font-semibold leading-tight text-[#17221E] transition group-hover:text-[#164E3F]">
             {title}
           </h3>
           {cardRating !== null && (
             <span
               title={cardRatingSource}
-              className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-[13px] font-medium text-[#17221E]"
+              className="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium leading-tight text-[#17221E]"
             >
               <Star className="h-3.5 w-3.5" fill="#17221E" />
               {cardRating.toFixed(1)}
@@ -316,47 +323,63 @@ export function StayCard({
           )}
         </div>
 
-        {/* Short address */}
-        {locationLabel && (
-          <p className="line-clamp-1 text-[13px] text-[#53635D]">
-            {locationLabel}
-          </p>
-        )}
-
-        {/* Desktop keeps property type + capacity; phones drop them */}
-        <p className="hidden truncate text-[13px] text-[#53635D] sm:block">
-          {metaBits.join(' · ')}
+        {/* Area · type · capacity on one line behind 14px icons. The area
+            truncates first so the type and capacity stay whole, and a narrow
+            rail card keeps the area alone — the one part worth its pixels. */}
+        <p className="flex min-w-0 items-center gap-1 text-[12px] leading-tight text-[#53635D] @min-[19rem]:text-[13px]">
+          <MapPin className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{locationLabel}</span>
+          {typeLabel && (
+            <span className="hidden min-w-0 shrink items-center gap-1 @min-[19rem]:flex">
+              <span aria-hidden="true" className="shrink-0">
+                ·
+              </span>
+              <Home className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{typeLabel}</span>
+            </span>
+          )}
+          {guestsLabel && (
+            <span className="hidden shrink-0 items-center gap-1 @min-[19rem]:flex">
+              <span aria-hidden="true" className="shrink-0">
+                ·
+              </span>
+              {guestsLabel}
+            </span>
+          )}
         </p>
 
-        {/* Readiness — only when the calendar proves a full minimum stay can
-            start soon. One compact line, never a guess, never a bare "available". */}
-        {stay.isReadyNow && stay.earliestAvailableDate && (
-          <p className="flex items-center gap-1 text-[12px] font-medium text-[#164E3F]">
-            <CalendarCheck className="h-3.5 w-3.5 shrink-0" />
-            {isVi
-              ? `Sẵn sàng từ ${formatReadyDate(stay.earliestAvailableDate, true)}`
-              : `Available from ${formatReadyDate(stay.earliestAvailableDate, false)}`}
-          </p>
-        )}
-
-        {/* Price: the7-night rate leads, the30-night rate follows quieter */}
-        <div className="mt-auto space-y-0.5 pt-1.5">
-          {stay.weekDisplayVnd > 0 && (
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-[16px] font-semibold text-[#17221E]">
-                {formatMoney(stay.weekDisplayVnd)}
-              </span>
-              <span className="text-[13px] text-[#53635D]">
-                {isVi ? '/ 7 đêm' : '/ 7 nights'}
-              </span>
+        {/* Price on the left, readiness on the right, under a hairline rule:
+            both halves of the card carry weight and the pill sits level with
+            the7-night rate. Under 19rem of card width two columns would squeeze
+            the price, so they stack instead. */}
+        <div className="mt-auto border-t border-[#E5DFD3] pt-2.5">
+          <div className="flex flex-col items-start gap-1.5 @min-[19rem]:flex-row @min-[19rem]:items-start @min-[19rem]:justify-between @min-[19rem]:gap-2">
+            <div className="min-w-0 space-y-0.5">
+              {stay.weekDisplayVnd > 0 && (
+                <p className="flex flex-wrap items-baseline gap-x-1.5">
+                  <span className="text-[16px] font-bold leading-tight text-[#17221E] @min-[19rem]:text-[17px]">
+                    {formatMoney(stay.weekDisplayVnd)}
+                  </span>
+                  <span className="text-[12px] text-[#53635D]">
+                    {isVi ? '/ 7 đêm' : '/ 7 nights'}
+                  </span>
+                </p>
+              )}
+              {stay.monthDisplayVnd > 0 && (
+                <p className="text-[12px] leading-tight text-[#53635D]">
+                  {formatMoney(stay.monthDisplayVnd)}{' '}
+                  {isVi ? '/ 30 đêm' : '/ 30 nights'}
+                </p>
+              )}
             </div>
-          )}
-          {stay.monthDisplayVnd > 0 && (
-            <p className="text-[13px] text-[#53635D]">
-              {formatMoney(stay.monthDisplayVnd)}{' '}
-              {isVi ? '/ 30 đêm' : '/ 30 nights'}
-            </p>
-          )}
+
+            {readyLabel && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-medium leading-none text-emerald-700">
+                <CalendarCheck className="h-3 w-3 shrink-0" />
+                <span className="whitespace-nowrap">{readyLabel}</span>
+              </span>
+            )}
+          </div>
         </div>
       </Link>
     </article>
