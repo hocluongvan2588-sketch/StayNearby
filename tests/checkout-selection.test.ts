@@ -23,11 +23,15 @@ describe('checkout selection in the URL', () => {
       checkIn: '2026-12-20',
       baseTier: 21,
       extraNights: 3,
+      adultsCount: 3,
+      childrenCount: 1,
+      infantsCount: 0,
+      petsCount: 0,
       guestsCount: 4,
     };
     const href = buildCheckoutHref('my-stay', selection);
     expect(href).toBe(
-      '/stays/my-stay/checkout?in=2026-12-20&n=21&x=3&g=4&room=room-b',
+      '/stays/my-stay/checkout?in=2026-12-20&n=21&x=3&g=4&c=1&room=room-b',
     );
 
     const parsed = parseCheckoutSelection(
@@ -43,6 +47,10 @@ describe('checkout selection in the URL', () => {
       checkIn: '2026-12-20',
       baseTier: 7,
       extraNights: 0,
+      adultsCount: 1,
+      childrenCount: 0,
+      infantsCount: 0,
+      petsCount: 0,
       guestsCount: 1,
     });
     expect(href).not.toContain('x=');
@@ -100,6 +108,10 @@ describe('checkout selection in the URL', () => {
       checkIn: '2026-12-06',
       baseTier: 30,
       extraNights: 0,
+      adultsCount: 2,
+      childrenCount: 0,
+      infantsCount: 0,
+      petsCount: 0,
       guestsCount: 2,
     };
     const search = buildCheckoutHref('x', selection).split('?')[1];
@@ -107,5 +119,99 @@ describe('checkout selection in the URL', () => {
     expect(
       selectionMatchesHref(search, { ...selection, extraNights: 1 }),
     ).toBe(false);
+  });
+});
+
+describe("who is coming in the URL", () => {
+  it('keeps an old guests-only link working as an all-adults party', () => {
+    const parsed = parseCheckoutSelection(new URLSearchParams('g=3&room=room-b'), ctx);
+    expect(parsed).toMatchObject({
+      adultsCount: 3,
+      childrenCount: 0,
+      infantsCount: 0,
+      petsCount: 0,
+      guestsCount: 3,
+    });
+  });
+
+  it('carries children, infants and pets in their own params', () => {
+    const selection: CheckoutSelection = {
+      roomId: 'room-b',
+      checkIn: defaultCheckIn,
+      baseTier: 7,
+      extraNights: 0,
+      adultsCount: 2,
+      childrenCount: 2,
+      infantsCount: 1,
+      petsCount: 1,
+      guestsCount: 4,
+    };
+    const href = buildCheckoutHref('my-stay', selection);
+    expect(href).toContain('g=4&c=2&i=1&p=1');
+    expect(
+      parseCheckoutSelection(new URLSearchParams(href.split('?')[1]), {
+        ...ctx,
+        petFriendly: true,
+      }),
+    ).toEqual(selection);
+  });
+
+  it('does not write zero parts into the URL', () => {
+    const href = buildCheckoutHref('my-stay', {
+      roomId: 'room-a',
+      checkIn: defaultCheckIn,
+      baseTier: 7,
+      extraNights: 0,
+      adultsCount: 1,
+      childrenCount: 0,
+      infantsCount: 0,
+      petsCount: 0,
+      guestsCount: 1,
+    });
+    expect(href).not.toContain('c=');
+    expect(href).not.toContain('i=');
+    expect(href).not.toContain('p=');
+  });
+
+  it('counts infants toward the party but never toward the room capacity', () => {
+    // A room for 2 holds 2 bodies; the infant rides along.
+    const parsed = parseCheckoutSelection(
+      new URLSearchParams('g=3&c=1&i=1&room=room-a'),
+      ctx,
+    );
+    expect(parsed.guestsCount).toBe(2);
+    expect(parsed.adultsCount).toBe(2);
+    expect(parsed.childrenCount).toBe(0);
+    expect(parsed.infantsCount).toBe(1);
+  });
+
+  it('drops pets a stay does not allow, whatever the URL says', () => {
+    const parsed = parseCheckoutSelection(new URLSearchParams('g=2&p=3&room=room-b'), ctx);
+    expect(parsed.petsCount).toBe(0);
+    const allowed = parseCheckoutSelection(new URLSearchParams('g=2&p=3&room=room-b'), {
+      ...ctx,
+      petFriendly: true,
+    });
+    expect(allowed.petsCount).toBe(3);
+  });
+
+  it('sees that a party change makes the URL stale', () => {
+    const selection: CheckoutSelection = {
+      roomId: 'room-b',
+      checkIn: defaultCheckIn,
+      baseTier: 7,
+      extraNights: 0,
+      adultsCount: 2,
+      childrenCount: 1,
+      infantsCount: 0,
+      petsCount: 0,
+      guestsCount: 3,
+    };
+    const search = buildCheckoutHref('x', selection).split('?')[1];
+    expect(selectionMatchesHref(search, selection)).toBe(true);
+    expect(
+      selectionMatchesHref(search, { ...selection, childrenCount: 2, adultsCount: 1, guestsCount: 3 }),
+    ).toBe(false);
+    expect(selectionMatchesHref(search, { ...selection, infantsCount: 1 })).toBe(false);
   });
 });
