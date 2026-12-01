@@ -79,6 +79,14 @@ export interface UseBookingSelectionArgs {
   restoreDraft?: boolean;
   /** The checkout page persists promo/note/extras across refreshes. */
   persistOptions?: boolean;
+  /**
+   * Reward credit is a *payment-step* decision — its only control is the tick
+   * in checkout's Offers section. The stay page must not spend the member's
+   * balance before they reach that step, or its headline silently reads 0 ₫
+   * with no visible cause. With this off, the widget quotes the true deposit
+   * and merely points at the credit; checkout keeps the single control.
+   */
+  applyRewardCreditByDefault?: boolean;
 }
 
 export function useBookingSelection({
@@ -87,6 +95,7 @@ export function useBookingSelection({
   initial,
   restoreDraft = false,
   persistOptions = false,
+  applyRewardCreditByDefault = true,
 }: UseBookingSelectionArgs) {
   const { locale, platformConfig, premiumRewardPct, formatMoney } = usePreferences();
   const isVi = locale === 'vi';
@@ -121,7 +130,7 @@ export function useBookingSelection({
     Boolean(user?.membershipTier === 'premium' && user?.vatTaxId),
   );
   const [useRewardCredit, setUseRewardCredit] = useState(
-    Boolean((user?.rewardCreditVnd ?? 0) > 0),
+    Boolean(applyRewardCreditByDefault && (user?.rewardCreditVnd ?? 0) > 0),
   );
 
   const [promoInput, setPromoInput] = useState('');
