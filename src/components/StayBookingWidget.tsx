@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, ChevronUp, MessageCircle, Sparkles, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, MessageCircle, X } from 'lucide-react';
 import { captureClientAttribution, trackClientEvent } from '@/lib/attribution';
 import type { SessionUser } from '@/lib/auth/session';
 import { buildCheckoutHref } from '@/lib/checkout-selection';
@@ -168,11 +168,6 @@ export function StayBookingWidget({
       >
         {ctaLabel}
       </button>
-      <p className="text-center text-[11px] text-[#53635D]">
-        {isVi
-          ? 'Bạn chưa bị trừ tiền ở bước này — giá và điều kiện được xác nhận ở trang thanh toán.'
-          : 'You won’t be charged yet — price and terms are confirmed on the checkout page.'}
-      </p>
       {!user && (
         <p className="text-center text-[11px] text-[#53635D]">
           {isVi ? 'Đã có tài khoản?' : 'Already have an account?'}{' '}
@@ -199,7 +194,7 @@ export function StayBookingWidget({
       <StayPolicyButton
         policy={ctl.checkoutPolicy}
         locale={locale}
-        label={isVi ? 'Xem chính sách hủy & nội quy' : 'Read cancellation policy & house rules'}
+        label={isVi ? 'Chính sách hủy & nội quy' : 'Cancellation policy & house rules'}
         className="inline-flex items-center gap-1 font-semibold text-[#164E3F] underline-offset-4 hover:underline"
       />
       {conciergeHref && (
@@ -210,7 +205,7 @@ export function StayBookingWidget({
           className="flex items-center gap-1.5 font-medium text-[#164E3F] hover:underline"
         >
           <MessageCircle className="h-3.5 w-3.5" />
-          {isVi ? 'Cần tư vấn? Nhắn hỗ trợ' : 'Questions? Chat with support'}
+          {isVi ? 'Nhắn hỗ trợ' : 'Chat with support'}
         </a>
       )}
     </div>
@@ -225,20 +220,6 @@ export function StayBookingWidget({
           <SelectionFields ctl={ctl} />
 
           <PaymentSplitBlock ctl={ctl} />
-
-          {/* Members see WHY the deposit is the full amount and where their
-              balance comes in — a pointer, not a second control: the tick that
-              spends the credit lives only in checkout's Offers section. */}
-          {user && user.rewardCreditVnd > 0 && (
-            <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[#53635D]">
-              <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-[#A67C2E]" aria-hidden />
-              <span>
-                {isVi
-                  ? `Bạn có ${formatMoney(user.rewardCreditVnd)} tiền thưởng — bật ở bước thanh toán để trừ vào khoản cọc.`
-                  : `You have ${formatMoney(user.rewardCreditVnd)} in reward credit — switch it on at checkout to put it toward the deposit.`}
-              </span>
-            </p>
-          )}
 
           <div>
             <button

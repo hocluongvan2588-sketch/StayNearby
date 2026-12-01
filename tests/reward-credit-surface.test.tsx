@@ -7,11 +7,12 @@
  *
  * Before this, the widget quoted with credit silently applied, so members saw
  * "Đặt cọc giữ chỗ 0 ₫ / Tiền thưởng … đã trả toàn bộ khoản này" on the listing
- * with no tick anywhere — a consequence with no visible cause. Now the widget
- * shows the true deposit plus a pointer line, and checkout keeps the single
- * control next to the note and the breakdown line.
+ * with no tick anywhere — a consequence with no visible cause. The widget now
+ * shows the true deposit and says nothing about the balance: an Airbnb price
+ * card quotes the stay, and credits are a checkout matter. Checkout keeps the
+ * single control, next to the note and the breakdown line.
  */
-import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { StayBookingWidget } from '@/components/StayBookingWidget';
 import { PriceBreakdownBlock } from '@/components/booking/BookingPriceParts';
@@ -147,22 +148,40 @@ describe('reward credit: one control, at the payment step', () => {
     expect(result.current.quote?.feeOnlineVnd).toBe(0);
   });
 
-  it('widget: full deposit + a pointer at the balance, never a bare 0 ₫', () => {
+  it('widget: the real deposit, and nothing said about the balance', () => {
     render(<StayBookingWidget stay={makeStay()} user={member} />);
     expect(screen.getByText('Đặt cọc giữ chỗ')).toBeTruthy();
     // Desktop card and mobile bar both price the selection.
     expect(screen.getAllByText('840.000 ₫').length).toBeGreaterThan(0);
-    expect(screen.getByText(/tiền thưởng — bật ở bước thanh toán để trừ vào khoản cọc/)).toBeTruthy();
     // No consequence-without-cause: nothing claims the credit already paid.
     expect(screen.queryByText(/đã trả toàn bộ khoản này/)).toBeNull();
     expect(screen.queryAllByText('0 ₫')).toHaveLength(0);
+    // The listing stays quiet about the balance, like an Airbnb price card:
+    // the pointer line was removed on purpose — checkout's tick is the only
+    // place reward credit is mentioned before the money moves.
+    expect(screen.queryByText(/tiền thưởng/)).toBeNull();
+    expect(screen.queryByText(/reward credit/i)).toBeNull();
   });
 
-  it('widget: guests without a balance see neither the line nor a zero', () => {
+  it('widget: no "you won\u2019t be charged yet" sentence under Reserve', () => {
+    render(<StayBookingWidget stay={makeStay()} user={member} />);
+    // The fixture stay is request-to-book, so the CTA reads "Gửi yêu cầu đặt chỗ".
+    expect(screen.getAllByText(/đặt chỗ/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/chưa bị trừ tiền ở bước này/)).toBeNull();
+    expect(screen.queryByText(/You won\u2019t be charged yet/)).toBeNull();
+    // The mobile sheet keeps the same fact in three words instead of a
+    // sentence — that line is the Airbnb-format version of the deleted one.
+    const ctas = screen.getAllByRole('button', { name: /đặt chỗ/i });
+    fireEvent.click(ctas[1]); // the phone bar's button opens the sheet
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByText(/· chưa trừ tiền/)).toBeTruthy();
+  });
+
+  it('widget: guests see the same card, minus anything member-only', () => {
     render(<StayBookingWidget stay={makeStay()} user={null} />);
     expect(screen.getAllByText('840.000 ₫').length).toBeGreaterThan(0);
-    expect(screen.queryByText(/bật ở bước thanh toán/)).toBeNull();
     expect(screen.queryAllByText('0 ₫')).toHaveLength(0);
+    expect(screen.queryByText(/tiền thưởng/)).toBeNull();
   });
 });
 

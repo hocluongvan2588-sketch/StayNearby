@@ -219,48 +219,48 @@ export function PaymentSplitBlock({
   const noticeLabel =
     policy === 'flexible'
       ? isVi
-        ? '48 giờ trước ngày nhận phòng'
-        : '48 hours before check-in'
+        ? '48 giờ'
+        : '48 hours'
       : isVi
-        ? `${ctl.totalNights} ngày trước ngày nhận phòng`
-        : `${ctl.totalNights} days before check-in`;
+        ? `${ctl.totalNights} ngày`
+        : `${ctl.totalNights} days`;
 
   const holdBenefits: Array<{ text: string; caution?: boolean }> = [
     {
       text: isVi
-        ? 'Giữ chỗ ngay lập tức: những đêm bạn chọn bị khoá, không ai khác đặt được.'
-        : 'Held instantly — the nights you picked are locked, so nobody else can book them.',
+        ? 'Giữ đêm ngay lập tức — không ai đặt được chỗ này.'
+        : 'Held instantly — nobody else can book these nights.',
     },
     strict
       ? {
           caution: true,
           text: isVi
-            ? 'Chỗ ở này áp dụng chính sách huỷ chặt chẽ: khoản cọc không hoàn lại, hãy chắc chắn trước khi đặt.'
-            : 'This stay has a strict cancellation policy: the deposit is non-refundable, so be sure before booking.',
+            ? 'Huỷ chặt chẽ: cọc không hoàn lại.'
+            : 'Strict cancellation: the deposit is non-refundable.',
         }
       : {
           text: isVi
-            ? 'Đổi ý trong 48 giờ đầu: hoàn 100% khoản cọc.'
-            : 'Change your mind within the first 48 hours: the deposit is refunded in full.',
+            ? 'Đổi ý trong 48 giờ đầu: hoàn 100%.'
+            : 'Change your mind within 48 hours: full refund.',
         },
     {
       text: isVi
-        ? 'Chủ nhà từ chối yêu cầu: hoàn 100% khoản cọc.'
-        : 'If the host declines your request: the deposit is refunded in full.',
+        ? 'Chủ nhà từ chối: hoàn 100%.'
+        : 'Host declines: full refund.',
     },
     ...(strict
       ? []
       : [
           {
             text: isVi
-              ? `Huỷ sau đó nhưng báo trước ${noticeLabel}: hoàn 100% dưới dạng tiền thưởng cho lần đặt sau.`
-              : `Cancel later with notice ${noticeLabel}: 100% comes back as credit for your next stay.`,
+              ? `Báo trước ${noticeLabel}: hoàn 100% bằng tiền thưởng.`
+              : `Cancel with ${noticeLabel} notice: 100% back as credit.`,
           },
         ]),
     {
       text: isVi
-        ? 'Giá đã chốt lúc đặt, không tăng; tiền thuê còn lại bạn trả chủ nhà khi nhận phòng.'
-        : 'Your price is locked at booking; the remaining rent goes to your host at check-in.',
+        ? 'Giá chốt lúc đặt; tiền thuê trả khi nhận phòng.'
+        : 'Price locked at booking; rent is paid at check-in.',
     },
   ];
 
@@ -286,21 +286,21 @@ export function PaymentSplitBlock({
         <p className="text-[11px] leading-relaxed text-[#164E3F]">
           {creditCovered
             ? isVi
-              ? `Tiền thưởng ${formatMoney(quote.rewardCreditUsedVnd)} đã trả toàn bộ khoản này — hôm nay bạn không phải thanh toán.`
-              : `Your reward credit (${formatMoney(quote.rewardCreditUsedVnd)}) covers this in full — nothing to pay today.`
+              ? 'Tiền thưởng đã trả khoản này — hôm nay không phải thanh toán.'
+              : 'Covered by your reward credit — nothing due today.'
             : promoCovered
               ? isVi
-                ? `Mã ${quote.promotionCode} đã miễn toàn bộ khoản này — hôm nay bạn không phải thanh toán.`
-                : `Code ${quote.promotionCode} waives this in full — nothing to pay today.`
+                ? `Mã ${quote.promotionCode} đã miễn khoản này — hôm nay không phải thanh toán.`
+                : `Code ${quote.promotionCode} waives this — nothing due today.`
               : isVi
-                ? 'Chỗ ở này không thu khoản giữ chỗ — bạn trả toàn bộ cho chủ nhà khi nhận phòng.'
-                : 'No hold deposit on this stay — you settle everything with your host at check-in.'}
+                ? 'Chỗ ở này không thu cọc — trả toàn bộ khi nhận phòng.'
+                : 'No deposit on this stay — pay everything at check-in.'}
         </p>
       )}
       {holdExplained && (
         <div className="space-y-1 pt-0.5">
           <p className="text-[11px] font-semibold text-[#17221E]">
-            {isVi ? 'Khoản cọc này bảo vệ bạn:' : 'What this deposit gets you:'}
+            {isVi ? 'Cọc này bảo vệ bạn:' : 'What your deposit covers:'}
           </p>
           <ul className="space-y-1">
             {holdBenefits.map((benefit) => (
@@ -503,8 +503,8 @@ export function PriceBreakdownBlock({
             contradict it — but the substance stays: it is the platform fee and
             it is never deducted from the rent the host collects at check-in. */}
         {isVi
-          ? 'Khoản đặt cọc giữ chỗ là phí nền tảng: nó giữ ngày ở của bạn và không được trừ vào tiền thuê — tiền thuê bạn trả đủ cho chủ nhà khi nhận phòng.'
-          : 'The hold deposit is the platform fee: it reserves your dates and is not deducted from your rent — rent is settled in full with your host at check-in.'}
+          ? 'Cọc là phí nền tảng, không trừ vào tiền thuê — tiền thuê trả đủ cho chủ nhà khi nhận phòng.'
+          : 'The deposit is our platform fee, never deducted from your rent — rent is paid in full at check-in.'}
       </p>
 
       {quote.rewardCreditEarnedVnd > 0 && (
