@@ -1,6 +1,7 @@
 'use client';
 
-import { Minus, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { Info, Minus, Plus } from 'lucide-react';
 import { POLICY_MIN_NIGHTS, STAY_PACKAGE_TIERS, type StayPackageTier } from '@/lib/business-rules';
 import { getTodayIsoVietnam } from '@/lib/dates';
 import { formatCountNoun, formatStayDateLabel } from '@/lib/i18n';
@@ -197,6 +198,12 @@ export function PaymentSplitBlock({
   className?: string;
 }) {
   const { formatMoney, isVi } = ctl;
+  // Guests asked what the online amount actually buys, and the old label
+  // ("pay online today") only said *when*. The label now names it — a deposit
+  // that holds the stay — and doubles as its own explanation: the answer
+  // opens right here, because a link away from the money moment is exactly
+  // where a booking gets abandoned.
+  const [holdExplained, setHoldExplained] = useState(false);
   if (!ctl.quote) return null;
   const { costSummary, quote } = ctl;
 
@@ -205,13 +212,26 @@ export function PaymentSplitBlock({
       className={`space-y-1.5 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-3 text-[13px] ${className}`}
     >
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-[#53635D]">
-          {isVi ? 'Thanh toán online hôm nay' : 'Due online today'}
-        </span>
+        <button
+          type="button"
+          onClick={() => setHoldExplained((v) => !v)}
+          aria-expanded={holdExplained}
+          className="inline-flex items-center gap-1 text-left text-[#53635D] underline decoration-[#C9C2B4] decoration-dotted underline-offset-4 transition hover:text-[#17221E]"
+        >
+          {isVi ? 'Đặt cọc giữ chỗ' : 'Hold deposit today'}
+          <Info className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        </button>
         <strong className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-[#164E3F]">
           {formatMoney(quote.feeOnlineVnd)}
         </strong>
       </div>
+      {holdExplained && (
+        <p className="text-[11px] leading-relaxed text-[#53635D]">
+          {isVi
+            ? 'Khoản này khoá ngày ở của bạn ngay khi thanh toán — chỗ ở được giữ riêng và xác nhận tức thì. Tiền thuê còn lại bạn trả trực tiếp cho chủ nhà khi nhận phòng; nếu huỷ, phần hoàn lại theo chính sách huỷ của chỗ ở.'
+            : 'Paying this locks your dates right away — the stay is held for you and confirmed instantly. The remaining rent goes straight to your host at check-in; if you cancel, refunds follow the cancellation policy of the stay.'}
+        </p>
+      )}
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-[#53635D]">
           {isVi ? 'Trả chủ nhà khi nhận phòng' : 'Pay host at check-in'}

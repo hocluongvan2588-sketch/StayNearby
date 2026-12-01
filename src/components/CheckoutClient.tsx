@@ -540,7 +540,7 @@ export function CheckoutClient({
               {isVi ? 'Tổng tiền thuê' : 'Rental total'}: {formatMoney(quoteMoved.totalVnd)}
             </li>
             <li>
-              {isVi ? 'Phí nền tảng trả online' : 'Platform fee paid online'}:{' '}
+              {isVi ? 'Đặt cọc giữ chỗ (phí nền tảng)' : 'Hold deposit (platform fee)'}:{' '}
               {formatMoney(quoteMoved.onlineVnd)}
             </li>
             <li>
@@ -930,7 +930,8 @@ export function CheckoutClient({
                 {formatMoney(ctl.predeterminedTotalVnd)}
               </div>
               <div className="truncate text-[11px] text-[#53635D]">
-                {formatMoney(quote.feeOnlineVnd)} {isVi ? 'online hôm nay' : 'online today'} ·{' '}
+                {formatMoney(quote.feeOnlineVnd)}{' '}
+                {isVi ? 'đặt cọc giữ chỗ' : 'hold deposit'} ·{' '}
                 {nightsLabel}
               </div>
             </div>
