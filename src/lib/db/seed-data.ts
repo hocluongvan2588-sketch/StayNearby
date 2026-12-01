@@ -499,7 +499,7 @@ export async function runSeed(): Promise<void> {
         hostId: SEED_IDS.users.hostBookingFlow,
         destId: SEED_IDS.destinations.daNang,
         titleEn: 'An Thuong Coastal Atelier',
-        titleVi: 'An Thượng Coastal Atelier',
+        titleVi: 'Atelier Biển An Thượng',
         subtitleEn: 'Sunlit ocean-breeze residence 4 min walk from My Khe Beach',
         subtitleVi: 'Căn hộ nắng gió biển cách bãi tắm Mỹ Khê 4 phút đi bộ',
         descEn:
@@ -583,7 +583,7 @@ export async function runSeed(): Promise<void> {
         hostId: SEED_IDS.users.hostBookingFlow,
         destId: SEED_IDS.destinations.hanoi,
         titleEn: 'Tay Ho Jade Lake Residence',
-        titleVi: 'Tay Ho Jade Lake Residence',
+        titleVi: 'Căn Hộ Jade Hồ Tây',
         subtitleEn: 'Quiet executive suite overlooking West Lake gardens in Hanoi',
         subtitleVi: 'Căn hộ yên tĩnh hướng vườn xanh Hồ Tây, Hà Nội',
         descEn:
@@ -747,7 +747,7 @@ export async function runSeed(): Promise<void> {
         hostId: SEED_IDS.users.hostStayDirect,
         destId: SEED_IDS.destinations.saigon,
         titleEn: 'Thao Dien Founders House',
-        titleVi: 'Thảo Điền Founders Coliving',
+        titleVi: 'Nhà Founders Thảo Điền',
         subtitleEn: 'Boutique coliving with 680 Mbps fiber, call booths & weekly founder dinners',
         subtitleVi: 'Coliving cao cấp 680 Mbps, bốt họp riêng & kết nối startup tại Thảo Điền',
         descEn:
@@ -990,7 +990,7 @@ export async function runSeed(): Promise<void> {
         hostId: SEED_IDS.users.hostBookingFlow,
         destId: SEED_IDS.destinations.daNang,
         titleEn: 'Son Tra Horizon Terrace',
-        titleVi: 'Son Tra Horizon Terrace',
+        titleVi: 'Căn Hộ Ban Công Sơn Trà',
         subtitleEn: 'Panoramic Indochine terrace residence overlooking Da Nang bay & mountains',
         subtitleVi: 'Căn hộ ban công toàn cảnh vịnh Đà Nẵng & bán đảo Sơn Trà',
         descEn:
@@ -1070,7 +1070,7 @@ export async function runSeed(): Promise<void> {
         hostId: SEED_IDS.users.hostBookingFlow,
         destId: SEED_IDS.destinations.daNang,
         titleEn: 'Han River Dragon Loft',
-        titleVi: 'Han River Dragon Loft',
+        titleVi: 'Căn Hộ Gác Lửng Cầu Rồng',
         subtitleEn: 'Riverfront Indochine loft overlooking Dragon Bridge in central Da Nang',
         subtitleVi: 'Căn hộ gác lửng hướng sông Hàn và Cầu Rồng ngay trung tâm Đà Nẵng',
         descEn:

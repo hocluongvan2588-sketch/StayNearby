@@ -120,6 +120,22 @@ export function formatPropertyTypeLabel(type: string, locale: Locale): string {
   return map[type]?.[locale] ?? type;
 }
 
+/**
+ * The same property type in as few characters as a card can afford: the card
+ * shares one line with the area and the capacity, so "Căn hộ dịch vụ" becomes
+ * "Căn hộ" there. Detail pages and host screens keep the full label above.
+ */
+export function formatPropertyTypeShortLabel(type: string, locale: Locale): string {
+  const map: Record<string, { en: string; vi: string }> = {
+    apartment: { en: 'Apartment', vi: 'Căn hộ' },
+    coliving: { en: 'Coliving', vi: 'Coliving' },
+    boutique_hotel: { en: 'Boutique hotel', vi: 'KS boutique' },
+    villa: { en: 'Villa', vi: 'Biệt thự' },
+    eco_lodge: { en: 'Lodge', vi: 'Nhà gỗ' },
+  };
+  return map[type]?.[locale] ?? formatPropertyTypeLabel(type, locale);
+}
+
 export function formatBookingStatusLabel(status: string, locale: Locale): string {
   const map: Record<string, { en: string; vi: string }> = {
     PENDING_PAYMENT: { en: 'Awaiting online fee', vi: 'Chờ thanh toán phí' },

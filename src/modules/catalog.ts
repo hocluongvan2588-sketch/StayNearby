@@ -578,7 +578,13 @@ export interface SearchStaysFilter {
   wifiVerifiedOnly?: boolean;
   workReadyOnly?: boolean;
   maxMonthlyVnd?: number;
-  sort?: 'featured' | 'wifi_desc' | 'price_asc' | 'savings_desc' | 'rating_desc';
+  sort?:
+    | 'featured'
+    | 'wifi_desc'
+    | 'price_asc'
+    | 'savings_desc'
+    | 'deal_savings_desc'
+    | 'rating_desc';
 }
 
 /**
@@ -927,6 +933,20 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
     if (sortBy === 'price_asc') return a.monthDisplayVnd - b.monthDisplayVnd;
     if (sortBy === 'savings_desc')
       return b.dealSavingsPct + b.stayLongerSavingsPct - (a.dealSavingsPct + a.stayLongerSavingsPct);
+    // 'deal_savings_desc' — the order /deals promises in its headline: the
+    // number printed on the card's own "Save X%" badge, biggest first.
+    // 'savings_desc' above stays the combined deal + stay-longer figure the
+    // search page labels "Ưu đãi lưu trú dài nhiều nhất". Ranking a page on a
+    // figure the guest cannot see on that page is what made the two disagree.
+    if (sortBy === 'deal_savings_desc') {
+      const dealGap = b.dealSavingsPct - a.dealSavingsPct;
+      if (dealGap !== 0) return dealGap;
+      // Ties (two cards both showing "Save 33%") stay deterministic: the better
+      // long-stay deal first, then the faster Wi-Fi.
+      const longerGap = b.stayLongerSavingsPct - a.stayLongerSavingsPct;
+      if (longerGap !== 0) return longerGap;
+      return wifiRank(b) - wifiRank(a);
+    }
     if (sortBy === 'rating_desc') return ratingRank(b) - ratingRank(a);
     if (sortBy === 'wifi_desc') return wifiRank(b) - wifiRank(a);
     // 'featured' — four tiers:
