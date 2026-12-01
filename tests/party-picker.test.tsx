@@ -93,6 +93,20 @@ describe("who's coming panel", () => {
     expect(screen.getByText('Người lớn')).toBeTruthy();
   });
 
+  it('carries a caret, because the field opens a panel', () => {
+    render(<Harness startOpen={false} />);
+    const caret = () => summary().querySelector('svg');
+    // The old guests <select> had a native arrow; the button that replaced it
+    // must keep that affordance, and flip it while the panel is open.
+    expect(caret()).toBeTruthy();
+    expect(caret()!.getAttribute('aria-hidden')).toBe('true');
+    expect(caret()!.getAttribute('class')).not.toContain('rotate-180');
+    fireEvent.click(summary());
+    expect(caret()!.getAttribute('class')).toContain('rotate-180');
+    fireEvent.click(summary());
+    expect(caret()!.getAttribute('class')).not.toContain('rotate-180');
+  });
+
   it('counts a child toward the guests, an infant not', () => {
     render(<Harness />);
     fireEvent.click(more('trẻ em'));
