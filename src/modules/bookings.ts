@@ -903,7 +903,7 @@ function assertBookingSelection(input: CreateBookingInput) {
 export async function createStayBooking(user: SessionUser, input: CreateBookingInput) {
   assertBookingSelection(input);
 
-  const checkoutMode = input.checkoutMode ?? 'intent';
+  const requestedCheckoutMode = input.checkoutMode ?? 'intent';
 
   // P9B P1-12 — declared area/costs gate (also enforced on the quote route).
   await assertListingDeclarationsComplete(input.stayId);
@@ -918,6 +918,14 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
       lockPromo: true,
     });
     const { meta, quote, nightDates, checkOut, platformConfig, validatedPromo } = ctx;
+
+    // Nothing to charge → never strand the guest on a payment screen for 0 ₫.
+    // Reward credit (applied automatically for members) or a VietNomad-funded
+    // promo can cover the whole platform fee; an 'intent' booking would then sit
+    // in PENDING_PAYMENT with the nights held, the credit never deducted, and a
+    // "Tạo mã VietQR (0 ₫)" button no bank can pay. The mode is re-derived here
+    // from the server-side quote, so no caller can ask for a zero-amount intent.
+    const checkoutMode = quote.feeOnlineVnd > 0 ? requestedCheckoutMode : 'instant';
 
     // The route already verified the signed quote; this is defence in depth so
     // no internal caller can create a booking at a price the guest never saw.
