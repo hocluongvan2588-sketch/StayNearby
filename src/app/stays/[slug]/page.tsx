@@ -19,6 +19,7 @@ import { getPublishedCmsBySlug } from '@/modules/cms';
 import { getStayServicesForPublic } from '@/modules/stay-extras';
 import { EventCard } from '@/components/events/EventCard';
 import { Rail } from '@/components/Rail';
+import { ScrollToTopOnMount } from '@/components/ScrollToTopOnMount';
 import { StayAmenitiesSection } from '@/components/StayAmenitiesSection';
 import { StayBookingWidget } from '@/components/StayBookingWidget';
 import { StayDescriptionToggle } from '@/components/StayDescriptionToggle';
@@ -159,6 +160,7 @@ export default async function StayDetailPage({
 
   return (
     <div className="bg-white">
+      <ScrollToTopOnMount />
       <div className="mx-auto max-w-7xl px-4 py-8 pb-28 sm:px-6 lg:px-8 lg:pb-8">
         {/* Clean Minimal Breadcrumb */}
         <nav
