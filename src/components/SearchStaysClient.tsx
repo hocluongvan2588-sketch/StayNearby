@@ -40,6 +40,8 @@ export function SearchStaysClient({
   filters,
   savedIds,
   isAuthenticated,
+  basePath = '/stays',
+  embedded = false,
 }: {
   stays: StayCardItem[];
   destinations: DestinationSummary[];
@@ -47,6 +49,15 @@ export function SearchStaysClient({
   filters: SearchFilterState;
   savedIds: string[];
   isAuthenticated: boolean;
+  /** Where filter changes are pushed. Destination pages pass their own path. */
+  basePath?: string;
+  /**
+   * Section mode: the page already owns the hero, container and heading, so
+   * this renders the toolbar + grid only, keeps the city out of the query
+   * string (it is the path), and pages by rows so a page is 5 rows of cards
+   * at every width.
+   */
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const { locale, platformConfig } = usePreferences();
@@ -55,7 +66,8 @@ export function SearchStaysClient({
   const tierOptions = STAY_PACKAGE_TIERS.filter((n) => n >= minNights);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const activeFilterCount = [
-    filters.destination !== 'all',
+    // Embedded pages ARE a destination, so the city is never "extra".
+    !embedded && filters.destination !== 'all',
     filters.lifestyle !== 'all',
     Boolean(filters.minWifi),
     filters.wifiVerified,
@@ -73,7 +85,9 @@ export function SearchStaysClient({
   function pushFilters(next: Partial<SearchFilterState>) {
     const merged = { ...filters, ...next };
     const sp = new URLSearchParams();
-    if (merged.destination && merged.destination !== 'all') sp.set('destination', merged.destination);
+    if (!embedded && merged.destination && merged.destination !== 'all') {
+      sp.set('destination', merged.destination);
+    }
     if (merged.lifestyle && merged.lifestyle !== 'all') sp.set('lifestyle', merged.lifestyle);
     if (merged.checkIn) sp.set('checkIn', merged.checkIn);
     if (merged.nights) sp.set('nights', String(merged.nights));
@@ -88,23 +102,66 @@ export function SearchStaysClient({
     if (merged.laundry) sp.set('laundry', '1');
     if (merged.pet) sp.set('pet', '1');
     if (merged.sort && merged.sort !== 'featured') sp.set('sort', merged.sort);
-    router.push(`/stays?${sp.toString()}`);
+    const qs = sp.toString();
+    router.push(qs ? `${basePath}?${qs}` : basePath);
   }
 
+  /**
+   * The city select behaves differently per page: on /stays it is a query
+   * param, on a destination page the city IS the route, so picking another one
+   * navigates there (with a clean slate) instead of contradicting the path.
+   */
+  function changeDestination(nextSlug: string) {
+    if (!embedded) {
+      pushFilters({ destination: nextSlug });
+      return;
+    }
+    router.push(nextSlug && nextSlug !== 'all' ? `/destinations/${nextSlug}` : '/stays');
+  }
+
+  /**
+   * Embedded (destination) grids page by ROWS — 5 rows of 2 cards on a phone,
+   * 5 rows of 3 on desktop — so a page always fills the same height. /stays
+   * keeps its 9-card page beside the sidebar, where 3 columns only start at xl.
+   */
+  const gridPaging = embedded
+    ? {
+        colsClass: 'grid-cols-2 lg:grid-cols-3',
+        rowsPerPage: 5,
+        colsPerPage: { base: 2, wide: 3 },
+      }
+    : { colsClass: 'grid-cols-2 xl:grid-cols-3' };
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="mb-8 flex flex-col justify-between gap-4 border-b border-[#E5DFD3] pb-6 md:flex-row md:items-end">
+    <div className={embedded ? undefined : 'mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8'}>
+      <div
+        className={`${
+          embedded ? 'mb-6' : 'mb-8'
+        } flex flex-col justify-between gap-4 border-b border-[#E5DFD3] pb-6 md:flex-row md:items-end`}
+      >
         <div>
-          <h1 className="text-[26px] font-semibold tracking-tight text-[#17221E] sm:text-[28px]">
-            {isVi
-              ? `${stays.length} chỗ ở sẵn sàng cho ${filters.nights} đêm`
-              : `${formatCountNoun(stays.length, 'stay', 'stays', 'chỗ ở', locale)} available for ${formatNightsLabel(filters.nights, locale)}`}
-          </h1>
-          <p className="mt-1.5 text-sm text-[#53635D]">
-            {isVi
-              ? `Nhận phòng ${formatStayDateLabel(filters.checkIn, locale)}. Tùy chỉnh theo thành phố, phong cách, tiện nghi sinh hoạt hoặc không gian làm việc.`
-              : `Check-in ${formatStayDateLabel(filters.checkIn, locale)}. Refine by city, travel style, home comforts, or optional remote-work setup.`}
-          </p>
+          {embedded ? (
+            // The destination page already owns the h1, so this is a status
+            // line: what is left after the filters, and for which dates.
+            <p className="text-sm font-medium text-[#53635D]">
+              {isVi
+                ? `${stays.length} chỗ ở sẵn sàng cho ${filters.nights} đêm · nhận phòng ${formatStayDateLabel(filters.checkIn, locale)}`
+                : `${formatCountNoun(stays.length, 'stay', 'stays', 'chỗ ở', locale)} available for ${formatNightsLabel(filters.nights, locale)} · check-in ${formatStayDateLabel(filters.checkIn, locale)}`}
+            </p>
+          ) : (
+            <>
+              <h1 className="text-[26px] font-semibold tracking-tight text-[#17221E] sm:text-[28px]">
+                {isVi
+                  ? `${stays.length} chỗ ở sẵn sàng cho ${filters.nights} đêm`
+                  : `${formatCountNoun(stays.length, 'stay', 'stays', 'chỗ ở', locale)} available for ${formatNightsLabel(filters.nights, locale)}`}
+              </h1>
+              <p className="mt-1.5 text-sm text-[#53635D]">
+                {isVi
+                  ? `Nhận phòng ${formatStayDateLabel(filters.checkIn, locale)}. Tùy chỉnh theo thành phố, phong cách, tiện nghi sinh hoạt hoặc không gian làm việc.`
+                  : `Check-in ${formatStayDateLabel(filters.checkIn, locale)}. Refine by city, travel style, home comforts, or optional remote-work setup.`}
+              </p>
+            </>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -169,7 +226,7 @@ export function SearchStaysClient({
               <SlidersHorizontal className="h-4 w-4 text-[#164E3F]" />
               {isVi ? 'Bộ lọc chỗ ở' : 'Filters'}
             </span>
-            <Link href="/stays" className="text-xs font-medium text-[#C25E28] hover:underline">
+            <Link href={basePath} className="text-xs font-medium text-[#C25E28] hover:underline">
               {isVi ? 'Xóa bộ lọc' : 'Reset filters'}
             </Link>
           </div>
@@ -180,7 +237,7 @@ export function SearchStaysClient({
             </label>
             <select
               value={filters.destination}
-              onChange={(e) => pushFilters({ destination: e.target.value })}
+              onChange={(e) => changeDestination(e.target.value)}
               className="w-full rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3 py-2 text-sm font-medium text-[#17221E] outline-none"
             >
               <option value="all">{isVi ? 'Tất cả thành phố' : 'All cities'}</option>
@@ -344,7 +401,7 @@ export function SearchStaysClient({
                   : 'Try clearing a filter or selecting a different check-in date.'}
               </p>
               <Link
-                href="/stays"
+                href={basePath}
                 className="mt-5 inline-block rounded-xl bg-[#164E3F] px-5 py-2.5 text-sm font-semibold text-white"
               >
                 {isVi ? 'Xem tất cả chỗ ở' : 'Show all stays'}
@@ -356,7 +413,7 @@ export function SearchStaysClient({
               savedIds={savedIds}
               isAuthenticated={isAuthenticated}
               gapClass="gap-6"
-              colsClass="grid-cols-2 xl:grid-cols-3"
+              {...gridPaging}
             />
           )}
         </div>

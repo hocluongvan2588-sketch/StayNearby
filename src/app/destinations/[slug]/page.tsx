@@ -11,27 +11,33 @@ import {
   formatPlaceCategoryLabel,
 } from '@/lib/i18n';
 import { getServerPreferences } from '@/lib/preferences';
+import { parseStaySearchParams, type RawSearchParams } from '@/lib/stay-search-params';
 import {
   getDestinationLocalPartners,
   getDestinationLocalPlaces,
   getDestinationNeighborhoods,
   getDestinations,
+  getLifestyles,
   getUpcomingEventsForDestination,
   searchStays,
 } from '@/modules/catalog';
+import { getPlatformFeeConfig } from '@/modules/platform-settings';
 import { EventCard } from '@/components/events/EventCard';
 import { getPublishedCmsContents } from '@/modules/cms';
 import { DestinationPlacesExplorer } from '@/components/DestinationPlacesExplorer';
 import { Rail } from '@/components/Rail';
 import { SectionHeader } from '@/components/SectionHeader';
-import { StayRow } from '@/components/StayRow';
+import { SearchStaysClient } from '@/components/SearchStaysClient';
 import { AreaCard } from '@/components/AreaCard';
 import { PartnerPerkTrackerLink } from '@/components/PartnerPerkTrackerLink';
 import { ArticleAttributionTracker } from '@/components/cms-public/ArticleAttributionTracker';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { params: Promise<{ slug: string }> };
+type Params = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<RawSearchParams>;
+};
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
@@ -83,12 +89,24 @@ function areaNameSegments(...names: Array<string | null | undefined>): string[] 
     .filter(Boolean);
 }
 
-export default async function DestinationDetailPage({ params }: Params) {
+export default async function DestinationDetailPage({ params, searchParams }: Params) {
   const { slug } = await params;
+  // Same filter vocabulary as /stays — one shared parser — with two deliberate
+  // differences: the city comes from the route (not the query), and the stay
+  // length opens on a week. Dated search drops every stay booked on any night
+  // of the window, so a month-long default would empty cities that still have
+  // plenty of short stays free.
+  const platformConfig = await getPlatformFeeConfig();
+  const { filters, query } = parseStaySearchParams(await searchParams, {
+    defaultMinNights: platformConfig.defaultMinNights,
+    defaultNights: 7,
+    destination: slug,
+  });
   const [
     prefs,
     user,
     destinations,
+    lifestyles,
     stays,
     localPlaces,
     neighborhoods,
@@ -98,7 +116,8 @@ export default async function DestinationDetailPage({ params }: Params) {
     getServerPreferences(),
     getCurrentUser(),
     getDestinations(),
-    searchStays({ destination: slug }),
+    getLifestyles(),
+    searchStays(query),
     getDestinationLocalPlaces(slug),
     getDestinationNeighborhoods(slug),
     getDestinationLocalPartners(slug),
@@ -137,6 +156,11 @@ export default async function DestinationDetailPage({ params }: Params) {
     areaStayCount.set(nb.id, count);
   }
 
+  // Undated: does this city have live stays at all? The grid below IS dated, so
+  // a filter combination that matches nothing must still show the section (with
+  // its "no stays match" state) instead of making the city look empty.
+  const hasCityStays = stayAreaRows.rows.length > 0;
+
   let savedIds: string[] = [];
   if (user) {
     const sv = await dbQuery<{ stay_id: string }>(
@@ -148,7 +172,7 @@ export default async function DestinationDetailPage({ params }: Params) {
 
   // Section nav — only entries whose section has real content.
   const navItems: Array<{ id: string; label: string }> = [];
-  if (stays.length > 0) navItems.push({ id: 'stays', label: isVi ? 'Chỗ ở' : 'Stays' });
+  if (hasCityStays) navItems.push({ id: 'stays', label: isVi ? 'Chỗ ở' : 'Stays' });
   if (neighborhoods.length > 0) navItems.push({ id: 'areas', label: isVi ? 'Khu vực' : 'Areas' });
   if (localPlaces.length > 0) navItems.push({ id: 'discover', label: isVi ? 'Khám phá' : 'Discover' });
   if (upcomingEvents.length > 0) navItems.push({ id: 'events', label: isVi ? 'Sự kiện' : 'Events' });
@@ -215,8 +239,9 @@ export default async function DestinationDetailPage({ params }: Params) {
         </nav>
       )}
 
-      {/* Stays */}
-      {stays.length > 0 && (
+      {/* Stays — filterable grid (5 rows per page), not a slider: guests need
+          to compare a whole city, and the filters are the same ones /stays has. */}
+      {hasCityStays && (
         <section id="stays" className="scroll-mt-24 pt-12">
           <SectionHeader
             title={isVi ? `Chỗ ở tại ${dest.nameVi}` : `Stays in ${dest.nameEn}`}
@@ -224,10 +249,15 @@ export default async function DestinationDetailPage({ params }: Params) {
             linkLabel={isVi ? 'Xem tất cả' : 'See all stays'}
           />
 
-          <StayRow
+          <SearchStaysClient
             stays={stays}
+            destinations={destinations}
+            lifestyles={lifestyles}
+            filters={filters}
             savedIds={savedIds}
             isAuthenticated={Boolean(user)}
+            basePath={`/destinations/${dest.slug}`}
+            embedded
           />
         </section>
       )}
