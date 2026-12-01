@@ -143,19 +143,23 @@ export default async function HomePage() {
             <HomeSearchBar destinations={destinations} lifestyles={lifestyles} />
           </div>
 
-          {/* Suggestion chips (Airbnb-style): horizontally scrollable white
-              pills with emoji anchors; they bleed to the screen margin so the
-              next chip peeks. */}
-          <div className="-mx-4 mt-5 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden">
+          {/* Suggestion chips: a horizontally scrollable row (the Airbnb idea)
+              in VietNomad's own language — hairline-bordered pills on white,
+              the lead chip in the brand green our primary buttons use, and no
+              drop shadows anywhere. The row bleeds right so the next chip
+              peeks, but it starts 24px in from the left edge (guests found the
+              old 16px hug too tight); `scroll-pl` keeps snapped chips on that
+              same inset. */}
+          <div className="-mx-4 mt-5 flex snap-x gap-2 overflow-x-auto pb-1 pl-6 pr-4 [scrollbar-width:none] scroll-pl-6 sm:-mx-6 sm:pl-6 sm:pr-6 lg:-mx-8 lg:pl-8 lg:pr-8 lg:scroll-pl-8 [&::-webkit-scrollbar]:hidden">
             <Link
               href="/deals"
-              className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-[#C25E28] px-4 py-2 text-sm font-semibold text-white shadow-md transition hover:bg-[#ad5020]"
+              className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-[#164E3F] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#0F392E]"
             >
-              🏷️ {isVi ? 'Ưu đãi thuê theo tháng' : 'Monthly deals'}
+              🏷️ {isVi ? 'Ưu đãi theo tháng' : 'Monthly deals'}
             </Link>
             <Link
               href="/stays"
-              className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-medium text-[#17221E] shadow-md transition hover:shadow-lg"
+              className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full border border-[#E5DFD3] bg-white px-4 py-2 text-sm font-medium text-[#17221E] transition hover:border-[#164E3F]/40 hover:bg-[#FAF8F3]"
             >
               🌏 {isVi ? 'Khắp Việt Nam' : 'Anywhere in Vietnam'}
             </Link>
@@ -163,7 +167,7 @@ export default async function HomePage() {
               <Link
                 key={d.id}
                 href={`/destinations/${d.slug}`}
-                className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-medium text-[#17221E] shadow-md transition hover:shadow-lg"
+                className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full border border-[#E5DFD3] bg-white px-4 py-2 text-sm font-medium text-[#17221E] transition hover:border-[#164E3F]/40 hover:bg-[#FAF8F3]"
               >
                 {DEST_EMOJI[d.slug] ?? '📍'} {isVi ? d.nameVi : d.nameEn}
               </Link>
