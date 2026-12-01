@@ -14,7 +14,9 @@ export default async function DealsPage() {
   const [prefs, user, stays, feeConfig, publicPromos] = await Promise.all([
     getServerPreferences(),
     getCurrentUser(),
-    searchStays({ sort: 'savings_desc' }),
+    // Ranked on the same number the card badge prints ("Giảm X%"), so the
+    // headline's "ưu đãi nhiều nhất xếp trước" is literally what the list does.
+    searchStays({ sort: 'deal_savings_desc' }),
     getPlatformFeeConfig(),
     getPublicActivePromotions(),
   ]);
