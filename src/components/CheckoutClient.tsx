@@ -24,6 +24,7 @@ import {
 import type { StayDetail } from '@/modules/catalog';
 import { buildPolicyGroups } from '@/lib/stay-policy';
 import { GatewayCheckoutPanel } from './GatewayCheckoutPanel';
+import { ScrollToTopOnMount } from './ScrollToTopOnMount';
 import { useAuthedAction } from './AuthProvider';
 import { usePreferences } from './PreferencesProvider';
 import { StayPolicyButton } from './StayPolicyGroups';
@@ -136,12 +137,6 @@ export function CheckoutClient({
       // best effort
     }
   }, [pendingBooking, stay.slug]);
-
-  // Next keeps the scroll position of the stay page; a fresh page should start
-  // at the title, not halfway down the guest form.
-  useEffect(() => {
-    window.scrollTo({ top: 0 });
-  }, []);
 
   useEffect(() => {
     void trackClientEvent({
@@ -894,6 +889,10 @@ export function CheckoutClient({
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 pb-28 sm:px-6 lg:px-8 lg:pb-12">
+      {/* Next keeps the stay page's scroll offset, so checkout used to paint one
+          frame halfway down the guest form before jumping to the title. This
+          scrolls before paint instead. */}
+      <ScrollToTopOnMount />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href={`/stays/${stay.slug}`}

@@ -1,10 +1,20 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { StayCardItem } from '@/modules/catalog';
 import { usePreferences } from './PreferencesProvider';
 import { StayCard } from './StayCard';
+
+/** The breakpoint where a rail/grid card row gains its third column (lg). */
+const WIDE_SCREEN_QUERY = '(min-width: 1024px)';
+
+function subscribeWideScreen(onChange: () => void) {
+  const mq = window.matchMedia(WIDE_SCREEN_QUERY);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+}
+const getWideScreen = () => window.matchMedia(WIDE_SCREEN_QUERY).matches;
 
 interface PaginatedStayGridProps {
   stays: StayCardItem[];
@@ -14,6 +24,15 @@ interface PaginatedStayGridProps {
   /** Column classes — callers with a sidebar pass a denser grid. */
   colsClass?: string;
   perPage?: number;
+  /**
+   * Page by ROWS instead of cards: with `colsPerPage`, one page holds exactly
+   * `rowsPerPage` rows on every screen (2 columns on a phone, 3 on desktop →
+   * 10 or 15 cards), so "5 rows then a next page" reads the same everywhere.
+   * The counts must match what `colsClass` renders, and `wide` must be the
+   * column count from `lg` (1024px) up.
+   */
+  rowsPerPage?: number;
+  colsPerPage?: { base: number; wide: number };
 }
 
 export function PaginatedStayGrid(props: PaginatedStayGridProps) {
@@ -28,17 +47,25 @@ function PaginatedStayGridInner({
   gapClass = 'gap-6',
   colsClass = 'md:grid-cols-2 lg:grid-cols-3',
   perPage = 9,
+  rowsPerPage,
+  colsPerPage,
 }: PaginatedStayGridProps) {
   const { locale } = usePreferences();
   const isVi = locale === 'vi';
   const [page, setPage] = useState(1);
   const topRef = useRef<HTMLDivElement>(null);
+  const isWide = useSyncExternalStore(subscribeWideScreen, getWideScreen, () => false);
+
+  // Row-based paging overrides `perPage`; a page then holds as many cards as
+  // the grid has columns at the current width.
+  const effectivePerPage =
+    rowsPerPage && colsPerPage ? rowsPerPage * (isWide ? colsPerPage.wide : colsPerPage.base) : perPage;
 
   const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
-  const totalPages = Math.max(1, Math.ceil(stays.length / perPage));
+  const totalPages = Math.max(1, Math.ceil(stays.length / effectivePerPage));
   const currentPage = Math.min(page, totalPages);
-  const startIdx = (currentPage - 1) * perPage;
-  const visibleStays = stays.slice(startIdx, startIdx + perPage);
+  const startIdx = (currentPage - 1) * effectivePerPage;
+  const visibleStays = stays.slice(startIdx, startIdx + effectivePerPage);
 
   function goToPage(nextPage: number) {
     const clamped = Math.max(1, Math.min(nextPage, totalPages));

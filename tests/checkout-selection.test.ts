@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_STAY_PACKAGE_TIER } from '../src/lib/business-rules';
 import {
   buildCheckoutHref,
   MAX_EXTRA_NIGHTS,
@@ -57,8 +58,21 @@ describe('checkout selection in the URL', () => {
   });
 
   it('refuses a package tier the product does not sell', () => {
-    expect(parseCheckoutSelection(new URLSearchParams('n=9'), ctx).baseTier).toBe(30);
+    expect(parseCheckoutSelection(new URLSearchParams('n=9'), ctx).baseTier).toBe(
+      DEFAULT_STAY_PACKAGE_TIER,
+    );
     expect(parseCheckoutSelection(new URLSearchParams('n=14'), ctx).baseTier).toBe(14);
+  });
+
+  it('opens on a week, and still honours an explicit tier or a caller fallback', () => {
+    // Guests who land straight on /checkout (no `n` in the URL) must not be
+    // handed a month-long quote: the default is the week tier.
+    expect(DEFAULT_STAY_PACKAGE_TIER).toBe(7);
+    expect(parseCheckoutSelection(new URLSearchParams(''), ctx).baseTier).toBe(7);
+    expect(parseCheckoutSelection(new URLSearchParams('n=30'), ctx).baseTier).toBe(30);
+    expect(
+      parseCheckoutSelection(new URLSearchParams(''), { ...ctx, fallbackTier: 21 }).baseTier,
+    ).toBe(21);
   });
 
   it('clamps guests to the room capacity and falls back to a known room', () => {

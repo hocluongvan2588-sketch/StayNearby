@@ -31,6 +31,17 @@ export const HOST_MAX_NIGHTS = 90;
 export const STAY_PACKAGE_TIERS = [7, 14, 21, 30] as const;
 export type StayPackageTier = (typeof STAY_PACKAGE_TIERS)[number];
 
+/**
+ * The tier a booking opens on when nothing was asked for — the stay page's
+ * booking widget and the checkout URL both fall back to it.
+ *
+ * A week, not a month: guests on a detail page are still comparing, and the
+ * 30-night quote remains one pick away in the "Stay length" field (plus the
+ * card's "/ 30 đêm" line). A listing whose own minimum is longer still quotes
+ * honestly — the booking hook lifts the total to that minimum and says so.
+ */
+export const DEFAULT_STAY_PACKAGE_TIER: StayPackageTier = 7;
+
 function toInt(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(n) ? Math.round(n) : Number.NaN;
