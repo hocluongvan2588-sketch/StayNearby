@@ -807,8 +807,8 @@ export function CheckoutClient({
               <label className="flex cursor-pointer items-center justify-between gap-2">
                 <span className="font-medium text-[#17221E]">
                   {isVi
-                    ? `Dùng tiền thưởng (${formatMoney(user.rewardCreditVnd)})`
-                    : `Use reward credit (${formatMoney(user.rewardCreditVnd)})`}
+                    ? `Dùng tiền thưởng (${formatMoney(user.rewardCreditVnd)}) trả khoản cọc`
+                    : `Use reward credit (${formatMoney(user.rewardCreditVnd)}) for the hold deposit`}
                 </span>
                 <input
                   type="checkbox"

@@ -363,6 +363,12 @@ export function PriceBreakdownBlock({
   const { quote, costSummary } = ctl;
   if (!quote) return null;
 
+  // Gross platform fee: rent + fee − promo − VAT − credit = the printed total.
+  // Quotes stored before baseBookingFeeVnd existed still net out correctly.
+  const grossFeeVnd =
+    quote.baseBookingFeeVnd ??
+    quote.serviceFeeVnd + quote.vatDiscountVnd + quote.promoFeeDiscountVnd;
+
   return (
     <div
       className={`space-y-2 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] p-3.5 text-[13px] ${className}`}
@@ -376,9 +382,13 @@ export function PriceBreakdownBlock({
         <span className="shrink-0 whitespace-nowrap tabular-nums text-[#17221E]">{formatMoney(quote.wholesaleTotalVnd)}</span>
       </div>
 
+      {/* The fee is printed GROSS so every deduction below is counted exactly
+          once: serviceFeeVnd is already net of the VAT waiver and the fee-side
+          promo (pricing.ts:151,188), so listing it next to those rows subtracted
+          the same money twice and the rows no longer summed to the total. */}
       <div className="flex items-center justify-between gap-3 text-[#53635D]">
         <span>{isVi ? 'Phí dịch vụ VietNomad' : 'VietNomad service fee'}</span>
-        <span className="shrink-0 whitespace-nowrap tabular-nums text-[#17221E]">{formatMoney(quote.serviceFeeVnd)}</span>
+        <span className="shrink-0 whitespace-nowrap tabular-nums text-[#17221E]">{formatMoney(grossFeeVnd)}</span>
       </div>
 
       {quote.promotionDiscountVnd > 0 && (
@@ -399,7 +409,9 @@ export function PriceBreakdownBlock({
 
       {quote.rewardCreditUsedVnd > 0 && (
         <div className="flex items-center justify-between gap-3 font-medium text-[#C25E28]">
-          <span>{isVi ? 'Dùng tiền thưởng' : 'Reward credit'}</span>
+          {/* A totals row is a noun, not a control: the verb phrase "Dùng tiền
+              thưởng …" belongs to the single tick in checkout's Offers section. */}
+          <span>{isVi ? 'Tiền thưởng' : 'Reward credit'}</span>
           <span className="shrink-0 whitespace-nowrap tabular-nums">-{formatMoney(quote.rewardCreditUsedVnd)}</span>
         </div>
       )}

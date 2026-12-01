@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, ChevronUp, MessageCircle, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, MessageCircle, Sparkles, X } from 'lucide-react';
 import { captureClientAttribution, trackClientEvent } from '@/lib/attribution';
 import type { SessionUser } from '@/lib/auth/session';
 import { buildCheckoutHref } from '@/lib/checkout-selection';
@@ -60,7 +60,14 @@ export function StayBookingWidget({
   const isVi = locale === 'vi';
   const runAuthed = useAuthedAction();
   const { openAuth } = useAuth();
-  const ctl = useBookingSelection({ stay, user, restoreDraft: true });
+  // The deposit shown here is the true one: reward credit is spent only at the
+  // payment step, where its single control lives (see applyRewardCreditByDefault).
+  const ctl = useBookingSelection({
+    stay,
+    user,
+    restoreDraft: true,
+    applyRewardCreditByDefault: false,
+  });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [showPriceDetails, setShowPriceDetails] = useState(false);
 
@@ -218,6 +225,20 @@ export function StayBookingWidget({
           <SelectionFields ctl={ctl} />
 
           <PaymentSplitBlock ctl={ctl} />
+
+          {/* Members see WHY the deposit is the full amount and where their
+              balance comes in — a pointer, not a second control: the tick that
+              spends the credit lives only in checkout's Offers section. */}
+          {user && user.rewardCreditVnd > 0 && (
+            <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[#53635D]">
+              <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-[#A67C2E]" aria-hidden />
+              <span>
+                {isVi
+                  ? `Bạn có ${formatMoney(user.rewardCreditVnd)} tiền thưởng — bật ở bước thanh toán để trừ vào khoản cọc.`
+                  : `You have ${formatMoney(user.rewardCreditVnd)} in reward credit — switch it on at checkout to put it toward the deposit.`}
+              </span>
+            </p>
+          )}
 
           <div>
             <button
