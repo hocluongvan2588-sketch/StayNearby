@@ -22,6 +22,7 @@ import { parseLivingCosts } from '@/lib/living-costs';
 import { refundGatewayTransactionIfLive } from '@/lib/stripe-refund';
 import { advanceHostLeadMilestoneTx } from '@/modules/host-lead-sync';
 import { dispatchBookingLockedNotifications } from '@/modules/notifications';
+import { MAX_INFANTS, MAX_PETS, partyGuestsCount, type PartyComposition } from '@/lib/party';
 import { getPlatformFeeConfig } from '@/modules/platform-settings';
 import { ensureServiceRequestsForBookingTx, handleBookingCancelledForExtrasTx } from '@/modules/stay-extras';
 import { getStayExtensionsForBookings, releaseExpiredExtensionHolds } from '@/modules/stay-extensions';
@@ -33,7 +34,13 @@ export interface CreateBookingInput {
   packageId: string;
   checkIn: string;
   nights: number;
+  /** Adults + children. Re-derived server-side from the party when declared. */
   guestsCount: number;
+  /** Who is coming (Airbnb's panel). Adults default to guestsCount. */
+  adultsCount?: number;
+  childrenCount?: number;
+  infantsCount?: number;
+  petsCount?: number;
   applyVatFree?: boolean;
   useRewardCredit?: boolean;
   guestNote?: string;
@@ -588,6 +595,8 @@ export interface BookingQuoteContext {
   validatedPromo: ValidatedPromotionRecord | null;
   fingerprint: string;
   policySnapshot: ReturnType<typeof buildPolicySnapshot>;
+  /** The party as the server clamped it — what gets written to the booking. */
+  party: PartyComposition;
 }
 
 export async function loadBookingQuoteContext(
@@ -649,7 +658,37 @@ export async function loadBookingQuoteContext(
   if (meta.status !== 'live' || !meta.is_listed) {
     throw new AppError('UNAVAILABLE', 'This stay package is currently unlisted.');
   }
-  if (input.guestsCount < 1 || input.guestsCount > toNum(meta.max_guests)) {
+  // Who is coming. Adults + children are the bodies that occupy a bed, so that
+  // sum — not the client's head count — is what the room maximum applies to;
+  // infants are under 2 and pets are not people. The server re-derives and
+  // validates it instead of trusting the request (the same defence as the
+  // checkout mode): an over-capacity or impossible party is refused, never
+  // silently re-cut into one the guest did not declare. The widget and the
+  // checkout URL clamp for the guest, so only a crafted request lands here.
+  const intOr = (value: number | undefined, fallback: number): number =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : fallback;
+  const childrenCount = Math.max(0, intOr(input.childrenCount, 0));
+  const infantsCount = Math.max(0, intOr(input.infantsCount, 0));
+  const petsCount = Math.max(0, intOr(input.petsCount, 0));
+  const adultsCount = Math.max(
+    0,
+    intOr(input.adultsCount, Math.max(1, intOr(input.guestsCount, 1) - childrenCount))
+  );
+  const party: PartyComposition = { adultsCount, childrenCount, infantsCount, petsCount };
+  const guestsCount = partyGuestsCount(party);
+  if (adultsCount < 1) {
+    throw new AppError('VALIDATION_ERROR', 'At least one adult is required.');
+  }
+  if (infantsCount > MAX_INFANTS || petsCount > MAX_PETS) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Up to ${MAX_INFANTS} infants and ${MAX_PETS} pets per booking.`
+    );
+  }
+  if (petsCount > 0 && !meta.pet_friendly) {
+    throw new AppError('VALIDATION_ERROR', 'This stay does not allow pets.');
+  }
+  if (guestsCount < 1 || guestsCount > toNum(meta.max_guests)) {
     throw new AppError(
       'VALIDATION_ERROR',
       `Room accommodates up to ${meta.max_guests} guests.`
@@ -771,7 +810,8 @@ export async function loadBookingQuoteContext(
     minNights: toNum(meta.default_min_nights) || input.nights,
     livingCosts: parseLivingCosts(meta.living_costs),
     nights: input.nights,
-    guests: input.guestsCount,
+    guests: guestsCount,
+    party,
     cancellationPolicy: meta.cancellation_policy,
     payment: {
       onlineVnd: quote.feeOnlineVnd,
@@ -787,7 +827,9 @@ export async function loadBookingQuoteContext(
     packageId: meta.pkg_id,
     checkIn: input.checkIn,
     nights: input.nights,
-    guests: input.guestsCount,
+    guests: guestsCount,
+    // The party decides the declared pet fee, so it belongs in the terms hash.
+    party,
     pkg: {
       w7: toNum(meta.wholesale_7_vnd),
       w14: toNum(meta.wholesale_14_vnd),
@@ -839,6 +881,7 @@ export async function loadBookingQuoteContext(
     validatedPromo,
     fingerprint,
     policySnapshot,
+    party,
   };
 }
 
@@ -1023,7 +1066,8 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
         service_fee_vnd, vat_discount_vnd, reward_credit_used_vnd, guest_total_vnd,
         booking_fee_online_vnd, pay_at_checkin_vnd, payment_intent_id, paid_at,
         reward_credit_earned_vnd, cancellation_policy, guest_note,
-        extras_selection, policy_snapshot, quote_fingerprint, quote_version
+        extras_selection, policy_snapshot, quote_fingerprint, quote_version,
+        adults_count, children_count, infants_count, pets_count
       ) VALUES (
         $1,$2,$3,$4,$5,$6,'booking_flow',
         $7,$8,'upcoming',$9,$10,'none',
@@ -1033,7 +1077,8 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
         $26,$27,$28,$29,
         $30,$31,$32,$33,
         $34,$35,$36,
-        $37,$38,$39,$40
+        $37,$38,$39,$40,
+        $41,$42,$43,$44
       )`,
       [
         bookingId,
@@ -1059,7 +1104,7 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
         input.checkIn,
         checkOut,
         input.nights,
-        input.guestsCount,
+        partyGuestsCount(ctx.party),
         quote.wholesaleTotalVnd,
         quote.serviceFeeVnd,
         quote.vatDiscountVnd,
@@ -1089,6 +1134,10 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
         }),
         ctx.fingerprint,
         QUOTE_TOKEN_VERSION,
+        ctx.party.adultsCount,
+        ctx.party.childrenCount,
+        ctx.party.infantsCount,
+        ctx.party.petsCount,
       ]
     );
 
@@ -2086,6 +2135,10 @@ export async function getMemberDashboard(userId: string) {
             : String(b.check_out).slice(0, 10),
         nights: toNum(b.nights),
         guestsCount: toNum(b.guests_count),
+        adultsCount: toNum(b.adults_count, 0) || toNum(b.guests_count),
+        childrenCount: toNum(b.children_count, 0),
+        infantsCount: toNum(b.infants_count, 0),
+        petsCount: toNum(b.pets_count, 0),
         wholesaleTotalVnd: toNum(b.wholesale_total_vnd),
         serviceFeeVnd: toNum(b.service_fee_vnd),
         feeOnlineVnd,

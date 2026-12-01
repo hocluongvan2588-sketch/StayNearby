@@ -1,4 +1,5 @@
 import { formatCancellationPolicyLabel, formatNightsLabel, type Locale } from '@/lib/i18n';
+import type { PartyComposition } from '@/lib/party';
 import {
   ASSET_RESPONSIBILITY_CLAUSES,
   computeLivingCostSummary,
@@ -65,6 +66,12 @@ export interface StayPolicyInput {
   /** Selected nights/guests — needed to total fixed fees for this stay. */
   nights?: number;
   guests?: number;
+  /**
+   * Who is coming, when the guest declared it. A frozen snapshot carries it so
+   * the host's declared pet fee is totalled against the pets that actually
+   * arrive; a live policy page leaves it out and shows the declared rate.
+   */
+  party?: PartyComposition;
   /**
    * Only set on snapshots. 1 = captured before living costs were required
    * (i.e. the historical cost record cannot be reconstructed).
@@ -189,6 +196,16 @@ export function buildPolicySnapshot(input: StayPolicyInput, capturedAt = new Dat
     livingCosts,
     ...(input.nights ? { nights: Math.round(input.nights) } : {}),
     ...(input.guests ? { guests: Math.round(input.guests) } : {}),
+    ...(input.party
+      ? {
+          party: {
+            adultsCount: Math.max(0, Math.round(input.party.adultsCount || 0)),
+            childrenCount: Math.max(0, Math.round(input.party.childrenCount || 0)),
+            infantsCount: Math.max(0, Math.round(input.party.infantsCount || 0)),
+            petsCount: Math.max(0, Math.round(input.party.petsCount || 0)),
+          },
+        }
+      : {}),
     policyVersion: POLICY_SNAPSHOT_VERSION,
     capturedAt: capturedAt.toISOString(),
   };
@@ -207,6 +224,19 @@ export function parsePolicySnapshot(raw: unknown): StayPolicySnapshot | null {
           atCheckinVnd: Math.max(0, Number(paymentObj.atCheckinVnd) || 0),
         }
       : undefined;
+  const partyObj = asObject(obj.party);
+  const party: PartyComposition | undefined =
+    partyObj.adultsCount !== undefined ||
+    partyObj.childrenCount !== undefined ||
+    partyObj.infantsCount !== undefined ||
+    partyObj.petsCount !== undefined
+      ? {
+          adultsCount: Math.max(0, Math.round(Number(partyObj.adultsCount) || 0)),
+          childrenCount: Math.max(0, Math.round(Number(partyObj.childrenCount) || 0)),
+          infantsCount: Math.max(0, Math.round(Number(partyObj.infantsCount) || 0)),
+          petsCount: Math.max(0, Math.round(Number(partyObj.petsCount) || 0)),
+        }
+      : undefined;
   return {
     houseRules,
     petFriendly: Boolean(obj.petFriendly),
@@ -218,6 +248,7 @@ export function parsePolicySnapshot(raw: unknown): StayPolicySnapshot | null {
     livingCosts: parseLivingCosts(obj.livingCosts),
     ...(obj.nights !== undefined ? { nights: Math.max(1, Math.round(Number(obj.nights) || 1)) } : {}),
     ...(obj.guests !== undefined ? { guests: Math.max(1, Math.round(Number(obj.guests) || 1)) } : {}),
+    ...(party ? { party } : {}),
     policyVersion: Math.max(1, Math.round(Number(obj.policyVersion) || 1)),
     capturedAt: text(obj.capturedAt) || '',
   };
@@ -349,7 +380,13 @@ export function buildPolicyGroups(policy: StayPolicyInput, locale: Locale): Poli
   // Living costs come from the structured declaration only — never from prose.
   const costSummary = computeLivingCostSummary(
     policy.livingCosts ?? EMPTY_LIVING_COSTS,
-    { nights: policy.nights ?? policy.minNights, guests: policy.guests ?? 1 },
+    {
+      nights: policy.nights ?? policy.minNights,
+      guests: policy.guests ?? 1,
+      // Only a snapshot knows how many pets arrive; without one the declared
+      // rate is shown instead of a quantity nobody stated.
+      ...(policy.party ? { pets: policy.party.petsCount } : {}),
+    },
     locale
   );
   for (const line of costSummary.lines) {

@@ -32,6 +32,13 @@ export interface IssuedQuote {
     minNights: number;
     nights: number;
     guests: number;
+    /** Who is coming, when the guest declared it. */
+    party?: {
+      adultsCount: number;
+      childrenCount: number;
+      infantsCount: number;
+      petsCount: number;
+    };
   };
   selection: QuoteSelection;
 }
@@ -44,6 +51,9 @@ export function selectionFromInput(input: CreateBookingInput): QuoteSelection {
     checkIn: input.checkIn,
     nights: input.nights,
     guestsCount: input.guestsCount,
+    childrenCount: input.childrenCount ?? 0,
+    infantsCount: input.infantsCount ?? 0,
+    petsCount: input.petsCount ?? 0,
     promoCode: input.promotionCode ?? null,
     useRewardCredit: Boolean(input.useRewardCredit),
     applyVatFree: Boolean(input.applyVatFree),
@@ -78,6 +88,7 @@ export async function issueQuote(user: SessionUser, input: CreateBookingInput): 
       minNights: ctx.policySnapshot.minNights,
       nights: ctx.policySnapshot.nights ?? input.nights,
       guests: ctx.policySnapshot.guests ?? input.guestsCount,
+      ...(ctx.policySnapshot.party ? { party: ctx.policySnapshot.party } : {}),
     },
     selection,
   };

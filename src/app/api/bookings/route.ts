@@ -14,6 +14,12 @@ const schema = z.object({
   checkIn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   nights: z.number().int().min(MIN_NIGHTS_TECHNICAL).max(MAX_NIGHTS),
   guestsCount: z.number().int().min(1).max(10).default(1),
+  // Who is coming — the signed quote covers the same four numbers, so a party
+  // changed after pricing is refused by assertQuoteUsable, not re-priced here.
+  adultsCount: z.number().int().min(1).max(10).optional(),
+  childrenCount: z.number().int().min(0).max(10).optional(),
+  infantsCount: z.number().int().min(0).max(5).optional(),
+  petsCount: z.number().int().min(0).max(5).optional(),
   applyVatFree: z.boolean().optional(),
   useRewardCredit: z.boolean().optional(),
   guestNote: z.string().max(500).optional(),
