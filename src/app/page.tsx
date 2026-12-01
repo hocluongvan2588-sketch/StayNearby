@@ -60,7 +60,8 @@ export default async function HomePage() {
   const isVi = prefs.locale === 'vi';
 
   const dealsStays = [...stays]
-    .filter((s) => s.dealSavingsPct > 0)
+    // Same gate as the card badge and /deals: a curated deal that really saves.
+    .filter((s) => s.isDealFeatured && s.dealSavingsPct > 0)
     .sort((a, b) => b.dealSavingsPct - a.dealSavingsPct)
     .slice(0, 3);
 

@@ -1,5 +1,5 @@
 import { parseLivingCosts, type LivingCosts } from '@/lib/living-costs';
-import { dbQuery, toNum } from '@/lib/db';
+import { dbQuery, toNum, type DbRow } from '@/lib/db';
 import {
   MIN_NIGHTS_TECHNICAL,
   POLICY_MIN_NIGHTS,
@@ -49,7 +49,8 @@ export interface StayCardItem {
   verificationTier: 'SELF_DECLARED' | 'HOST_VERIFIED' | 'VIETNOMAD_CERTIFIED';
   isWifiVerified: boolean;
   isWorkReady: boolean;
-  verifiedAt: string;
+  /** Real verification timestamp only — null when the DB has none. Never "now". */
+  verifiedAt: string | null;
   hasWorkspace: boolean;
   hasErgonomicChair: boolean;
   hasExternalMonitor: boolean;
@@ -387,6 +388,12 @@ function mapStayRowToCard(
       ? Boolean(row.is_work_ready)
       : isWifiVerified && hasWorkspace;
 
+  // A verification date is shown only when the database really holds one.
+  // Falling back to Date.now() used to stamp every unverified stay as
+  // "verified today", which contradicts the never-invent rule above.
+  const verifiedRaw = row.verified_at ?? row.wifi_tested_at;
+  const verifiedAt = verifiedRaw ? new Date(String(verifiedRaw)).toISOString() : null;
+
   return {
     id: String(row.id),
     slug: String(row.slug),
@@ -414,7 +421,7 @@ function mapStayRowToCard(
     verificationTier,
     isWifiVerified,
     isWorkReady,
-    verifiedAt: new Date(String(row.verified_at ?? row.wifi_tested_at ?? Date.now())).toISOString(),
+    verifiedAt,
     hasWorkspace,
     hasErgonomicChair: Boolean(row.has_ergonomic_chair),
     hasExternalMonitor: Boolean(row.has_external_monitor),
@@ -553,24 +560,45 @@ function wifiRank(s: StayCardItem): number {
   return s.wifiDownloadMbps ?? -1;
 }
 
+/**
+ * Rating sort rank, mirroring exactly what the card renders: VietNomad guest
+ * reviews first, the Google figure only as a fallback for a stay that has no
+ * internal review yet. Both are 5-point scales, so they compare directly.
+ * A stay with neither sorts last.
+ */
+function ratingRank(s: StayCardItem): number {
+  if (s.guestReviewsCount > 0 && s.guestReviewsAvg !== null) return s.guestReviewsAvg;
+  return s.googleRating ?? -1;
+}
+
 export async function searchStays(filters: SearchStaysFilter = {}): Promise<StayCardItem[]> {
   const [res, feeConfig] = await Promise.all([
     dbQuery(
       `SELECT s.*,
               d.slug AS destination_slug, d.name_en AS destination_name_en, d.name_vi AS destination_name_vi,
-              r.id AS default_room_id, r.beds_count, r.max_guests, r.units_total,
-              r.bedrooms AS room_bedrooms, r.bathrooms AS room_bathrooms, r.area_sqm AS room_area_sqm,
+              p.room_id AS default_room_id, p.beds_count, p.max_guests, p.units_total,
+              p.room_bedrooms, p.room_bathrooms, p.room_area_sqm,
               p.wholesale_7_vnd, p.wholesale_14_vnd, p.wholesale_21_vnd, p.wholesale_30_vnd,
               p.compare_30_vnd, p.extra_night_vnd, p.is_deal_featured, p.deal_month_label,
               p.valid_from, p.valid_to,
               rv.avg_rating AS guest_reviews_avg, rv.review_count AS guest_reviews_count
        FROM stays s
        JOIN destinations d ON d.id = s.destination_id
+       -- The package picks the room, never the other way round: stay_packages.room_id
+       -- is NOT NULL, so a card can no longer show the cheapest package next to a
+       -- different room's capacity and floor area.
        JOIN LATERAL (
-         SELECT * FROM stay_rooms sr WHERE sr.stay_id = s.id ORDER BY sr.max_guests DESC LIMIT 1
-       ) r ON TRUE
-       JOIN LATERAL (
-         SELECT * FROM stay_packages sp WHERE sp.stay_id = s.id AND sp.is_listed = TRUE ORDER BY sp.wholesale_30_vnd ASC LIMIT 1
+         SELECT sp.room_id, sp.wholesale_7_vnd, sp.wholesale_14_vnd, sp.wholesale_21_vnd,
+                sp.wholesale_30_vnd, sp.compare_30_vnd, sp.extra_night_vnd,
+                sp.is_deal_featured, sp.deal_month_label, sp.valid_from, sp.valid_to,
+                sr.beds_count, sr.max_guests, sr.units_total,
+                sr.bedrooms AS room_bedrooms, sr.bathrooms AS room_bathrooms,
+                sr.area_sqm AS room_area_sqm
+         FROM stay_packages sp
+         JOIN stay_rooms sr ON sr.id = sp.room_id
+         WHERE sp.stay_id = s.id AND sp.is_listed = TRUE
+         ORDER BY sp.wholesale_30_vnd ASC
+         LIMIT 1
        ) p ON TRUE
        LEFT JOIN LATERAL (
          SELECT avg(sr2.rating)::numeric AS avg_rating, count(*)::int AS review_count
@@ -593,12 +621,16 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
     lsMap.set(row.stay_id, arr);
   }
 
-  // If checkIn + nights provided, filter out stays whose rooms have zero units left on any requested night
+  // With dates, a room is out when booked + blocked + held units cover it on ANY
+  // night of the requested range. `dateRange` stays null when no real range was
+  // enumerated, so an undated search never filters on availability.
   const unavailableRoomIds = new Set<string>();
+  let dateRange: { checkIn: string; checkOut: string } | null = null;
   if (filters.checkIn && filters.nights && filters.nights >= MIN_NIGHTS_TECHNICAL) {
     const checkOut = addDaysIso(filters.checkIn, filters.nights);
     const stayDates = enumerateStayNights(filters.checkIn, checkOut);
     if (stayDates.length > 0) {
+      dateRange = { checkIn: filters.checkIn, checkOut };
       // P6 §6: release holds that already expired on these dates, so search
       // availability never waits for the daily cron.
       await releaseExpiredHoldsTouchingDates(filters.checkIn, checkOut);
@@ -627,11 +659,48 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
     }
   }
 
-  let items = res.rows
-    .filter((r) => !unavailableRoomIds.has(String(r.default_room_id)))
-    .map((r) =>
-      mapStayRowToCard(r, lsMap.get(String(r.id)) ?? [], feeConfig, filters.nights)
+  // Re-resolve the presented pair against the surviving rooms: the cheapest
+  // listed package whose OWN room is free for every night. A stay left with no
+  // such package is fully booked for that range and drops out of the results.
+  // Skipped when nothing is unavailable — the default pair is already correct.
+  const resolvingPairs = dateRange !== null && unavailableRoomIds.size > 0;
+  const pairByStay = new Map<string, DbRow>();
+  if (resolvingPairs && res.rows.length > 0) {
+    const pairRes = await dbQuery(
+      `SELECT sp.stay_id,
+              sp.room_id AS default_room_id,
+              sp.wholesale_7_vnd, sp.wholesale_14_vnd, sp.wholesale_21_vnd,
+              sp.wholesale_30_vnd, sp.compare_30_vnd, sp.extra_night_vnd,
+              sp.is_deal_featured, sp.deal_month_label, sp.valid_from, sp.valid_to,
+              sr.beds_count, sr.max_guests, sr.units_total,
+              sr.bedrooms AS room_bedrooms, sr.bathrooms AS room_bathrooms,
+              sr.area_sqm AS room_area_sqm
+       FROM stay_packages sp
+       JOIN stay_rooms sr ON sr.id = sp.room_id
+       WHERE sp.stay_id = ANY($1::uuid[])
+         AND sp.is_listed = TRUE
+         AND NOT (sr.id = ANY($2::uuid[]))
+       ORDER BY sp.stay_id, sp.wholesale_30_vnd ASC`,
+      [res.rows.map((r) => String(r.id)), [...unavailableRoomIds]]
     );
+    for (const row of pairRes.rows) {
+      const key = String(row.stay_id);
+      // Ordered by price, so the first row per stay is the cheapest available.
+      if (!pairByStay.has(key)) pairByStay.set(key, row);
+    }
+  }
+
+  let items = res.rows
+    .filter((r) => !resolvingPairs || pairByStay.has(String(r.id)))
+    .map((r) => {
+      const pair = pairByStay.get(String(r.id));
+      return mapStayRowToCard(
+        pair ? { ...r, ...pair } : r,
+        lsMap.get(String(r.id)) ?? [],
+        feeConfig,
+        filters.nights
+      );
+    });
 
   if (filters.destination && filters.destination !== 'all') {
     items = items.filter((s) => s.destinationSlug === filters.destination);
@@ -706,7 +775,7 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
     if (sortBy === 'price_asc') return a.monthDisplayVnd - b.monthDisplayVnd;
     if (sortBy === 'savings_desc')
       return b.dealSavingsPct + b.stayLongerSavingsPct - (a.dealSavingsPct + a.stayLongerSavingsPct);
-    if (sortBy === 'rating_desc') return (b.googleRating ?? -1) - (a.googleRating ?? -1);
+    if (sortBy === 'rating_desc') return ratingRank(b) - ratingRank(a);
     if (sortBy === 'wifi_desc') return wifiRank(b) - wifiRank(a);
     if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
     if (a.featuredRank !== b.featuredRank) return a.featuredRank - b.featuredRank;
@@ -729,18 +798,35 @@ export async function getStayDetailBySlug(slug: string): Promise<StayDetail | nu
               d.visa_summary_en, d.visa_summary_vi, d.visa_details_en, d.visa_details_vi,
               d.monthly_cost_usd, d.avg_wifi_mbps, d.hero_image AS dest_hero_image,
               d.map_x AS dest_map_x, d.map_y AS dest_map_y,
-              r.beds_count, r.max_guests, r.bedrooms AS room_bedrooms, r.bathrooms AS room_bathrooms, r.area_sqm AS room_area_sqm,
+              COALESCE(p.beds_count, r.beds_count) AS beds_count,
+              COALESCE(p.max_guests, r.max_guests) AS max_guests,
+              COALESCE(p.room_bedrooms, r.bedrooms) AS room_bedrooms,
+              COALESCE(p.room_bathrooms, r.bathrooms) AS room_bathrooms,
+              COALESCE(p.room_area_sqm, r.area_sqm) AS room_area_sqm,
               p.wholesale_7_vnd, p.wholesale_14_vnd, p.wholesale_21_vnd, p.wholesale_30_vnd,
               p.compare_30_vnd, p.extra_night_vnd, p.is_deal_featured, p.deal_month_label
        FROM stays s
        JOIN users u ON u.id = s.host_id
        JOIN destinations d ON d.id = s.destination_id
+       -- Same pairing rule as search: the presented room is the cheapest listed
+       -- package's own room. The r lateral survives only as the fallback for a
+       -- stay whose packages are all unlisted, so its header never goes blank.
+       LEFT JOIN LATERAL (
+         SELECT sp.wholesale_7_vnd, sp.wholesale_14_vnd, sp.wholesale_21_vnd,
+                sp.wholesale_30_vnd, sp.compare_30_vnd, sp.extra_night_vnd,
+                sp.is_deal_featured, sp.deal_month_label,
+                sr.beds_count, sr.max_guests,
+                sr.bedrooms AS room_bedrooms, sr.bathrooms AS room_bathrooms,
+                sr.area_sqm AS room_area_sqm
+         FROM stay_packages sp
+         JOIN stay_rooms sr ON sr.id = sp.room_id
+         WHERE sp.stay_id = s.id AND sp.is_listed = TRUE
+         ORDER BY sp.wholesale_30_vnd ASC
+         LIMIT 1
+       ) p ON TRUE
        LEFT JOIN LATERAL (
          SELECT * FROM stay_rooms sr WHERE sr.stay_id = s.id ORDER BY sr.max_guests DESC LIMIT 1
        ) r ON TRUE
-       LEFT JOIN LATERAL (
-         SELECT * FROM stay_packages sp WHERE sp.stay_id = s.id AND sp.is_listed = TRUE ORDER BY sp.wholesale_30_vnd ASC LIMIT 1
-       ) p ON TRUE
        WHERE s.slug = $1`,
       [slug]
     ),

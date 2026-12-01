@@ -29,7 +29,9 @@ export default async function DealsPage() {
     savedIds = new Set(sv.rows.map((r) => r.stay_id));
   }
 
-  const dealStays = stays.filter((s) => s.dealSavingsPct > 0 || s.isDealFeatured);
+  // Curated deals only — the same gate the card badge uses, so a stay can never
+  // be listed here without the "Save X%" chip it is being shown for.
+  const dealStays = stays.filter((s) => s.isDealFeatured && s.dealSavingsPct > 0);
 
   return (
     <div className="mx-auto max-w-7xl space-y-10 px-4 py-12 sm:px-6 lg:px-8">

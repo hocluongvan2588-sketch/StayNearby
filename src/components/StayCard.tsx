@@ -91,6 +91,26 @@ export function StayCard({
   // only (no defaults). Hidden entirely when the stay has none.
   const hasVietNomadRating =
     stay.guestReviewsCount > 0 && stay.guestReviewsAvg !== null;
+  // A stay with no VietNomad review yet falls back to its Google figure, shown
+  // as a plain number — never an outbound link. This is the same value the
+  // `rating_desc` sort ranks on, so the order a guest sees is always explained
+  // by a number they can actually see on the card.
+  const hasGoogleRatingFallback = !hasVietNomadRating && stay.googleRating !== null;
+  const cardRating: number | null = hasVietNomadRating
+    ? stay.guestReviewsAvg!
+    : hasGoogleRatingFallback
+      ? stay.googleRating
+      : null;
+  const cardRatingCount: number | null = hasVietNomadRating
+    ? stay.guestReviewsCount
+    : stay.googleReviewCount;
+  const cardRatingSource = hasVietNomadRating
+    ? isVi
+      ? 'Đánh giá từ khách VietNomad'
+      : 'VietNomad guest rating'
+    : isVi
+      ? 'Điểm Google — chưa có đánh giá VietNomad'
+      : 'Google rating — no VietNomad reviews yet';
 
   // Wi-Fi badge: only a real declared/measured speed, never0 or assumed.
   const wifiSpeed =
@@ -264,13 +284,18 @@ export function StayCard({
           <h3 className="line-clamp-2 text-[16px] font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F]">
             {title}
           </h3>
-          {hasVietNomadRating && (
-            <span className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-[13px] font-medium text-[#17221E]">
+          {cardRating !== null && (
+            <span
+              title={cardRatingSource}
+              className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-[13px] font-medium text-[#17221E]"
+            >
               <Star className="h-3.5 w-3.5" fill="#17221E" />
-              {stay.guestReviewsAvg!.toFixed(1)}
-              <span className="font-normal text-[#53635D]">
-                ({stay.guestReviewsCount})
-              </span>
+              {cardRating.toFixed(1)}
+              {cardRatingCount !== null && cardRatingCount > 0 && (
+                <span className="font-normal text-[#53635D]">
+                  ({cardRatingCount})
+                </span>
+              )}
             </span>
           )}
         </div>

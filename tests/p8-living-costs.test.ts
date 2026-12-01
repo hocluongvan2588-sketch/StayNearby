@@ -168,6 +168,14 @@ beforeAll(async () => {
        CURRENT_DATE - 30, CURRENT_DATE + 400, TRUE, 6300000, 12600000, 18900000, 27000000, 900000)`,
     [packageId, stayId, roomId],
   );
+  // A card now presents one coherent pair: the cheapest listed package and
+  // THAT package's own room (never a package next to a bigger room's specs).
+  // Keep this suite's own cost package as the stay's only listed one, so the
+  // pair the card presents is the 34 m² studio declared above.
+  await dbQuery(
+    `UPDATE stay_packages SET is_listed = FALSE WHERE stay_id = $1 AND id <> $2`,
+    [stayId, packageId],
+  );
 });
 
 afterAll(async () => {
@@ -379,7 +387,8 @@ describe('P8 area', () => {
     const cards = await searchStays({});
     const card = cards.find((s) => s.id === stayId);
     expect(card).toBeTruthy();
-    // The card presents the selected room's private area.
+    // The card presents the private area of the room the presented package
+    // belongs to — and nothing when no area was declared.
     expect(card!.areaSqm).toBe(34);
 
     // m² is the primary unit in both locales; English adds the conversion.
