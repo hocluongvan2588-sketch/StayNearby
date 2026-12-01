@@ -226,6 +226,12 @@ export async function createGatewayCheckoutSession(
 
     bookingId = b.id;
     amountVnd = toNum(b.booking_fee_online_vnd);
+    // Defence in depth: no bank transfer and no card charge exists for zero.
+    // A booking with nothing due is confirmed on the spot by createStayBooking,
+    // so refuse here rather than hand back an unpayable QR code.
+    if (amountVnd <= 0) {
+      throw new AppError('CONFLICT', 'This booking has nothing to pay online.');
+    }
     // Use clean alphanumeric transfer memo friendly to VN banking apps (e.g. VN839201)
     const compactCode = b.booking_code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
     referenceCode = `${compactCode}${crypto.randomInt(10, 99)}`;

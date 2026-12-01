@@ -281,7 +281,9 @@ export function CheckoutClient({
           guestNote: ctl.options.guestNote,
           acceptedPolicy: true,
           quoteToken: quoteJson.quoteToken,
-          checkoutMode: 'intent',
+          // Nothing due → the server confirms on the spot. Asking for 'intent'
+          // here would open a payment panel for 0 ₫, which cannot be paid.
+          checkoutMode: quote.feeOnlineVnd > 0 ? 'intent' : 'instant',
           attributionSessionKey: attr.sessionKey,
           utmSource: attr.utmSource,
           utmMedium: attr.utmMedium,
@@ -312,6 +314,18 @@ export function CheckoutClient({
           return;
         }
         setError(localizeGuestError(json.error?.message, locale));
+        return;
+      }
+
+      // A booking with nothing to pay comes back already confirmed (or waiting
+      // on the host) — never send it to the payment panel, which would ask the
+      // guest to transfer 0 ₫.
+      if (json.booking.status !== 'PENDING_PAYMENT') {
+        setConfirmed({
+          bookingCode: json.booking.bookingCode,
+          feePaidOnlineVnd: json.booking.quote.feeOnlineVnd,
+          payAtCheckinVnd: json.booking.quote.payAtCheckinVnd,
+        });
         return;
       }
 
@@ -381,9 +395,15 @@ export function CheckoutClient({
             {isVi ? 'Đặt phòng thành công' : 'Booking confirmed'}
           </h1>
           <p className="mt-3 text-sm text-[#53635D]">
-            {isVi
-              ? `Đã thanh toán ${formatMoney(confirmed.feePaidOnlineVnd)} phí dịch vụ online. Bạn trả ${formatMoney(confirmed.payAtCheckinVnd)} cho chủ nhà khi nhận phòng.`
-              : `Paid the ${formatMoney(confirmed.feePaidOnlineVnd)} service fee online. Pay ${formatMoney(confirmed.payAtCheckinVnd)} to your host at check-in.`}
+            {confirmed.feePaidOnlineVnd > 0
+              ? isVi
+                ? `Đã thanh toán ${formatMoney(confirmed.feePaidOnlineVnd)} khoản đặt cọc giữ chỗ. Bạn trả ${formatMoney(confirmed.payAtCheckinVnd)} cho chủ nhà khi nhận phòng.`
+                : `Paid the ${formatMoney(confirmed.feePaidOnlineVnd)} hold deposit. Pay ${formatMoney(confirmed.payAtCheckinVnd)} to your host at check-in.`
+              : // Reward credit or a promo covered the deposit: claiming a
+                // payment that never happened would be a lie on the receipt.
+                isVi
+                ? `Hôm nay bạn không phải thanh toán — chỗ ở đã được giữ. Bạn trả ${formatMoney(confirmed.payAtCheckinVnd)} cho chủ nhà khi nhận phòng.`
+                : `Nothing was due today — your stay is held. Pay ${formatMoney(confirmed.payAtCheckinVnd)} to your host at check-in.`}
           </p>
           <dl className="mt-4 space-y-1.5 border-t border-[#E5DFD3] pt-4 text-sm">
             <div className="flex justify-between gap-3 text-[#53635D]">
