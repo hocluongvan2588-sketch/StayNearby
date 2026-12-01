@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import {
+  CalendarCheck,
   ChevronLeft,
   ChevronRight,
   Heart,
@@ -19,10 +20,25 @@ import { useAuthedAction } from './AuthProvider';
  * Minimal, consistent stay card (Airbnb/Booking-informed, mobile-first):
  * photo first, title up to two lines with the VietNomad rating star on the
  * title's right, short address, desktop-only type/capacity, and the7-night
- * price leading over the30-night rate. Google scores are never displayed;
- * no amenity/trust chips (they live on the detail page) and no discount
+ * price leading over the30-night rate. The star shows exactly the number the
+ * `rating_desc` sort ranks on: VietNomad guest reviews first, the Google score
+ * as a fallback for a stay with no internal review yet (never a link out).
+ * No amenity/trust chips (they live on the detail page) and no discount
  * badge for the ordinary week-vs-month price step.
  */
+
+/** "05/12" in Vietnamese, "Dec 5" in English — the readiness line stays short. */
+function formatReadyDate(isoDate: string, isVi: boolean): string {
+  const iso = String(isoDate).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat(isVi ? 'vi-VN' : 'en-US', {
+    day: isVi ? '2-digit' : 'numeric',
+    month: isVi ? '2-digit' : 'short',
+    timeZone: 'UTC',
+  }).format(d);
+}
 export function StayCard({
   stay,
   initialSaved = false,
@@ -91,6 +107,26 @@ export function StayCard({
   // only (no defaults). Hidden entirely when the stay has none.
   const hasVietNomadRating =
     stay.guestReviewsCount > 0 && stay.guestReviewsAvg !== null;
+  // A stay with no VietNomad review yet falls back to its Google figure, shown
+  // as a plain number — never an outbound link. This is the same value the
+  // `rating_desc` sort ranks on, so the order a guest sees is always explained
+  // by a number they can actually see on the card.
+  const hasGoogleRatingFallback = !hasVietNomadRating && stay.googleRating !== null;
+  const cardRating: number | null = hasVietNomadRating
+    ? stay.guestReviewsAvg!
+    : hasGoogleRatingFallback
+      ? stay.googleRating
+      : null;
+  const cardRatingCount: number | null = hasVietNomadRating
+    ? stay.guestReviewsCount
+    : stay.googleReviewCount;
+  const cardRatingSource = hasVietNomadRating
+    ? isVi
+      ? 'Đánh giá từ khách VietNomad'
+      : 'VietNomad guest rating'
+    : isVi
+      ? 'Điểm Google — chưa có đánh giá VietNomad'
+      : 'Google rating — no VietNomad reviews yet';
 
   // Wi-Fi badge: only a real declared/measured speed, never0 or assumed.
   const wifiSpeed =
@@ -264,13 +300,18 @@ export function StayCard({
           <h3 className="line-clamp-2 text-[16px] font-semibold leading-snug text-[#17221E] transition group-hover:text-[#164E3F]">
             {title}
           </h3>
-          {hasVietNomadRating && (
-            <span className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-[13px] font-medium text-[#17221E]">
+          {cardRating !== null && (
+            <span
+              title={cardRatingSource}
+              className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-[13px] font-medium text-[#17221E]"
+            >
               <Star className="h-3.5 w-3.5" fill="#17221E" />
-              {stay.guestReviewsAvg!.toFixed(1)}
-              <span className="font-normal text-[#53635D]">
-                ({stay.guestReviewsCount})
-              </span>
+              {cardRating.toFixed(1)}
+              {cardRatingCount !== null && cardRatingCount > 0 && (
+                <span className="font-normal text-[#53635D]">
+                  ({cardRatingCount})
+                </span>
+              )}
             </span>
           )}
         </div>
@@ -286,6 +327,17 @@ export function StayCard({
         <p className="hidden truncate text-[13px] text-[#53635D] sm:block">
           {metaBits.join(' · ')}
         </p>
+
+        {/* Readiness — only when the calendar proves a full minimum stay can
+            start soon. One compact line, never a guess, never a bare "available". */}
+        {stay.isReadyNow && stay.earliestAvailableDate && (
+          <p className="flex items-center gap-1 text-[12px] font-medium text-[#164E3F]">
+            <CalendarCheck className="h-3.5 w-3.5 shrink-0" />
+            {isVi
+              ? `Sẵn sàng từ ${formatReadyDate(stay.earliestAvailableDate, true)}`
+              : `Available from ${formatReadyDate(stay.earliestAvailableDate, false)}`}
+          </p>
+        )}
 
         {/* Price: the7-night rate leads, the30-night rate follows quieter */}
         <div className="mt-auto space-y-0.5 pt-1.5">

@@ -56,7 +56,7 @@ export function StayWorkspaceSection({
   wifiStatus: WifiStatus;
   isWifiVerified: boolean;
   isWorkReady: boolean;
-  verifiedAt: string;
+  verifiedAt: string | null;
   speedtestProofUrl: string | null;
   workspaceVideoUrl: string | null;
   workspaceSummary: string;
