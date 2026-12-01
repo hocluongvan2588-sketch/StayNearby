@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Info, Minus, Plus } from 'lucide-react';
+import { Check, Info, Minus, Plus } from 'lucide-react';
 import { POLICY_MIN_NIGHTS, STAY_PACKAGE_TIERS, type StayPackageTier } from '@/lib/business-rules';
 import { getTodayIsoVietnam } from '@/lib/dates';
 import { formatCountNoun, formatStayDateLabel } from '@/lib/i18n';
@@ -198,14 +198,71 @@ export function PaymentSplitBlock({
   className?: string;
 }) {
   const { formatMoney, isVi } = ctl;
-  // Guests asked what the online amount actually buys, and the old label
-  // ("pay online today") only said *when*. The label now names it — a deposit
-  // that holds the stay — and doubles as its own explanation: the answer
-  // opens right here, because a link away from the money moment is exactly
-  // where a booking gets abandoned.
+  // Guests asked two things about this row: what the deposit actually gets
+  // them, and why it sometimes reads 0 ₫. So the label stays its own link —
+  // the answer opens right here instead of navigating away from the money
+  // moment — and it now leads with the guarantees the code really implements
+  // (nights locked, 48h cooling-off, full refund when the host declines, credit
+  // back on a later cancellation) instead of restating mechanics. A zero is
+  // never left bare either: reward credit or a VietNomad-funded promo can cover
+  // the fee in full, and an unexplained "0 ₫" reads as a bug, not as good news.
   const [holdExplained, setHoldExplained] = useState(false);
   if (!ctl.quote) return null;
   const { costSummary, quote } = ctl;
+
+  const policy = ctl.checkoutPolicy?.cancellationPolicy ?? 'moderate';
+  const strict = policy === 'strict';
+  const nothingDue = quote.feeOnlineVnd === 0;
+  const creditCovered = nothingDue && quote.rewardCreditUsedVnd > 0;
+  const promoCovered = nothingDue && !creditCovered && quote.promoFeeDiscountVnd > 0;
+  // Moderate asks one full day of notice per booked night (pricing.ts:271-275).
+  const noticeLabel =
+    policy === 'flexible'
+      ? isVi
+        ? '48 giờ trước ngày nhận phòng'
+        : '48 hours before check-in'
+      : isVi
+        ? `${ctl.totalNights} ngày trước ngày nhận phòng`
+        : `${ctl.totalNights} days before check-in`;
+
+  const holdBenefits: Array<{ text: string; caution?: boolean }> = [
+    {
+      text: isVi
+        ? 'Giữ chỗ ngay lập tức: những đêm bạn chọn bị khoá, không ai khác đặt được.'
+        : 'Held instantly — the nights you picked are locked, so nobody else can book them.',
+    },
+    strict
+      ? {
+          caution: true,
+          text: isVi
+            ? 'Chỗ ở này áp dụng chính sách huỷ chặt chẽ: khoản cọc không hoàn lại, hãy chắc chắn trước khi đặt.'
+            : 'This stay has a strict cancellation policy: the deposit is non-refundable, so be sure before booking.',
+        }
+      : {
+          text: isVi
+            ? 'Đổi ý trong 48 giờ đầu: hoàn 100% khoản cọc.'
+            : 'Change your mind within the first 48 hours: the deposit is refunded in full.',
+        },
+    {
+      text: isVi
+        ? 'Chủ nhà từ chối yêu cầu: hoàn 100% khoản cọc.'
+        : 'If the host declines your request: the deposit is refunded in full.',
+    },
+    ...(strict
+      ? []
+      : [
+          {
+            text: isVi
+              ? `Huỷ sau đó nhưng báo trước ${noticeLabel}: hoàn 100% dưới dạng tiền thưởng cho lần đặt sau.`
+              : `Cancel later with notice ${noticeLabel}: 100% comes back as credit for your next stay.`,
+          },
+        ]),
+    {
+      text: isVi
+        ? 'Giá đã chốt lúc đặt, không tăng; tiền thuê còn lại bạn trả chủ nhà khi nhận phòng.'
+        : 'Your price is locked at booking; the remaining rent goes to your host at check-in.',
+    },
+  ];
 
   return (
     <div
@@ -225,12 +282,41 @@ export function PaymentSplitBlock({
           {formatMoney(quote.feeOnlineVnd)}
         </strong>
       </div>
-      {holdExplained && (
-        <p className="text-[11px] leading-relaxed text-[#53635D]">
-          {isVi
-            ? 'Khoản này khoá ngày ở của bạn ngay khi thanh toán — chỗ ở được giữ riêng và xác nhận tức thì. Tiền thuê còn lại bạn trả trực tiếp cho chủ nhà khi nhận phòng; nếu huỷ, phần hoàn lại theo chính sách huỷ của chỗ ở.'
-            : 'Paying this locks your dates right away — the stay is held for you and confirmed instantly. The remaining rent goes straight to your host at check-in; if you cancel, refunds follow the cancellation policy of the stay.'}
+      {nothingDue && (
+        <p className="text-[11px] leading-relaxed text-[#164E3F]">
+          {creditCovered
+            ? isVi
+              ? `Tiền thưởng ${formatMoney(quote.rewardCreditUsedVnd)} đã trả toàn bộ khoản này — hôm nay bạn không phải thanh toán.`
+              : `Your reward credit (${formatMoney(quote.rewardCreditUsedVnd)}) covers this in full — nothing to pay today.`
+            : promoCovered
+              ? isVi
+                ? `Mã ${quote.promotionCode} đã miễn toàn bộ khoản này — hôm nay bạn không phải thanh toán.`
+                : `Code ${quote.promotionCode} waives this in full — nothing to pay today.`
+              : isVi
+                ? 'Chỗ ở này không thu khoản giữ chỗ — bạn trả toàn bộ cho chủ nhà khi nhận phòng.'
+                : 'No hold deposit on this stay — you settle everything with your host at check-in.'}
         </p>
+      )}
+      {holdExplained && (
+        <div className="space-y-1 pt-0.5">
+          <p className="text-[11px] font-semibold text-[#17221E]">
+            {isVi ? 'Khoản cọc này bảo vệ bạn:' : 'What this deposit gets you:'}
+          </p>
+          <ul className="space-y-1">
+            {holdBenefits.map((benefit) => (
+              <li key={benefit.text} className="flex items-start gap-1.5 text-[11px] leading-relaxed">
+                {benefit.caution ? (
+                  <Info className="mt-0.5 h-3 w-3 shrink-0 text-[#C25E28]" aria-hidden />
+                ) : (
+                  <Check className="mt-0.5 h-3 w-3 shrink-0 text-[#164E3F]" aria-hidden />
+                )}
+                <span className={benefit.caution ? 'text-[#C25E28]' : 'text-[#53635D]'}>
+                  {benefit.text}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-[#53635D]">
@@ -401,9 +487,12 @@ export function PriceBreakdownBlock({
       </div>
 
       <p className="text-[11px] leading-relaxed text-[#53635D]">
+        {/* The row above is labelled a hold deposit, so this footnote must not
+            contradict it — but the substance stays: it is the platform fee and
+            it is never deducted from the rent the host collects at check-in. */}
         {isVi
-          ? 'Phí online giữ chỗ cho bạn. Đây không phải tiền đặt cọc và không được trừ vào tiền thuê.'
-          : 'The online fee reserves your dates. It is not a deposit and is not deducted from your rent.'}
+          ? 'Khoản đặt cọc giữ chỗ là phí nền tảng: nó giữ ngày ở của bạn và không được trừ vào tiền thuê — tiền thuê bạn trả đủ cho chủ nhà khi nhận phòng.'
+          : 'The hold deposit is the platform fee: it reserves your dates and is not deducted from your rent — rent is settled in full with your host at check-in.'}
       </p>
 
       {quote.rewardCreditEarnedVnd > 0 && (
