@@ -145,15 +145,19 @@ export default async function HomePage() {
 
           {/* Suggestion chips: a horizontally scrollable row (the Airbnb idea)
               in VietNomad's own language — hairline-bordered pills on white,
-              the lead chip in the brand green our primary buttons use, and no
-              drop shadows anywhere. The row bleeds right so the next chip
+              no drop shadows anywhere. The row bleeds right so the next chip
               peeks, but it starts 24px in from the left edge (guests found the
               old 16px hug too tight); `scroll-pl` keeps snapped chips on that
-              same inset. */}
+              same inset.
+              The lead chip flips with the band behind it: filled brand green
+              on the white phone opening, white-on-green outline from `sm` up
+              where the hero is the deep green — a green-filled pill there sat
+              on green and its old hover colour was the band itself, i.e. the
+              chip vanished on hover. */}
           <div className="-mx-4 mt-5 flex snap-x gap-2 overflow-x-auto pb-1 pl-6 pr-4 [scrollbar-width:none] scroll-pl-6 sm:-mx-6 sm:pl-6 sm:pr-6 lg:-mx-8 lg:pl-8 lg:pr-8 lg:scroll-pl-8 [&::-webkit-scrollbar]:hidden">
             <Link
               href="/deals"
-              className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full bg-[#164E3F] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#0F392E]"
+              className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full border border-[#164E3F] bg-[#164E3F] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#0F392E] sm:bg-white sm:text-[#164E3F] sm:hover:bg-[#E7F1EC]"
             >
               🏷️ {isVi ? 'Ưu đãi theo tháng' : 'Monthly deals'}
             </Link>
