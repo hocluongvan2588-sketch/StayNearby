@@ -4,8 +4,6 @@ import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import {
   CalendarCheck,
-  ChevronLeft,
-  ChevronRight,
   Heart,
   Home,
   MapPin,
@@ -203,54 +201,30 @@ export function StayCard({
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-black/10" />
         </Link>
 
-        {/* Controls: arrows scroll the strip, dots jump to a photo —
-            swipe itself is handled natively by the scroll container. */}
+        {/* Dots jump straight to a photo; the swipe itself is handled natively
+            by the scroll container. No arrows over the image — they read as
+            clutter on the photo, and the dots already say "there is more here,
+            swipe or tap". */}
         {photos.length > 1 && (
-          <>
-            <button
-              type="button"
-              aria-label={isVi ? 'Ảnh trước' : 'Previous photo'}
-              onClick={() => {
-                const el = scrollRef.current;
-                if (!el) return;
-                el.scrollBy({ left: -el.clientWidth, behavior: 'smooth' });
-              }}
-              className="absolute left-2 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#17221E] shadow-sm opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              aria-label={isVi ? 'Ảnh tiếp theo' : 'Next photo'}
-              onClick={() => {
-                const el = scrollRef.current;
-                if (!el) return;
-                el.scrollBy({ left: el.clientWidth, behavior: 'smooth' });
-              }}
-              className="absolute right-11 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#17221E] shadow-sm opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-            <div className="absolute bottom-2.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5">
-              {photos.map((src, i) => (
-                <button
-                  key={`${src}-${i}`}
-                  type="button"
-                  aria-label={isVi ? `Ảnh ${i + 1}/${photos.length}` : `Photo ${i + 1}/${photos.length}`}
-                  onClick={() => {
-                    const el = scrollRef.current;
-                    if (!el) return;
-                    el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
-                  }}
-                  className={`h-1.5 rounded-full transition-all ${
-                    i === activePhotoIdx
-                      ? 'w-4 bg-white shadow-sm'
-                      : 'w-1.5 bg-white/60 hover:bg-white/80'
-                  }`}
-                />
-              ))}
-            </div>
-          </>
+          <div className="absolute bottom-2.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5">
+            {photos.map((src, i) => (
+              <button
+                key={`${src}-${i}`}
+                type="button"
+                aria-label={isVi ? `Ảnh ${i + 1}/${photos.length}` : `Photo ${i + 1}/${photos.length}`}
+                onClick={() => {
+                  const el = scrollRef.current;
+                  if (!el) return;
+                  el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
+                }}
+                className={`h-1.5 rounded-full transition-all ${
+                  i === activePhotoIdx
+                    ? 'w-4 bg-white shadow-sm'
+                    : 'w-1.5 bg-white/60 hover:bg-white/80'
+                }`}
+              />
+            ))}
+          </div>
         )}
 
         {/* Top-left: Wi-Fi speed badge (intentional exception to the

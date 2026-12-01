@@ -303,3 +303,25 @@ describe('StayCard body — price left, readiness right', () => {
     expect(screen.queryByText(/Sẵn sàng từ/)).toBeNull();
   });
 });
+
+describe('StayCard photo strip — dots, no arrows', () => {
+  it('keeps the dots and drops the arrows that sat on the photo', () => {
+    render(<StayCard stay={makeStay()} isAuthenticated />);
+    // The fixture's hero + one gallery photo become two dots, the first active.
+    const dots = screen.getAllByRole('button', { name: /^Ảnh \d/ });
+    expect(dots).toHaveLength(2);
+    expect(dots[0].className).toContain('w-4');
+    expect(dots[1].className).toContain('w-1.5');
+    // Nothing overlays the image with a chevron any more — neither the card's
+    // own photo arrows nor the rail's row arrows.
+    expect(screen.queryByLabelText('Ảnh trước')).toBeNull();
+    expect(screen.queryByLabelText('Ảnh tiếp theo')).toBeNull();
+    expect(screen.queryByLabelText('Cuộn sang trái')).toBeNull();
+    expect(screen.queryByLabelText('Cuộn sang phải')).toBeNull();
+    // Swiping still works: the scroll-snap strip is still there.
+    const strip = dots[0].closest('div[class*="absolute"]')?.parentElement
+      ?.querySelector('div[class*="snap-x"]');
+    expect(strip).toBeTruthy();
+    expect(strip!.className).toContain('snap-mandatory');
+  });
+});
