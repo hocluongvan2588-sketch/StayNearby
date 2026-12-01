@@ -857,8 +857,8 @@ export function CheckoutClient({
               }
               subtitle={
                 isVi
-                  ? 'Số tiền trả hôm nay là phí dịch vụ để giữ chỗ. Phần còn lại bạn trả cho chủ nhà khi nhận phòng.'
-                  : 'You pay the service fee today to reserve your dates. The rest is paid to your host at check-in.'
+                  ? 'Số tiền trả hôm nay là khoản đặt cọc giữ chỗ. Phần còn lại bạn trả cho chủ nhà khi nhận phòng.'
+                  : 'What you pay today is the hold deposit that keeps your dates. The rest goes to your host at check-in.'
               }
               onPaid={() => {
                 setConfirmed({
@@ -872,8 +872,12 @@ export function CheckoutClient({
           ) : (
             <p className="rounded-xl bg-[#FAF8F3] px-3.5 py-3 text-xs leading-relaxed text-[#53635D]">
               {isVi
-                ? 'VietQR (chuyển khoản QR) hoặc thẻ qua Stripe. Bạn chỉ trả phí giữ chỗ hôm nay; tiền thuê trả chủ nhà khi nhận phòng.'
-                : 'VietQR bank transfer or card via Stripe. You pay the reservation fee today; rent goes to your host at check-in.'}
+                ? quote.feeOnlineVnd > 0
+                  ? 'VietQR (chuyển khoản QR) hoặc thẻ qua Stripe. Hôm nay bạn chỉ trả khoản đặt cọc giữ chỗ; tiền thuê trả chủ nhà khi nhận phòng.'
+                  : 'VietQR (chuyển khoản QR) hoặc thẻ qua Stripe. Hôm nay bạn không phải thanh toán; tiền thuê trả chủ nhà khi nhận phòng.'
+                : quote.feeOnlineVnd > 0
+                  ? 'VietQR bank transfer or card via Stripe. Today you pay only the hold deposit; rent goes to your host at check-in.'
+                  : 'VietQR bank transfer or card via Stripe. Nothing is due today; rent goes to your host at check-in.'}
             </p>
           )}
         </div>
@@ -930,8 +934,16 @@ export function CheckoutClient({
                 {formatMoney(ctl.predeterminedTotalVnd)}
               </div>
               <div className="truncate text-[11px] text-[#53635D]">
-                {formatMoney(quote.feeOnlineVnd)}{' '}
-                {isVi ? 'đặt cọc giữ chỗ' : 'hold deposit'} ·{' '}
+                {quote.feeOnlineVnd > 0 ? (
+                  <>
+                    {formatMoney(quote.feeOnlineVnd)}{' '}
+                    {isVi ? 'đặt cọc giữ chỗ' : 'hold deposit'} ·{' '}
+                  </>
+                ) : (
+                  // Reward credit or a VietNomad promo can cover the fee in
+                  // full; "0 ₫ đặt cọc giữ chỗ" on the bar would read as a bug.
+                  <>{isVi ? 'Không phải trả hôm nay' : 'Nothing due today'} ·{' '}</>
+                )}
                 {nightsLabel}
               </div>
             </div>
