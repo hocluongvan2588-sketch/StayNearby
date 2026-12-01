@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Info, Minus, Plus } from 'lucide-react';
 import { POLICY_MIN_NIGHTS, STAY_PACKAGE_TIERS, type StayPackageTier } from '@/lib/business-rules';
 import { getTodayIsoVietnam } from '@/lib/dates';
 import { formatCountNoun, formatStayDateLabel } from '@/lib/i18n';
+import { formatPartyShort } from '@/lib/party';
 import { calculateStayQuote } from '@/lib/pricing';
 import { usePreferences } from '../PreferencesProvider';
+import { PartyRows, PartySummary } from './PartyPicker';
 import type { BookingSelectionController } from './useBookingSelection';
 
 /**
@@ -31,8 +33,31 @@ export function SelectionFields({
   const field = dense ? 'px-3 py-2' : 'px-3.5 py-2.5';
   const text = dense ? 'text-[12px]' : 'text-[13px]';
 
+  // "Who's coming" opens under the grid, full width: a floating panel would be
+  // clipped by the phone sheet's scroll area. Clicking anywhere else — or
+  // Escape — closes it again, the way the Airbnb panel does.
+  const [partyOpen, setPartyOpen] = useState(false);
+  const partyRoot = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!partyOpen) return;
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      if (!partyRoot.current?.contains(event.target as Node)) setPartyOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPartyOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [partyOpen]);
+
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2.5" ref={partyRoot}>
       {showRoomSelect && ctl.stay.rooms.length > 1 && (
         <label className="block">
           <span className={FIELD_LABEL}>{isVi ? 'Loại phòng' : 'Room option'}</span>
@@ -113,21 +138,24 @@ export function SelectionFields({
           )}
         </label>
 
-        <label className={`block ${field}`}>
-          <span className={FIELD_LABEL}>{isVi ? 'Số khách' : 'Guests'}</span>
-          <select
-            value={ctl.guestsCount}
-            onChange={(e) => ctl.setGuestsCount(Number(e.target.value))}
-            className={`mt-0.5 w-full bg-transparent font-semibold text-[#17221E] outline-none ${text}`}
-          >
-            {Array.from({ length: ctl.selectedRoom?.maxGuests ?? 1 }, (_, i) => i + 1).map((g) => (
-              <option key={g} value={g}>
-                {formatCountNoun(g, 'guest', 'guests', 'khách', locale)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <PartySummary
+          ctl={ctl}
+          dense={dense}
+          open={partyOpen}
+          onToggle={() => setPartyOpen((v) => !v)}
+          summary={formatPartyShort(
+            {
+              adultsCount: ctl.adultsCount,
+              childrenCount: ctl.childrenCount,
+              infantsCount: ctl.infantsCount,
+              petsCount: ctl.petsCount,
+            },
+            locale
+          )}
+        />
       </div>
+
+      {partyOpen && <PartyRows ctl={ctl} />}
 
       {/* Why the calendar moved, or why nothing is bookable. Full width under
           the grid on purpose: inside the narrow check-in cell these sentences
