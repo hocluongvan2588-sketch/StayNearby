@@ -83,29 +83,29 @@ export function PartySummary({
       onClick={onToggle}
       aria-expanded={open}
       aria-controls="party-panel"
-      className={`flex w-full items-start justify-between gap-2 text-left ${
-        dense ? 'px-3 py-2' : 'px-3.5 py-2.5'
-      }`}
+      className={`block w-full text-left ${dense ? 'px-3 py-2' : 'px-3.5 py-2.5'}`}
     >
-      <span className="min-w-0">
-        <span className={FIELD_LABEL}>{isVi ? 'Số khách' : 'Guests'}</span>
+      <span className={FIELD_LABEL}>{isVi ? 'Số khách' : 'Guests'}</span>
+      {/* The caret belongs on the value row, not beside the label: that is the
+          height a native <select> draws its arrow at, so this cell's arrow lines
+          up with the one in "Kỳ lưu trú" next to it instead of floating a row
+          higher. Same 14px hairline chevron the rest of the widget uses. */}
+      <span className="mt-0.5 flex items-center justify-between gap-2">
         <span
-          className={`mt-0.5 block truncate font-semibold text-[#17221E] ${
+          className={`min-w-0 truncate font-semibold text-[#17221E] ${
             dense ? 'text-[12px]' : 'text-[13px]'
           }`}
         >
           {summary}
         </span>
+        <ChevronDown
+          aria-hidden
+          strokeWidth={1.75}
+          className={`h-3.5 w-3.5 shrink-0 text-[#53635D] transition-transform duration-200 ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
       </span>
-      {/* The field opens a panel, so it carries the same caret a native select
-          would — flipped while open. Hairline, no shadow, muted like the rest. */}
-      <ChevronDown
-        aria-hidden
-        strokeWidth={1.75}
-        className={`mt-1 h-4 w-4 shrink-0 text-[#53635D] transition-transform duration-200 ${
-          open ? 'rotate-180' : ''
-        }`}
-      />
     </button>
   );
 }

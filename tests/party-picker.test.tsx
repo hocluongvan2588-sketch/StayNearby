@@ -107,6 +107,19 @@ describe("who's coming panel", () => {
     expect(caret()!.getAttribute('class')).not.toContain('rotate-180');
   });
 
+  it('keeps the caret level with the value, like the select next to it', () => {
+    render(<Harness startOpen={false} />);
+    const caret = summary().querySelector('svg')!;
+    const row = caret.parentElement!;
+    // A native <select> draws its arrow beside its own text, not beside the
+    // field label. The guests cell must sit at the same height as the
+    // "Kỳ lưu trú" arrow beside it, so the caret shares the value's row.
+    expect(row.textContent).toContain('2 khách');
+    expect(row.textContent).not.toContain('Số khách');
+    expect(row.className).toContain('items-center');
+    expect(caret.className.baseVal).toContain('h-3.5');
+  });
+
   it('counts a child toward the guests, an infant not', () => {
     render(<Harness />);
     fireEvent.click(more('trẻ em'));
