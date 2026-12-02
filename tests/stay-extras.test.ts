@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SessionUser } from '@/lib/auth/session';
 import { closeDb, dbQuery, dbTransaction, ensureDbReady } from '@/lib/db';
+import { addDaysIso, getTodayIsoVietnam } from '@/lib/dates';
 import { AppError } from '@/lib/errors';
 import { createStayBooking, respondToPendingBooking, cancelBookingByMember } from '@/modules/bookings';
 import { getStayDetailBySlug } from '@/modules/catalog';
@@ -102,6 +103,13 @@ async function declareService(
   });
 }
 
+/**
+ * Fixed calendar dates rot: '2026-12-01' was in the past the day after the
+ * suite was written, and creation refuses a check-in that already happened.
+ * Every date here is relative to today in Vietnam, like the seed's own windows.
+ */
+const checkInIn = (days: number) => addDaysIso(getTodayIsoVietnam(), days);
+
 async function makeBooking(
   member: SessionUser,
   checkIn: string,
@@ -165,7 +173,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
     const stay = await getStayRow();
     const svc = await declareService(host, stay.id);
 
-    const booking = await makeBooking(member, '2026-12-01', [{ serviceId: svc.id }]);
+    const booking = await makeBooking(member, checkInIn(20), [{ serviceId: svc.id }]);
     expect(await requestCount(booking.bookingId)).toBe(1);
 
     const res = await dbQuery<{ status: string; snapshot: Record<string, unknown> }>(
@@ -195,7 +203,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
       priceUnit: 'trip',
     });
 
-    const booking = await makeBooking(member, '2026-12-20', [
+    const booking = await makeBooking(member, checkInIn(40), [
       { serviceId: svcA.id },
       { serviceId: svcB.id },
     ]);
@@ -204,7 +212,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
 
   it('4. checkout without selections creates no requests', async () => {
     const member = await fetchSessionUserByEmail('nomad@vietnomad.demo');
-    const booking = await makeBooking(member, '2027-01-10');
+    const booking = await makeBooking(member, checkInIn(60));
     expect(await requestCount(booking.bookingId)).toBe(0);
   });
 
@@ -214,7 +222,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
     const stay = await getStayRow();
     const svc = await declareService(host, stay.id, { priceVnd: 90_000 });
 
-    const booking = await makeBooking(member, '2027-02-01', [{ serviceId: svc.id }], 'intent');
+    const booking = await makeBooking(member, checkInIn(80), [{ serviceId: svc.id }], 'intent');
     const bRes = await dbQuery<{ status: string }>('SELECT status FROM bookings WHERE id = $1', [
       booking.bookingId,
     ]);
@@ -236,7 +244,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
     await dbQuery('UPDATE stays SET is_instant_book = FALSE WHERE id = $1', [stay.id]);
     const svc = await declareService(host, stay.id, { priceVnd: 120_000 });
 
-    const booking = await makeBooking(member, '2027-03-01', [{ serviceId: svc.id }], 'intent');
+    const booking = await makeBooking(member, checkInIn(100), [{ serviceId: svc.id }], 'intent');
     await confirmViaSandbox(member, booking.bookingId);
 
     const bRes = await dbQuery<{ status: string }>('SELECT status FROM bookings WHERE id = $1', [
@@ -257,7 +265,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
     await dbQuery('UPDATE stays SET is_instant_book = FALSE WHERE id = $1', [stay.id]);
     const svc = await declareService(host, stay.id, { priceVnd: 130_000 });
 
-    const booking = await makeBooking(member, '2027-04-01', [{ serviceId: svc.id }], 'intent');
+    const booking = await makeBooking(member, checkInIn(120), [{ serviceId: svc.id }], 'intent');
     await confirmViaSandbox(member, booking.bookingId);
     expect(await requestCount(booking.bookingId)).toBe(0);
 
@@ -274,7 +282,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
     const stay = await getStayRow();
     const svc = await declareService(host, stay.id, { priceVnd: 140_000 });
 
-    const booking = await makeBooking(member, '2027-04-20', [{ serviceId: svc.id }]);
+    const booking = await makeBooking(member, checkInIn(140), [{ serviceId: svc.id }]);
     expect(await requestCount(booking.bookingId)).toBe(1);
 
     const again = await dbTransaction((tx) =>
@@ -289,7 +297,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
     const host = await fetchSessionUserByEmail('host@vietnomad.demo');
     const stay = await getStayRow();
     const svc = await declareService(host, stay.id, { priceVnd: 160_000 });
-    const booking = await makeBooking(member, '2027-05-10', [{ serviceId: svc.id }]);
+    const booking = await makeBooking(member, checkInIn(160), [{ serviceId: svc.id }]);
     const req = (await listGuestServiceRequests(member, booking.bookingId))[0]!;
 
     await hostServiceRequestAction(host, req.id, 'quote', {
@@ -350,7 +358,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
     const host = await fetchSessionUserByEmail('host@vietnomad.demo');
     const stay = await getStayRow();
     const svc = await declareService(host, stay.id, { priceVnd: 170_000 });
-    const booking = await makeBooking(member, '2027-06-01', [{ serviceId: svc.id }]);
+    const booking = await makeBooking(member, checkInIn(180), [{ serviceId: svc.id }]);
     const req = (await listGuestServiceRequests(member, booking.bookingId))[0]!;
 
     await hostServiceRequestAction(host, req.id, 'quote', { quotePriceVnd: 999_000 });
@@ -366,7 +374,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
     const stay = await getStayRow();
     const svc = await declareService(host, stay.id, { priceVnd: 180_000 });
 
-    const booking = await makeBooking(member, '2027-06-20', [{ serviceId: svc.id }], 'intent');
+    const booking = await makeBooking(member, checkInIn(200), [{ serviceId: svc.id }], 'intent');
     // Host turns it off before the guest finishes paying.
     await upsertStayService(host, {
       id: svc.id,
@@ -397,12 +405,12 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
       priceVnd: 350_000,
       priceUnit: 'trip',
     });
-    const booking = await makeBooking(member, '2027-07-10');
+    const booking = await makeBooking(member, checkInIn(220));
     expect(await requestCount(booking.bookingId)).toBe(0);
 
     const created = await createGuestServiceRequest(member, booking.bookingId, {
       serviceId: extra.id,
-      desiredAt: '2027-07-20T09:00:00.000Z',
+      desiredAt: `${checkInIn(230)}T09:00:00.000Z`, // day 10 of the stay above
       details: { flightNo: 'VN123', airport: 'sgn' },
     });
     expect(created.status).toBe('pending');
@@ -420,7 +428,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
     const host = await fetchSessionUserByEmail('host@vietnomad.demo');
     const stay = await getStayRow();
     const svc = await declareService(host, stay.id, { priceVnd: 190_000 });
-    const booking = await makeBooking(member, '2027-08-01', [{ serviceId: svc.id }]);
+    const booking = await makeBooking(member, checkInIn(240), [{ serviceId: svc.id }]);
     const req = (await listGuestServiceRequests(member, booking.bookingId))[0]!;
 
     await hostServiceRequestAction(host, req.id, 'confirm');
@@ -457,7 +465,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
       priceVnd: 200_000,
       priceUnit: 'visit',
     });
-    const booking = await makeBooking(member, '2027-08-20', [
+    const booking = await makeBooking(member, checkInIn(260), [
       { serviceId: svcPending.id },
       { serviceId: svcConfirmed.id },
     ]);
@@ -493,7 +501,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
     const host = await fetchSessionUserByEmail('host@vietnomad.demo');
     const stay = await getStayRow();
     const svc = await declareService(host, stay.id, { priceVnd: 210_000 });
-    const booking = await makeBooking(member, '2027-09-10', [{ serviceId: svc.id }]);
+    const booking = await makeBooking(member, checkInIn(280), [{ serviceId: svc.id }]);
     expect(await requestCount(booking.bookingId)).toBe(1);
 
     await expect(deleteStayService(host, svc.id)).rejects.toThrow(/Disable it instead/i);
@@ -523,7 +531,7 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
     const stay = await getStayRow();
 
     const svc = await declareService(host, stay.id, { priceVnd: 220_000 });
-    const booking = await makeBooking(memberA, '2027-10-01', [{ serviceId: svc.id }]);
+    const booking = await makeBooking(memberA, checkInIn(300), [{ serviceId: svc.id }]);
     const req = (await listGuestServiceRequests(memberA, booking.bookingId))[0]!;
 
     // Guest B cannot read guest A's requests.
@@ -552,8 +560,8 @@ describe('Stay Extras — spec §18 acceptance scenarios', () => {
     const stay = await getStayRow();
     const svc = await declareService(host, stay.id, { priceVnd: 300_000 });
 
-    const withExtras = await makeBooking(member, '2027-10-20', [{ serviceId: svc.id }]);
-    const withoutExtras = await makeBooking(member, '2027-11-10');
+    const withExtras = await makeBooking(member, checkInIn(320), [{ serviceId: svc.id }]);
+    const withoutExtras = await makeBooking(member, checkInIn(340));
 
     const rows = await dbQuery<{
       booking_fee_online_vnd: string;

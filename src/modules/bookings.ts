@@ -15,6 +15,7 @@ import {
   resolveEffectiveMinNights,
 } from '@/lib/business-rules';
 import { AppError } from '@/lib/errors';
+import { recordErrorEvent } from '@/lib/error-monitor';
 import { calculateCancellationOutcome, calculateStayQuote } from '@/lib/pricing';
 import { hashQuoteTerms, QUOTE_TOKEN_VERSION } from '@/lib/quote-token';
 import { buildPolicySnapshot, parseHouseRules, parsePolicySnapshot } from '@/lib/stay-policy';
@@ -51,6 +52,11 @@ export interface CreateBookingInput {
     desiredAt?: string | null;
     note?: string;
   }>;
+  /**
+   * 'intent' collects the platform fee online first; 'instant' confirms on the
+   * spot. The server overrides this to 'instant' when its own quote says nothing
+   * is due online, so a guest is never stranded on a 0 ₫ payment screen.
+   */
   checkoutMode?: 'intent' | 'instant';
   /**
    * P9A — the signed quote the guest reviewed. When present, creation refuses
@@ -769,6 +775,27 @@ export async function loadBookingQuoteContext(
     throw new AppError('UNAUTHORIZED', 'Account not found.');
   }
 
+  // Reward credit spent by a request-to-book booking is only settled when the
+  // guest pays, so the wallet still shows it while that booking sits in
+  // PENDING_PAYMENT. Without reserving those promises here the same balance could
+  // be promised to any number of unpaid bookings, and settlement would quietly
+  // clamp at zero (GREATEST(0, …)) instead of collecting the fee. Inside the
+  // creation transaction this read sits behind the user-row lock taken above, so
+  // concurrent bookings serialise; on the preview path a stale read only produces
+  // QUOTE_CHANGED when the guest submits. Cancelling an unpaid booking releases
+  // its promise immediately, because the row leaves PENDING_PAYMENT.
+  const promisedRes = await query.query<{ promised: string | number }>(
+    `SELECT COALESCE(SUM(reward_credit_used_vnd), 0) AS promised
+     FROM bookings
+     WHERE guest_id = $1 AND status = 'PENDING_PAYMENT' AND reward_credit_used_vnd > 0`,
+    [user.id]
+  );
+  const promisedCreditVnd = toNum(promisedRes.rows[0]?.promised, 0);
+  const availableRewardCreditVnd = Math.max(
+    0,
+    toNum(freshUser.reward_credit_vnd) - promisedCreditVnd
+  );
+
   let validatedPromo: ValidatedPromotionRecord | null = null;
   if (input.promotionCode?.trim()) {
     validatedPromo = await validatePromotionTx(query, {
@@ -793,7 +820,7 @@ export async function loadBookingQuoteContext(
     isPremiumMember: freshUser.membership_tier === 'premium',
     applyVatFree: input.applyVatFree,
     vatTaxId: freshUser.vat_tax_id,
-    availableRewardCreditVnd: toNum(freshUser.reward_credit_vnd),
+    availableRewardCreditVnd,
     useRewardCredit: input.useRewardCredit,
     nightOverridesVnd,
     serviceFeeRate: platformConfig.serviceFeeRate,
@@ -968,6 +995,13 @@ export async function createStayBooking(user: SessionUser, input: CreateBookingI
     // in PENDING_PAYMENT with the nights held, the credit never deducted, and a
     // "Tạo mã VietQR (0 ₫)" button no bank can pay. The mode is re-derived here
     // from the server-side quote, so no caller can ask for a zero-amount intent.
+    //
+    // Known gap, reported but deliberately not changed in this PR: a caller can
+    // still ask for 'instant' while a fee IS due, which writes
+    // payment_status = 'paid' without collecting anything. The guest UI never does
+    // it (CheckoutClient sends 'instant' only when feeOnlineVnd === 0), but the API
+    // accepts it. Closing it means every test that uses 'instant' as a shortcut to
+    // a confirmed booking has to pay the fee first.
     const checkoutMode = quote.feeOnlineVnd > 0 ? requestedCheckoutMode : 'instant';
 
     // The route already verified the signed quote; this is defence in depth so
@@ -1283,6 +1317,34 @@ export async function markBookingPaidInTx(
 
   const usedCredit = toNum(b.reward_credit_used_vnd);
   const earnedCredit = toNum(b.reward_credit_earned_vnd);
+  // The quote already excludes credit promised to this guest's other unpaid
+  // bookings, so a shortfall here means the wallet moved in between (an admin
+  // adjustment, or a bug). Settling through GREATEST(0, …) would absorb it
+  // silently and the platform would simply lose the fee, so make it observable.
+  // Read without FOR UPDATE on purpose: locking the user row here would invert
+  // the order createStayBooking uses (user row → booking rows) and risk deadlock.
+  if (usedCredit > 0) {
+    const balanceRes = await tx.query<{ reward_credit_vnd: string | number }>(
+      'SELECT reward_credit_vnd FROM users WHERE id = $1',
+      [b.guest_id]
+    );
+    const walletVnd = toNum(balanceRes.rows[0]?.reward_credit_vnd, 0);
+    if (walletVnd < usedCredit) {
+      await recordErrorEvent({
+        source: 'bookings.markBookingPaidInTx',
+        level: 'error',
+        code: 'REWARD_CREDIT_SHORTFALL',
+        message: `Settling a booking whose promised reward credit exceeds the wallet: the platform loses the difference.`,
+        context: {
+          bookingId: b.id,
+          bookingCode: b.booking_code,
+          guestId: b.guest_id,
+          promisedVnd: usedCredit,
+          walletVnd,
+        },
+      });
+    }
+  }
   const netCredit = earnedCredit - usedCredit;
   if (netCredit !== 0) {
     await tx.query(
@@ -1574,6 +1636,7 @@ export async function refundWifiMismatch(
       check_in: string | Date;
       check_out: string | Date;
       booking_fee_online_vnd: string | number;
+      reward_credit_used_vnd: string | number;
       reward_credit_earned_vnd: string | number;
     }>(
       `SELECT b.*, s.host_id
@@ -1612,10 +1675,15 @@ export async function refundWifiMismatch(
     }
 
     const earnedRollback = toNum(b.reward_credit_earned_vnd);
-    if (earnedRollback > 0) {
+    const creditUsedVnd = toNum(b.reward_credit_used_vnd);
+    // The guest is being made whole for our own Wi-Fi guarantee, so the reward
+    // credit they burned on this fee returns with the cash part — and the 4% this
+    // stay earned goes away, because the stay will not happen.
+    const netCreditChange = creditUsedVnd - earnedRollback;
+    if (netCreditChange !== 0) {
       await tx.query(
-        'UPDATE users SET reward_credit_vnd = GREATEST(0, reward_credit_vnd - $1) WHERE id = $2',
-        [earnedRollback, b.guest_id]
+        'UPDATE users SET reward_credit_vnd = GREATEST(0, reward_credit_vnd + $1) WHERE id = $2',
+        [netCreditChange, b.guest_id]
       );
     }
 
@@ -1721,7 +1789,7 @@ export async function refundWifiMismatch(
       actorUserId: actor.id,
       actorRole: 'admin',
       eventType: 'admin_fee_refunded',
-      summary: `Admin issued booking fee refund (${cleanReason}).`,
+      summary: `Admin issued booking fee refund (${cleanReason}); reward credit restored ${creditUsedVnd}₫.`,
     });
 
     await releaseBookingPromotionTx(tx, b.id);
@@ -1730,6 +1798,7 @@ export async function refundWifiMismatch(
       bookingId: b.id,
       status: 'REFUNDED_WIFI_MISMATCH' as const,
       refundAmountVnd: feePaid,
+      creditRestoredVnd: creditUsedVnd,
       mismatchReason: cleanReason,
     };
   });
@@ -1751,7 +1820,9 @@ export async function cancelBookingByMember(user: SessionUser, bookingId: string
       check_out: string | Date;
       nights: number;
       guest_total_vnd: string | number;
+      service_fee_vnd: string | number;
       booking_fee_online_vnd: string | number;
+      reward_credit_used_vnd: string | number;
       reward_credit_earned_vnd: string | number;
       cancellation_policy: 'flexible' | 'moderate' | 'strict';
       created_at: string | Date;
@@ -1788,6 +1859,10 @@ export async function cancelBookingByMember(user: SessionUser, bookingId: string
         tier: 'cooling_off' as const,
         refundAmountVnd: 0,
         creditIssuedVnd: 0,
+        // Nothing was settled for an unpaid booking, so there is nothing to give
+        // back — its promise simply stops reserving the wallet (see the SUM in
+        // loadBookingQuoteContext).
+        creditRestoredVnd: 0,
       };
     }
 
@@ -1808,9 +1883,23 @@ export async function cancelBookingByMember(user: SessionUser, bookingId: string
         ? b.check_out.toISOString().slice(0, 10)
         : String(b.check_out).slice(0, 10);
 
+    // What the guest really put into the online portion of this booking:
+    //   · cash through the provider → booking_fee_online_vnd
+    //   · reward credit burned      → reward_credit_used_vnd
+    // `booking_fee_online_vnd` is NOT NULL DEFAULT 0, so a 0 is ambiguous: either
+    // genuine (reward credit or a VietNomad-funded promo covered the whole fee —
+    // such a booking confirms on the spot) or a legacy row whose online amount was
+    // never recorded. Current code always writes
+    // `max(0, service_fee_vnd − reward_credit_used_vnd)`, so that identity tells
+    // the two apart. Reading a genuine 0 as "unknown" and falling back to
+    // guest_total_vnd is what made cancelling a 0 ₫ booking refund the whole rent
+    // and grant reward credit for money nobody ever paid.
+    const feeOnlineVnd = toNum(b.booking_fee_online_vnd);
+    const creditUsedVnd = toNum(b.reward_credit_used_vnd);
+    const expectedOnlineVnd = Math.max(0, toNum(b.service_fee_vnd) - creditUsedVnd);
     const paidOnlineVnd =
-      toNum(b.booking_fee_online_vnd) > 0
-        ? toNum(b.booking_fee_online_vnd)
+      feeOnlineVnd > 0 || feeOnlineVnd === expectedOnlineVnd
+        ? feeOnlineVnd
         : toNum(b.guest_total_vnd);
 
     const outcome =
@@ -1819,11 +1908,13 @@ export async function cancelBookingByMember(user: SessionUser, bookingId: string
             tier: 'cooling_off' as const,
             refundAmountVnd: paidOnlineVnd,
             creditIssuedVnd: 0,
+            creditRestoredVnd: creditUsedVnd,
           }
         : calculateCancellationOutcome({
             policy: b.cancellation_policy,
             guestTotalVnd: toNum(b.guest_total_vnd),
             paidOnlineVnd,
+            rewardCreditUsedVnd: creditUsedVnd,
             nights: toNum(b.nights),
             checkInIso,
             bookedAt: new Date(String(b.created_at)),
@@ -1840,7 +1931,10 @@ export async function cancelBookingByMember(user: SessionUser, bookingId: string
     }
 
     const earnedRollback = toNum(b.reward_credit_earned_vnd);
-    const netCreditChange = outcome.creditIssuedVnd - earnedRollback;
+    // issued (cash converted to credit) + restored (the credit that paid this fee
+    // comes back) − earned rollback (the stay did not happen, so its 4% goes).
+    const netCreditChange =
+      outcome.creditIssuedVnd + outcome.creditRestoredVnd - earnedRollback;
     if (netCreditChange !== 0) {
       await tx.query(
         'UPDATE users SET reward_credit_vnd = GREATEST(0, reward_credit_vnd + $1) WHERE id = $2',
@@ -1886,7 +1980,7 @@ export async function cancelBookingByMember(user: SessionUser, bookingId: string
       actorUserId: user.id,
       actorRole: 'guest',
       eventType: 'cancelled_by_guest',
-      summary: `Reservation cancelled (${outcome.tier}); refund ${outcome.refundAmountVnd}₫, credit ${outcome.creditIssuedVnd}₫.`,
+      summary: `Reservation cancelled (${outcome.tier}); refund ${outcome.refundAmountVnd}₫, credit ${outcome.creditIssuedVnd}₫, reward credit restored ${outcome.creditRestoredVnd}₫.`,
     });
 
     await handleBookingCancelledForExtrasTx(tx, b.id);
