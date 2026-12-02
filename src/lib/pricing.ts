@@ -242,19 +242,30 @@ export function calculateCancellationOutcome(params: {
   policy: 'flexible' | 'moderate' | 'strict';
   guestTotalVnd: number;
   paidOnlineVnd?: number;
+  /**
+   * Reward credit the guest burned on this booking's online fee. It is part of
+   * what they paid, so a window that gives the online payment back has to give
+   * this back too — otherwise "full refund" is only true for the cash half.
+   */
+  rewardCreditUsedVnd?: number;
   nights: number;
   checkInIso: string;
   bookedAt: Date;
   now?: Date;
 }): {
   tier: 'cooling_off' | 'adequate_notice' | 'restricted';
+  /** Cash that goes back through the payment provider. */
   refundAmountVnd: number;
+  /** New reward credit granted in place of cash (adequate notice). */
   creditIssuedVnd: number;
+  /** Reward credit the guest spent on this fee that returns to their wallet. */
+  creditRestoredVnd: number;
 } {
   const refundableBase =
     typeof params.paidOnlineVnd === 'number' && params.paidOnlineVnd >= 0
       ? params.paidOnlineVnd
       : params.guestTotalVnd;
+  const creditUsed = Math.max(0, Math.round(params.rewardCreditUsedVnd ?? 0));
   const now = params.now ?? new Date();
   const hoursSinceBooking = (now.getTime() - params.bookedAt.getTime()) / (1000 * 60 * 60);
 
@@ -263,6 +274,7 @@ export function calculateCancellationOutcome(params: {
       tier: 'cooling_off',
       refundAmountVnd: refundableBase,
       creditIssuedVnd: 0,
+      creditRestoredVnd: creditUsed,
     };
   }
 
@@ -281,12 +293,16 @@ export function calculateCancellationOutcome(params: {
       tier: 'adequate_notice',
       refundAmountVnd: 0,
       creditIssuedVnd: refundableBase,
+      creditRestoredVnd: creditUsed,
     };
   }
 
+  // Restricted window: the online fee is forfeit, so the reward credit that paid
+  // it is forfeit with it — the guest is treated the same whichever they used.
   return {
     tier: 'restricted',
     refundAmountVnd: 0,
     creditIssuedVnd: 0,
+    creditRestoredVnd: 0,
   };
 }
