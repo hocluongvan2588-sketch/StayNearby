@@ -1,21 +1,29 @@
 // @vitest-environment jsdom
 /**
- * Stay card body (DOM-level): the layout under the photo.
+ * Stay card (DOM-level): the Airbnb-form redesign, pinned in the markup.
  *
  * Real-browser screenshots are not available in this sandbox, so these tests
- * pin the contract the redesign promises, in the markup itself:
- *  - the title is ONE line (line-clamp-1) and shares that line with the rating;
- *  - area, property type and capacity sit on one icon line, and the area is the
- *    card-safe label — never the ward or street from the address;
- *  - the price and the readiness pill split the card's two halves under a
- *    hairline rule, the pill styled as the emerald chip and placed last (right);
- *  - both halves fall back to a stack on a card too narrow for two columns
- *    (the phone rail), via container queries on the card's own width;
- *  - with no calendar-proven readiness the card prints no pill at all.
+ * pin the contract the redesign promises, class by class:
+ *  - the photo is SQUARE with a generous radius, and nothing is laid over it
+ *    but the save heart and the carousel dots — the Wi-Fi badge and the deal
+ *    badge that used to sticker the photo are gone from it;
+ *  - the body is THREE lines on a phone card: title, area, price+rating. The
+ *    area is the card-safe label (`formatCardLocation`), never the ward or
+ *    street stored in stays.neighborhood_*;
+ *  - price and rating share line 3 like the Airbnb app's
+ *    "575.626 ₫ cho 2 đêm · ★ 4,84"; a curated promotion leads the price as an
+ *    inline percentage, and the ordinary week-vs-month step never poses as one;
+ *  - Wi-Fi speed, the monthly rate, the review count and the readiness chip are
+ *    real signals that need width, so each is `hidden` below 19rem of CARD
+ *    width and returns at `@min-[19rem]` — a phone rail card is ~154px and
+ *    stays three quiet lines, a desktop grid card reads richer;
+ *  - the rail keeps two full cards plus a sliver of the third on mobile
+ *    (w-[44%] items in a gap-3 scroller), which is the invitation to scroll.
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StayCard } from '@/components/StayCard';
+import { StayRow } from '@/components/StayRow';
 import { formatMoneyFromVnd } from '@/lib/i18n';
 import type { StayCardItem } from '@/modules/catalog';
 
@@ -113,42 +121,161 @@ function makeStay(overrides: Partial<StayCardItem> = {}): StayCardItem {
   };
 }
 
-/** The location line is the second paragraph-level row of the body. */
-function locationLine(): HTMLElement {
-  const pin = document.querySelector('p svg')?.closest('p');
-  if (!pin) throw new Error('no icon line rendered');
-  return pin as HTMLElement;
+function photo(): HTMLElement {
+  const el = document.querySelector('article > div[class*="aspect-square"]');
+  if (!el) throw new Error('no square photo container rendered');
+  return el as HTMLElement;
 }
+function body(): HTMLElement {
+  const el = document.querySelector('article > a');
+  if (!el) throw new Error('no body link rendered');
+  return el as HTMLElement;
+}
+const line1 = () => body().querySelector('h3') as HTMLElement;
+const line2 = () => body().querySelector('p') as HTMLElement;
+const line3 = () => body().querySelector('div') as HTMLElement;
 
-afterEach(cleanup);
+afterEach(() => {
+  mockLocale = 'vi';
+  cleanup();
+});
 
-describe('StayCard body — title row', () => {
-  it('keeps the title to exactly one line, with the rating on that same line', () => {
+describe('StayCard photo — square, rounded, uncluttered', () => {
+  it('is a square with a generous radius', () => {
     render(<StayCard stay={makeStay()} isAuthenticated />);
-    const title = screen.getByRole('heading', { level: 3 });
+    const p = photo();
+    expect(p.className).toContain('aspect-square');
+    expect(p.className).not.toContain('aspect-[4/3]');
+    expect(p.className).toContain('rounded-[1.25rem]');
+  });
+
+  it('lays nothing over the photo but the heart and the dots', () => {
+    render(<StayCard stay={makeStay()} isAuthenticated />);
+    const p = photo();
+    // The Wi-Fi speed is body text now, and the deal percentage leads the
+    // price line — neither stickers the photo any more.
+    expect(p.textContent).not.toContain('Mbps');
+    expect(p.textContent).not.toContain('Giảm');
+    expect(p.textContent).not.toContain('Save 33');
+    // The one control over the photo is the save heart…
+    expect(screen.getByRole('button', { name: 'Lưu chỗ ở' })).toBeTruthy();
+    // …plus the carousel dots, which are an affordance, not a badge.
+    expect(screen.getAllByRole('button', { name: /^Ảnh \d/ })).toHaveLength(2);
+    // No arrows over the image, on the card or the rail.
+    expect(screen.queryByLabelText('Ảnh trước')).toBeNull();
+    expect(screen.queryByLabelText('Ảnh tiếp theo')).toBeNull();
+    expect(screen.queryByLabelText('Cuộn sang trái')).toBeNull();
+    expect(screen.queryByLabelText('Cuộn sang phải')).toBeNull();
+    // Swiping still works: the scroll-snap strip is still there.
+    const strip = p.querySelector('div[class*="snap-x"]');
+    expect(strip).toBeTruthy();
+    expect(strip!.className).toContain('snap-mandatory');
+  });
+});
+
+describe('StayCard body — three quiet lines', () => {
+  it('line 1 is the host title alone, one line', () => {
+    render(<StayCard stay={makeStay()} isAuthenticated />);
+    const title = line1();
     expect(title.textContent).toBe('Căn Hộ Ban Công Sơn Trà');
     expect(title.className).toContain('line-clamp-1');
     expect(title.className).not.toContain('line-clamp-2');
-    // Truncation only works in a flex row if the title may shrink below its
-    // content width.
-    expect(title.className).toContain('min-w-0');
-    // The rating holds the right end of the same row, and never shrinks away.
-    const row = title.parentElement as HTMLElement;
-    expect(row.className).toContain('items-center');
-    expect(row.className).toContain('justify-between');
-    expect(row.textContent).toContain('4.9');
-    expect(row.textContent).toContain('(44)');
-    const rating = row.lastElementChild as HTMLElement;
-    expect(rating.className).toContain('shrink-0');
+    // The rating no longer crowds the title line: the title IS line 1, the
+    // first child of the body link, with no wrapper row sharing it.
+    expect(title.textContent).not.toContain('4.9');
+    expect(body().firstElementChild).toBe(title);
   });
 
   it('prints the English title with the EN locale', () => {
     mockLocale = 'en';
     render(<StayCard stay={makeStay()} isAuthenticated />);
-    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe(
-      'Son Tra Horizon Terrace'
+    expect(line1().textContent).toBe('Son Tra Horizon Terrace');
+  });
+
+  it('line 2 is the card-safe area, never the ward or street', () => {
+    render(
+      <StayCard
+        stay={makeStay({
+          neighborhoodEn: 'Ward 4 Pine Hill, Da Lat',
+          neighborhoodVi: 'Đồi Thông Phường 4, Đà Lạt',
+          destinationNameEn: 'Da Lat',
+          destinationNameVi: 'Đà Lạt',
+        })}
+        isAuthenticated
+      />
     );
-    mockLocale = 'vi';
+    const text = line2().textContent ?? '';
+    expect(text).toContain('Đà Lạt');
+    for (const leaked of ['Phường', 'Đồi Thông', 'Ward', 'Pine Hill']) {
+      expect(text, `card leaked "${leaked}"`).not.toContain(leaked);
+    }
+  });
+
+  it('keeps Wi-Fi speed and the readiness chip off the phone card', () => {
+    render(<StayCard stay={makeStay()} isAuthenticated />);
+    const wifi = Array.from(line2().querySelectorAll('span')).find((el) =>
+      el.textContent?.includes('610 Mbps')
+    ) as HTMLElement | undefined;
+    expect(wifi, 'Wi-Fi speed missing from the body').toBeTruthy();
+    expect(wifi!.className).toContain('hidden');
+    expect(wifi!.className).toContain('@min-[19rem]:inline-flex');
+
+    const pill = Array.from(line2().querySelectorAll('span')).find((el) =>
+      el.textContent?.includes('Sẵn sàng từ 01-12')
+    ) as HTMLElement | undefined;
+    expect(pill, 'readiness chip missing from the body').toBeTruthy();
+    expect(pill!.className).toContain('hidden');
+    expect(pill!.className).toContain('@min-[19rem]:inline-flex');
+    // The chip is still the emerald pill, just wide-card-only now.
+    expect(pill!.className).toContain('bg-emerald-50');
+    expect(pill!.className).toContain('text-emerald-700');
+  });
+
+  it('prints no readiness chip when the calendar proves nothing', () => {
+    render(
+      <StayCard
+        stay={makeStay({ isReadyNow: false, earliestAvailableDate: null, hasValidWindow: false })}
+        isAuthenticated
+      />
+    );
+    expect(screen.queryByText(/Sẵn sàng từ/)).toBeNull();
+    expect(screen.queryByText(/Available from/)).toBeNull();
+  });
+
+  it('line 3 carries price and rating on one line, deal percentage inline', () => {
+    render(<StayCard stay={makeStay()} isAuthenticated />);
+    const row = line3();
+    const text = row.textContent ?? '';
+    expect(text).toContain('9.968.000 ₫');
+    expect(text).toContain('/ 7 đêm');
+    expect(text).toContain('4.9');
+    // The curated promotion leads the price in clay, as text, not a sticker.
+    expect(text).toContain('−33%');
+    const deal = Array.from(row.querySelectorAll('span')).find((el) =>
+      el.textContent === '−33%'
+    ) as HTMLElement | undefined;
+    expect(deal).toBeTruthy();
+    expect(deal!.className).toContain('text-[#C25E28]');
+    // The rating star holds the right end and never shrinks away.
+    const rating = row.lastElementChild as HTMLElement;
+    expect(rating.className).toContain('shrink-0');
+    expect(rating.textContent).toContain('4.9');
+    // The review count needs width, so it is wide-card-only.
+    const count = Array.from(rating.querySelectorAll('span')).find((el) =>
+      el.textContent?.includes('(44)')
+    ) as HTMLElement | undefined;
+    expect(count).toBeTruthy();
+    expect(count!.className).toContain('hidden');
+    expect(count!.className).toContain('@min-[19rem]:inline');
+    // The monthly rate likewise returns only on a wide card.
+    const month = Array.from(row.querySelectorAll('span')).find((el) =>
+      el.textContent?.includes('27.888.000 ₫')
+    ) as HTMLElement | undefined;
+    expect(month).toBeTruthy();
+    expect(month!.className).toContain('hidden');
+    expect(month!.className).toContain('@min-[19rem]:inline-flex');
+    // No hairline rule above the price any more: three lines, no furniture.
+    expect(body().querySelector('[class*="border-t"]')).toBeNull();
   });
 
   it('shows no star for a stay with no reviews and no Google score', () => {
@@ -158,170 +285,41 @@ describe('StayCard body — title row', () => {
         isAuthenticated
       />
     );
-    const title = screen.getByRole('heading', { level: 3 });
-    expect((title.parentElement as HTMLElement).textContent).not.toContain('(');
-  });
-});
-
-describe('StayCard body — one area · type · capacity line', () => {
-  it('merges the broad area, the short property type and the capacity', () => {
-    render(<StayCard stay={makeStay()} isAuthenticated />);
-    const line = locationLine();
-    const text = line.textContent ?? '';
-    expect(text).toContain('Bán đảo Sơn Trà, Đà Nẵng');
-    expect(text).toContain('Căn hộ');
-    expect(text).toContain('4 khách');
-    // Two icons on that line: the pin for the area, the house for the type.
-    expect(line.querySelectorAll('svg')).toHaveLength(2);
-    for (const svg of Array.from(line.querySelectorAll('svg'))) {
-      expect(svg.getAttribute('class')).toContain('h-3.5');
-      expect(svg.getAttribute('class')).toContain('w-3.5');
-    }
-    expect(line.className).toContain('text-[#53635D]');
+    expect(line3().textContent).not.toContain('4.9');
+    expect(line3().querySelector('svg[class*="star" i]')).toBeNull();
   });
 
-  it('never puts the ward or street from the stored address on the card', () => {
-    render(
-      <StayCard
-        stay={makeStay({
-          neighborhoodEn: 'Ward 4 Pine Hill, Da Lat',
-          neighborhoodVi: 'Đồi Thông Phường 4, Đà Lạt',
-          destinationNameEn: 'Da Lat',
-          destinationNameVi: 'Đà Lạt',
-          propertyType: 'eco_lodge',
-        })}
-        isAuthenticated
-      />
-    );
-    const text = locationLine().textContent ?? '';
-    expect(text).toContain('Đà Lạt');
-    expect(text).toContain('Nhà gỗ');
-    for (const leaked of ['Phường', 'Đồi Thông', 'Ward', 'Pine Hill']) {
-      expect(text, `card leaked "${leaked}"`).not.toContain(leaked);
-    }
-  });
-
-  it('reserves the type and capacity for cards wide enough to read them', () => {
-    render(<StayCard stay={makeStay()} isAuthenticated />);
-    const line = locationLine();
-    // The area keeps the whole line on a narrow card; type + capacity come back
-    // at 19rem of card width (a phone rail card is ~154px).
-    // Children of the line: pin icon, area span, type segment, guests segment.
-    const segments = Array.from(line.querySelectorAll(':scope > span')).slice(1);
-    for (const segment of segments) {
-      expect(segment.className).toContain('hidden');
-      expect(segment.className).toContain('@min-[19rem]:flex');
-    }
-    expect((line.firstElementChild as HTMLElement).className).not.toContain('hidden');
-  });
-
-  it('drops a segment the stay has no data for instead of printing a guess', () => {
-    render(<StayCard stay={makeStay({ maxGuests: 0 })} isAuthenticated />);
-    expect(locationLine().textContent).not.toContain('khách');
-  });
-});
-
-describe('StayCard body — price left, readiness right', () => {
-  it('splits price and pill under a hairline rule, pill last', () => {
-    render(<StayCard stay={makeStay()} isAuthenticated />);
-    const divider = Array.from(document.querySelectorAll('div')).find((el) =>
-      el.className.includes('border-t border-[#E5DFD3]')
-    ) as HTMLElement | undefined;
-    expect(divider, 'no border-t divider above the price block').toBeTruthy();
-    const row = divider!.firstElementChild as HTMLElement;
-    // Two columns once the card is wide enough, stacked below that.
-    expect(row.className).toContain('flex-col');
-    expect(row.className).toContain('@min-[19rem]:flex-row');
-    expect(row.className).toContain('@min-[19rem]:justify-between');
-
-    const priceCol = row.firstElementChild as HTMLElement;
-    const pill = row.lastElementChild as HTMLElement;
-    expect(priceCol.textContent).toContain('9.968.000 ₫');
-    expect(priceCol.textContent).toContain('/ 7 đêm');
-    // Intl's vi-VN short date is dd-MM, exactly the label the card promises.
-    expect(pill.textContent).toContain('Sẵn sàng từ 01-12');
-
-    // The7-night rate leads large and bold, the30-night rate follows quieter.
-    const week = priceCol.querySelector('span') as HTMLElement;
-    expect(week.className).toContain('font-bold');
-    expect(week.className).toContain('text-[16px]');
-    expect(week.className).toContain('@min-[19rem]:text-[17px]');
-    const month = priceCol.lastElementChild as HTMLElement;
-    expect(month.textContent).toContain('27.888.000 ₫');
-    expect(month.textContent).toContain('/ 30 đêm');
-    expect(month.className).toContain('text-[12px]');
-    expect(month.className).toContain('text-[#53635D]');
-    expect(month.className).not.toContain('font-bold');
-  });
-
-  it('styles the readiness chip as the emerald pill and right-aligns it', () => {
-    render(<StayCard stay={makeStay()} isAuthenticated />);
-    const pill = screen.getByText('Sẵn sàng từ 01-12').closest('span[class*="rounded-full"]') as HTMLElement;
-    expect(pill.className).toContain('rounded-full');
-    expect(pill.className).toContain('bg-emerald-50');
-    expect(pill.className).toContain('text-emerald-700');
-    expect(pill.className).toContain('shrink-0');
-    expect(pill.querySelectorAll('svg')).toHaveLength(1);
-    // Right column: last in the row, and it does not wrap its own words.
-    expect((pill.parentElement as HTMLElement).lastElementChild).toBe(pill);
-    expect((pill.lastElementChild as HTMLElement).className).toContain('whitespace-nowrap');
-  });
-
-  it('reads "Available from Dec 1" with the EN locale', () => {
+  it('reads the EN price line and area', () => {
     mockLocale = 'en';
     render(<StayCard stay={makeStay()} isAuthenticated />);
-    expect(screen.getByText('Available from Dec 1')).toBeTruthy();
-    expect(locationLine().textContent).toContain('Son Tra Peninsula, Da Nang');
-    expect(locationLine().textContent).toContain('4 guests');
-    mockLocale = 'vi';
-  });
-
-  it('prints no pill when the calendar proves nothing', () => {
-    render(
-      <StayCard
-        stay={makeStay({ isReadyNow: false, earliestAvailableDate: null, hasValidWindow: false })}
-        isAuthenticated
-      />
-    );
-    expect(screen.queryByText(/Sẵn sàng từ/)).toBeNull();
-    expect(screen.queryByText(/Available from/)).toBeNull();
-    // The price still leads; nothing fills the right column with a guess.
-    const divider = Array.from(document.querySelectorAll('div')).find((el) =>
-      el.className.includes('border-t border-[#E5DFD3]')
-    ) as HTMLElement;
-    expect((divider.firstElementChild as HTMLElement).children).toHaveLength(1);
-  });
-
-  it('keeps a readiness date but no pill for a stay that is not ready soon', () => {
-    // isReadyNow false with a real later date: the card must not claim it.
-    render(
-      <StayCard
-        stay={makeStay({ isReadyNow: false, earliestAvailableDate: '2027-03-05' })}
-        isAuthenticated
-      />
-    );
-    expect(screen.queryByText(/Sẵn sàng từ/)).toBeNull();
+    const text = line3().textContent ?? '';
+    expect(text).toContain('/ 7 nights');
+    expect(line2().textContent).toContain('Son Tra Peninsula, Da Nang');
   });
 });
 
-describe('StayCard photo strip — dots, no arrows', () => {
-  it('keeps the dots and drops the arrows that sat on the photo', () => {
-    render(<StayCard stay={makeStay()} isAuthenticated />);
-    // The fixture's hero + one gallery photo become two dots, the first active.
-    const dots = screen.getAllByRole('button', { name: /^Ảnh \d/ });
-    expect(dots).toHaveLength(2);
-    expect(dots[0].className).toContain('w-4');
-    expect(dots[1].className).toContain('w-1.5');
-    // Nothing overlays the image with a chevron any more — neither the card's
-    // own photo arrows nor the rail's row arrows.
-    expect(screen.queryByLabelText('Ảnh trước')).toBeNull();
-    expect(screen.queryByLabelText('Ảnh tiếp theo')).toBeNull();
-    expect(screen.queryByLabelText('Cuộn sang trái')).toBeNull();
-    expect(screen.queryByLabelText('Cuộn sang phải')).toBeNull();
-    // Swiping still works: the scroll-snap strip is still there.
-    const strip = dots[0].closest('div[class*="absolute"]')?.parentElement
-      ?.querySelector('div[class*="snap-x"]');
-    expect(strip).toBeTruthy();
-    expect(strip!.className).toContain('snap-mandatory');
+describe('StayRow rail — two cards and a sliver on mobile', () => {
+  it('sizes items at 44% in a gap-3 snap scroller that bleeds to the margin', () => {
+    const stays = [
+      makeStay(),
+      makeStay({ id: '33333333-3333-4333-8333-333333333333', slug: 'b' }),
+      makeStay({ id: '44444444-4444-4444-8444-444444444444', slug: 'c' }),
+    ];
+    render(<StayRow stays={stays} isAuthenticated />);
+    const cards = screen.getAllByRole('heading', { level: 3 });
+    expect(cards).toHaveLength(3);
+    // Each card sits in a 44%-wide snap item: two fill the phone width and the
+    // third peeks at the right edge.
+    for (const card of cards) {
+      const item = card.closest('article')!.parentElement as HTMLElement;
+      expect(item.className).toContain('w-[44%]');
+      expect(item.className).toContain('snap-start');
+    }
+    const scroller = cards[0].closest('article')!.parentElement!.parentElement as HTMLElement;
+    expect(scroller.className).toContain('gap-3');
+    expect(scroller.className).toContain('snap-x');
+    expect(scroller.className).toContain('overflow-x-auto');
+    // The bleed that lets the third card peek past the section padding.
+    expect(scroller.className).toContain('-mr-4');
   });
 });
