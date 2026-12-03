@@ -759,8 +759,8 @@ export async function buildMilestoneEmail(
         headline: locale === 'vi' ? 'Đơn đặt phòng đã được xác nhận' : 'Your booking is confirmed',
         intro:
           locale === 'vi'
-            ? `Chủ nhà đã xác nhận kỳ lưu trú của bạn tại ${title}. Thông tin nhận phòng sẽ được gửi trước ngày đến.`
-            : `The host confirmed your stay at ${title}. Check-in details arrive closer to your arrival date.`,
+            ? `Chủ nhà đã xác nhận kỳ lưu trú của bạn tại ${title}. Địa chỉ chính xác và hướng dẫn nhận phòng đã có sẵn trong trang chuyến đi của bạn.`
+            : `The host confirmed your stay at ${title}. The exact address and door instructions are on your trip page now.`,
         actions: [{ label: locale === 'vi' ? 'Xem chuyến đi' : 'View my trip', href: dashboard }],
       };
       break;
@@ -791,8 +791,8 @@ export async function buildMilestoneEmail(
         ],
         note:
           locale === 'vi'
-            ? 'Địa chỉ chính xác và hướng dẫn nhận phòng được gửi vào ngày bạn đến, sau khi chủ nhà xác nhận phòng đã sẵn sàng.'
-            : 'The exact address and door instructions are shared on arrival day, once the host confirms the room is ready.',
+            ? 'Địa chỉ chính xác và hướng dẫn nhận phòng đã có trong trang chuyến đi của bạn; chủ nhà sẽ xác nhận phòng sẵn sàng trước giờ nhận phòng.'
+            : 'The exact address and door instructions are already on your trip page; the host confirms the room is ready before check-in time.',
       };
       break;
     case 'reminder_24h':
@@ -821,8 +821,8 @@ export async function buildMilestoneEmail(
         headline: locale === 'vi' ? 'Hôm nay nhận phòng' : 'You check in today',
         intro:
           locale === 'vi'
-            ? 'Chủ nhà đã xác nhận phòng sẵn sàng. Dưới đây là địa chỉ và hướng dẫn nhận phòng, chỉ gửi cho bạn trong email này.'
-            : 'The host confirmed the room is ready. The address and door instructions below are shared with you only.',
+            ? 'Chủ nhà đã xác nhận phòng sẵn sàng. Địa chỉ và hướng dẫn nhận phòng ở ngay bên dưới, và vẫn luôn có trong trang chuyến đi của bạn.'
+            : 'The host confirmed the room is ready. The address and door instructions are below, and remain on your trip page.',
         localFacts: [
           {
             label: locale === 'vi' ? 'Địa chỉ' : 'Address',

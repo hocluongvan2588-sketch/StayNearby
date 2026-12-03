@@ -1,12 +1,17 @@
-import type { Locale } from './i18n';
+import { formatStayLocationLabel, type Locale } from './i18n';
 
 /**
  * Card-safe location labels.
  *
  * A stay card may reveal the city or a broad, well-known area — never a ward,
  * street, hill or building. With the exact address a guest can look the stay up
- * on a map and book around the platform; the full address still appears on the
- * detail page and in the booking, where the guest is already committed.
+ * on a map and book around the platform.
+ *
+ * Nothing on the public site carries that address, this card included: the
+ * detail page never receives `stays.exact_address` (the catalog query does not
+ * select it) and prints "shared right after booking confirmation" instead. The
+ * only gate is a committed booking — `unlockAddress` in `modules/bookings.ts`
+ * releases the address on the member dashboard once the stay is RESERVED_LOCKED.
  *
  * The public area of a destination is an allowlist on purpose. No string rule
  * can tell "Bán đảo Sơn Trà" (a whole peninsula — fine to show) from "Đồi
@@ -100,4 +105,24 @@ export function formatCardLocation(
     return city;
   }
   return `${areaLabel}, ${city}`;
+}
+
+/**
+ * Public "open the area in Maps" link for a stay.
+ *
+ * Same privacy rule as the card label above: the query is the neighbourhood and
+ * city NAME — never the stay's coordinates or street address — so a public page
+ * cannot be turned into a pin on the building.
+ *
+ * The segments go through `formatStayLocationLabel`, which dedupes. Joining the
+ * raw strings instead produced "Ong Lang Coast, Phu Quoc, Phu Quoc, Vietnam" for
+ * every neighbourhood that already names its own city, while the heading right
+ * above the link showed the deduped label.
+ */
+export function buildStayAreaMapsUrl(
+  neighborhoodName: string | null | undefined,
+  destinationName: string | null | undefined
+): string {
+  const query = formatStayLocationLabel([neighborhoodName, destinationName, 'Vietnam']);
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }

@@ -15,7 +15,12 @@
  *    detail the other language hid.
  */
 import { describe, expect, it } from 'vitest';
-import { formatCardLocation, type CardLocationStay } from '@/lib/card-location';
+import {
+  buildStayAreaMapsUrl,
+  formatCardLocation,
+  type CardLocationStay,
+} from '@/lib/card-location';
+import { formatStayLocationLabel } from '@/lib/i18n';
 
 /** The eleven live stays' stored addresses, as they are in production. */
 const LIVE_ADDRESSES: Array<CardLocationStay & { slug: string }> = [
@@ -214,5 +219,57 @@ describe('formatCardLocation — the broad area a card may show', () => {
     };
     expect(formatCardLocation(enOnly, 'vi')).toBe('Cẩm Châu, Hội An');
     expect(formatCardLocation(enOnly, 'en')).toBe('Cam Chau, Hoi An');
+  });
+});
+
+/**
+ * The public "Open area in Google Maps" link on the detail page.
+ *
+ * Same privacy rule as the card label: it searches by place NAME, never by the
+ * stay's coordinates, and never reveals more than the heading directly above it
+ * already shows. The dedupe matters because a stored neighbourhood usually
+ * names its own city — the raw join produced
+ * "Ong Lang Coast, Phu Quoc, Phu Quoc, Vietnam" on the live Phu Quoc stay.
+ */
+describe('buildStayAreaMapsUrl', () => {
+  const query = (url: string) => decodeURIComponent(url.split('query=')[1] ?? '');
+
+  it('does not repeat a city the neighbourhood already names', () => {
+    expect(query(buildStayAreaMapsUrl('Ong Lang Coast, Phu Quoc', 'Phu Quoc'))).toBe(
+      'Ong Lang Coast, Phu Quoc, Vietnam'
+    );
+    expect(query(buildStayAreaMapsUrl('Tây Hồ, Hà Nội', 'Hà Nội'))).toBe(
+      'Tây Hồ, Hà Nội, Vietnam'
+    );
+  });
+
+  it('keeps area and city when they really differ', () => {
+    expect(query(buildStayAreaMapsUrl('Thảo Điền', 'Ho Chi Minh City'))).toBe(
+      'Thảo Điền, Ho Chi Minh City, Vietnam'
+    );
+  });
+
+  it('falls back to the city alone with no neighbourhood on file', () => {
+    expect(query(buildStayAreaMapsUrl('', 'Da Lat'))).toBe('Da Lat, Vietnam');
+    expect(query(buildStayAreaMapsUrl(null, 'Da Lat'))).toBe('Da Lat, Vietnam');
+    expect(query(buildStayAreaMapsUrl(undefined, undefined))).toBe('Vietnam');
+  });
+
+  it('searches by name, never by coordinates', () => {
+    const url = buildStayAreaMapsUrl('Ward 4 Pine Hill, Da Lat', 'Da Lat');
+    expect(url).not.toMatch(/\d+\.\d+/); // no lat/lng pair anywhere in the URL
+    expect(url.startsWith('https://www.google.com/maps/search/?api=1&query=')).toBe(true);
+  });
+
+  it('reveals nothing the "Where you will be" heading does not already show', () => {
+    for (const [hood, city] of [
+      ['Ward 4 Pine Hill, Da Lat', 'Da Lat'],
+      ['Ong Lang Coast, Phu Quoc', 'Phu Quoc'],
+      ['Bán đảo Sơn Trà, Đà Nẵng', 'Đà Nẵng'],
+      ['', 'Hoi An'],
+    ] as Array<[string, string]>) {
+      const heading = formatStayLocationLabel([hood, city]);
+      expect(query(buildStayAreaMapsUrl(hood, city))).toBe(`${heading}, Vietnam`);
+    }
   });
 });

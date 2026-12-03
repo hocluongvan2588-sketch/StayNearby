@@ -10,6 +10,7 @@ import {
   Star,
 } from 'lucide-react';
 import type { SessionUser } from '@/lib/auth/session';
+import { buildStayAreaMapsUrl } from '@/lib/card-location';
 import { localizeGuestError } from '@/lib/error-copy';
 import {
   formatCountNoun,
@@ -163,10 +164,11 @@ export function StayGuestReviewsSection({
 
   // Privacy (Local Discovery spec §7): the area link deliberately searches by
   // neighborhood/city NAME — never the stay's exact coordinates, which must
-  // not leak to unauthenticated clients.
-  const areaMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    [neighborhoodName, destinationName, 'Vietnam'].filter(Boolean).join(', ')
-  )}`;
+  // not leak to unauthenticated clients. The label below is the same string the
+  // "Where you'll be" heading renders, so the link can never name a place the
+  // page does not.
+  const areaLabel = formatStayLocationLabel([neighborhoodName, destinationName]);
+  const areaMapsUrl = buildStayAreaMapsUrl(neighborhoodName, destinationName);
 
   // Right-column summary panel — VietNomad reviews only, real data only
   // (never invented ratings; Google scores are no longer displayed).
@@ -506,7 +508,7 @@ export function StayGuestReviewsSection({
             </h2>
             <div className="flex items-center gap-1.5 text-sm font-medium text-[#17221E]">
               <MapPin className="h-4 w-4 text-[#C25E28]" />
-              <span>{formatStayLocationLabel([neighborhoodName, destinationName])}</span>
+              <span>{areaLabel}</span>
             </div>
             {destinationTagline && (
               <p className="text-[15px] leading-relaxed text-[#53635D]">

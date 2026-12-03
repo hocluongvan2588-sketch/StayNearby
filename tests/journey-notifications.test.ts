@@ -15,6 +15,7 @@ const {
   DEFAULT_MILESTONE_RULES,
   addDaysIso,
   buildCandidates,
+  buildMilestoneEmail,
   getCareCheckin,
   getNotificationPreferences,
   recordCareResponse,
@@ -663,5 +664,95 @@ describe('pure milestone rules', () => {
     };
     expect(buildCandidates(row, rules as never, new Date('2027-03-11T00:00:00Z'))).toHaveLength(0);
     expect(seedCode).toBeTruthy();
+  });
+});
+
+/**
+ * One address gate, one story.
+ *
+ * The member dashboard releases `stays.exact_address` the moment the booking is
+ * RESERVED_LOCKED (`unlockAddress` in modules/bookings.ts), and the booking-locked
+ * email is sent at that same instant. The journey emails used to promise the
+ * opposite — "shared on arrival day, once the host confirms the room is ready" —
+ * so a guest read that the address was still withheld while it was already on
+ * their trip page. These pin the corrected wording in both locales:
+ *  - no email may promise a reveal later than the locked-night moment;
+ *  - pre-arrival emails point at the trip page and never print the street
+ *    address (email is a weaker channel than the signed-in dashboard);
+ *  - the check-in-day email still delivers the address itself, as a convenience
+ *    copy of what the trip page already holds.
+ */
+describe('address gate wording', () => {
+  const APP = 'https://vietnomad.test';
+  const STREET = '18 Xuan Dieu Alley 31, Quang An, Tay Ho, Hanoi';
+
+  /** Any phrasing that defers the address past the locked-night moment. */
+  const LATER_REVEAL =
+    /on arrival day|on check-in day|vào ngày bạn đến|gửi trước ngày đến|closer to your arrival|arrive closer|door instructions arrive/i;
+
+  const journeyRow = (locale: 'vi' | 'en') => ({
+    id: 'booking-address-gate',
+    booking_code: 'VN-GATE01',
+    check_in: '2027-03-01',
+    check_out: '2027-03-08',
+    nights: 7,
+    status: 'RESERVED_LOCKED',
+    booking_status: 'confirmed',
+    stay_status: 'upcoming',
+    guest_id: 'guest-address-gate',
+    guest_checkin_confirmed_at: null,
+    checkout_confirmed_at: null,
+    no_show_reported_at: null,
+    stay_id: 'stay-address-gate',
+    stay_slug: 'tay-ho-jade-residence-hanoi',
+    title_en: 'Tay Ho Jade Lake Residence',
+    title_vi: 'Tay Ho Jade Lake Residence',
+    timezone: 'Asia/Ho_Chi_Minh',
+    exact_address: STREET,
+    checkin_instructions_en: 'Smart lock PIN 4412, gate code 08.',
+    checkin_instructions_vi: 'Mã khoá thông minh 4412, mã cổng 08.',
+    destination_id: 'dest-hanoi',
+    destination_slug: 'hanoi',
+    destination_name_en: 'Hanoi',
+    destination_name_vi: 'Hà Nội',
+    guest_name: 'Nomad Guest',
+    guest_email: 'nomad@vietnomad.demo',
+    guest_locale: locale,
+    host_name: 'Linh Tran',
+    host_whatsapp: '+84905112889',
+    pay_at_checkin_vnd: 24_000_000,
+    guest_total_vnd: 26_988_000,
+  });
+
+  const build = async (kind: 'booking_confirmed' | 'prepare_7d' | 'checkin_day', locale: 'vi' | 'en') =>
+    (await buildMilestoneEmail(kind, journeyRow(locale) as never, { appBaseUrl: APP })).html;
+
+  it('no milestone defers the address past the locked-night moment', async () => {
+    for (const kind of ['booking_confirmed', 'prepare_7d', 'checkin_day'] as const) {
+      for (const locale of ['vi', 'en'] as const) {
+        const html = await build(kind, locale);
+        expect(html, `${kind}/${locale} still promises a later reveal`).not.toMatch(LATER_REVEAL);
+      }
+    }
+  });
+
+  it('points the guest at the trip page instead of a later email', async () => {
+    for (const kind of ['booking_confirmed', 'prepare_7d'] as const) {
+      expect(await build(kind, 'vi')).toMatch(/trang chuyến đi/);
+      expect(await build(kind, 'en')).toMatch(/trip page/i);
+    }
+  });
+
+  it('does not print the street address before arrival day', async () => {
+    for (const kind of ['booking_confirmed', 'prepare_7d'] as const) {
+      for (const locale of ['vi', 'en'] as const) {
+        expect(await build(kind, locale)).not.toContain(STREET);
+      }
+    }
+  });
+
+  it('still delivers the address on check-in day', async () => {
+    expect(await build('checkin_day', 'en')).toContain(STREET);
+    expect(await build('checkin_day', 'vi')).toContain(STREET);
   });
 });
