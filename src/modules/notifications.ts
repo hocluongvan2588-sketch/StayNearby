@@ -187,7 +187,7 @@ export async function dispatchBookingLockedNotifications(
       locale: 'en',
       preheader: `Booking ${row.booking_code} is confirmed for ${row.stay_title}.`,
       headline: 'Your booking is confirmed',
-      intro: `The host confirmed your stay at ${row.stay_title}. Door instructions arrive on check-in day.`,
+      intro: `The host confirmed your stay at ${row.stay_title}. The exact address and door instructions are on your trip page now.`,
       facts: [
         { label: 'Booking', value: row.booking_code },
         { label: 'Room', value: row.room_name },
@@ -199,7 +199,7 @@ export async function dispatchBookingLockedNotifications(
         { label: 'Wi-Fi', value: `${row.wifi_download_mbps} Mbps down / ${row.wifi_upload_mbps} Mbps up` },
       ],
       actions: [{ label: 'View my trip', href: `${getConfig().appBaseUrl}/dashboard` }],
-      note: 'The exact address and door code are shared on check-in day, to keep the property private.',
+      note: 'The exact address and door code stay off the public listing to keep the property private. Your dates are locked, so both are already on your trip page.',
     })
   );
 

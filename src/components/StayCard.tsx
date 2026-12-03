@@ -82,8 +82,10 @@ export function StayCard({
   // One location line, deliberately vague below the city: formatCardLocation
   // returns the broadest area a card may show ("Bán đảo Sơn Trà, Đà Nẵng"),
   // never the ward, street or hill stored in stays.neighborhood_*, so a guest
-  // cannot find the building on a map and book around the platform. The detail
-  // page and the booking still carry the full address.
+  // cannot find the building on a map and book around the platform. Neither
+  // this card nor the detail page carries the full address: it unlocks on the
+  // member dashboard once the booking is RESERVED_LOCKED (`unlockAddress` in
+  // modules/bookings.ts).
   const locationLabel = formatCardLocation(stay, locale);
 
   // Same line, after the area: property type and capacity in the short card
