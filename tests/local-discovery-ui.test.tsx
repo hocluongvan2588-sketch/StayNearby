@@ -143,7 +143,10 @@ describe('StayNeighborhoodExplore', () => {
   const base = {
     destinationSlug: 'da-nang',
     destinationName: 'Da Nang',
-    neighborhoodName: 'An Thuong',
+    // The page hands this component the ALREADY ALLOWLISTED label (the same
+    // string the card and the headline print), never the raw neighbourhood —
+    // so the fixture mirrors what a Da Nang stay without a public area gets.
+    areaLabel: 'Da Nang',
     locale: 'vi' as const,
   };
 

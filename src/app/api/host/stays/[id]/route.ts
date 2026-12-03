@@ -2,6 +2,7 @@ import { requireRole } from '@/lib/auth/session';
 import { AppError } from '@/lib/errors';
 import { errJson, okJson } from '@/lib/http';
 import { listingPatchSchema } from '@/lib/listing-form-schema';
+import { getServerPreferences } from '@/lib/preferences';
 import { updateHostStayConfiguration } from '@/modules/host';
 
 // Shared validation — single source with the create Wizard (see
@@ -20,7 +21,9 @@ async function handleUpdate(
     if (!parsed.success) {
       throw new AppError('VALIDATION_ERROR', 'Invalid stay update payload.');
     }
-    const out = await updateHostStayConfiguration(user, id, parsed.data);
+    // The rejection copy is written for the host, so it follows their locale.
+    const { locale } = await getServerPreferences();
+    const out = await updateHostStayConfiguration(user, id, parsed.data, { locale });
     return okJson(out);
   } catch (err) {
     return errJson(err);

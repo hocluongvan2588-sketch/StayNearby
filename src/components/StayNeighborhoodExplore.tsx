@@ -30,14 +30,15 @@ const CATEGORY_TABS: Array<{
 export function StayNeighborhoodExplore({
   destinationSlug,
   destinationName,
-  neighborhoodName,
+  areaLabel,
   localPlaces,
   nearbyCoworking,
   locale,
 }: {
   destinationSlug: string;
   destinationName: string;
-  neighborhoodName: string;
+  /** The allowlisted area label (card-location), not the raw neighbourhood. */
+  areaLabel: string;
   localPlaces: LocalDiscoveryPlace[];
   nearbyCoworking: CoworkingSpot[];
   locale: Locale;
@@ -81,7 +82,7 @@ export function StayNeighborhoodExplore({
         slug: `coworking-${idx}`,
         name: cw.name,
         category: 'coworking',
-        address: neighborhoodName || destinationName,
+        address: areaLabel || destinationName,
         lat: null,
         lng: null,
         priceRange: cw.dayPassVnd === 0 ? (isVi ? 'Miễn phí' : 'Free') : '',
@@ -89,8 +90,8 @@ export function StayNeighborhoodExplore({
         descriptionEn: cw.noteEn,
         descriptionVi: cw.noteVi,
         imageUrl: '',
-        neighborhoodNameEn: neighborhoodName || null,
-        neighborhoodNameVi: neighborhoodName || null,
+        neighborhoodNameEn: areaLabel || null,
+        neighborhoodNameVi: areaLabel || null,
         verificationStatus: 'unverified',
         distanceLabel,
         rating: null,
@@ -99,7 +100,7 @@ export function StayNeighborhoodExplore({
     });
 
     return base;
-  }, [destinationName, isVi, localPlaces, nearbyCoworking, neighborhoodName]);
+  }, [destinationName, isVi, localPlaces, nearbyCoworking, areaLabel]);
 
   const availableTabs = useMemo(() => {
     const groupsPresent = new Set(
@@ -128,8 +129,8 @@ export function StayNeighborhoodExplore({
           </h2>
           <p className="mt-1 text-sm text-[#53635D]">
             {isVi
-              ? `Ẩm thực, quán cà phê, điểm tham quan và nhịp sống địa phương quanh ${neighborhoodName || destinationName}.`
-              : `Dining, cafés, sights, and daily essentials around ${neighborhoodName || destinationName}.`}
+              ? `Ẩm thực, quán cà phê, điểm tham quan và nhịp sống địa phương quanh ${areaLabel || destinationName}.`
+              : `Dining, cafés, sights, and daily essentials around ${areaLabel || destinationName}.`}
           </p>
         </div>
 
@@ -171,8 +172,8 @@ export function StayNeighborhoodExplore({
         <Rail
           ariaLabel={
             isVi
-              ? `Địa điểm quanh ${neighborhoodName || destinationName}`
-              : `Places around ${neighborhoodName || destinationName}`
+              ? `Địa điểm quanh ${areaLabel || destinationName}`
+              : `Places around ${areaLabel || destinationName}`
           }
         >
           {filtered.map((pl) => (

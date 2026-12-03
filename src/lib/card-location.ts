@@ -61,7 +61,7 @@ export interface CardLocationStay {
 }
 
 /** Drop diacritics and case so "Hà Nội" and "Ha Noi" compare equal. */
-function fold(value: string): string {
+export function fold(value: string): string {
   return value
     .toLowerCase()
     .normalize('NFD')
@@ -108,21 +108,50 @@ export function formatCardLocation(
 }
 
 /**
- * Public "open the area in Maps" link for a stay.
+ * Would the card allowlist show this term for this destination?
  *
- * Same privacy rule as the card label above: the query is the neighbourhood and
- * city NAME — never the stay's coordinates or street address — so a public page
- * cannot be turned into a pin on the building.
- *
- * The segments go through `formatStayLocationLabel`, which dedupes. Joining the
- * raw strings instead produced "Ong Lang Coast, Phu Quoc, Phu Quoc, Vietnam" for
- * every neighbourhood that already names its own city, while the heading right
- * above the link showed the deduped label.
+ * The title place-guard reuses the very same allowlist the card renders from,
+ * so a name a card may print ("Tây Hồ") can never be a violation in a title,
+ * and a name the card withholds ("Tuyền Lâm") is one. Comparison is diacritic-
+ * free and word-order-free: the allowlist stores "Tây Hồ" while hosts and
+ * guests alike say "Hồ Tây", and both spellings fold to the same token set.
  */
-export function buildStayAreaMapsUrl(
-  neighborhoodName: string | null | undefined,
+export function isPublicAreaTerm(destinationNameEn: string, term: string): boolean {
+  const rules = PUBLIC_AREAS[destinationNameEn.trim()] ?? [];
+  if (rules.length === 0) return false;
+  const foldedTermTokens = new Set(fold(term).split(/[^a-z0-9]+/).filter(Boolean));
+  if (foldedTermTokens.size === 0) return false;
+  return rules.some((rule) => {
+    if (rule.match.test(term)) return true;
+    // Word-order-insensitive fallback: "Hồ Tây" vs the stored "Tây Hồ".
+    const ruleTokens = new Set(
+      `${fold(rule.vi)} ${fold(rule.en)}`.split(/[^a-z0-9]+/).filter(Boolean)
+    );
+    for (const token of foldedTermTokens) {
+      if (!ruleTokens.has(token)) return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * Public "open the area in Maps" link, built from the ALREADY ALLOWLISTED area
+ * label — the same string the card and the detail headline print.
+ *
+ * Same privacy rule as the card label above: the query is the area and city
+ * NAME — never the stay's coordinates, ward or street — so a public page
+ * cannot be turned into a pin on the building. Passing the raw neighbourhood
+ * here (as an older version did) put "Tuyen Lam Lake Ridge, Ward 4" into a
+ * URL any guest could click, which defeated the allowlist one click down.
+ *
+ * The segments go through `formatStayLocationLabel`, which flattens commas and
+ * dedupes, so "Son Tra, Da Nang" + "Da Nang" + "Vietnam" becomes
+ * "Son Tra, Da Nang, Vietnam" and never "Da Nang, Da Nang".
+ */
+export function buildStayAreaMapsUrlFromLabel(
+  areaLabel: string | null | undefined,
   destinationName: string | null | undefined
 ): string {
-  const query = formatStayLocationLabel([neighborhoodName, destinationName, 'Vietnam']);
+  const query = formatStayLocationLabel([areaLabel, destinationName, 'Vietnam']);
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }

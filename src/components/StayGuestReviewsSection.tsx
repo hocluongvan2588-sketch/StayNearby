@@ -10,12 +10,11 @@ import {
   Star,
 } from 'lucide-react';
 import type { SessionUser } from '@/lib/auth/session';
-import { buildStayAreaMapsUrl } from '@/lib/card-location';
+import { buildStayAreaMapsUrlFromLabel } from '@/lib/card-location';
 import { localizeGuestError } from '@/lib/error-copy';
 import {
   formatCountNoun,
   formatStayDateLabel,
-  formatStayLocationLabel,
   type Locale,
 } from '@/lib/i18n';
 import type { StayGuestReviewItem } from '@/modules/catalog';
@@ -40,7 +39,7 @@ export function StayGuestReviewsSection({
   initialAvg,
   destinationSlug,
   destinationName,
-  neighborhoodName,
+  areaLabel,
   destinationTagline,
 }: {
   slug: string;
@@ -62,7 +61,8 @@ export function StayGuestReviewsSection({
   initialAvg: number | null;
   destinationSlug: string;
   destinationName: string;
-  neighborhoodName: string;
+  /** The allowlisted area label the detail headline prints (card-location). */
+  areaLabel: string;
   destinationTagline: string;
 }) {
   const isVi = locale === 'vi';
@@ -167,8 +167,10 @@ export function StayGuestReviewsSection({
   // not leak to unauthenticated clients. The label below is the same string the
   // "Where you'll be" heading renders, so the link can never name a place the
   // page does not.
-  const areaLabel = formatStayLocationLabel([neighborhoodName, destinationName]);
-  const areaMapsUrl = buildStayAreaMapsUrl(neighborhoodName, destinationName);
+  // The label arrives pre-allowlisted from the page (the same string the
+  // headline prints), and the Maps query is built from that same label — so the
+  // link can never name a ward or street the page does not show.
+  const areaMapsUrl = buildStayAreaMapsUrlFromLabel(areaLabel, destinationName);
 
   // Right-column summary panel — VietNomad reviews only, real data only
   // (never invented ratings; Google scores are no longer displayed).

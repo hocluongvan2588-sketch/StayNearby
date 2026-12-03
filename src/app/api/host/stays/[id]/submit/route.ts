@@ -1,5 +1,6 @@
 import { requireRole } from '@/lib/auth/session';
 import { errJson, okJson } from '@/lib/http';
+import { getServerPreferences } from '@/lib/preferences';
 import { submitHostStayForReview } from '@/modules/host';
 
 /** Host submits their draft listing for review: draft → pending_review. */
@@ -10,7 +11,9 @@ export async function POST(
   try {
     const user = await requireRole(['host', 'admin']);
     const { id } = await context.params;
-    const result = await submitHostStayForReview(user, id);
+    // The rejection copy is written for the host, so it follows their locale.
+    const { locale } = await getServerPreferences();
+    const result = await submitHostStayForReview(user, id, { locale });
     return okJson(result);
   } catch (err) {
     return errJson(err);

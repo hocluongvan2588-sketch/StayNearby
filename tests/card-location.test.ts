@@ -16,7 +16,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  buildStayAreaMapsUrl,
+  buildStayAreaMapsUrlFromLabel,
   formatCardLocation,
   type CardLocationStay,
 } from '@/lib/card-location';
@@ -231,45 +231,73 @@ describe('formatCardLocation — the broad area a card may show', () => {
  * names its own city — the raw join produced
  * "Ong Lang Coast, Phu Quoc, Phu Quoc, Vietnam" on the live Phu Quoc stay.
  */
-describe('buildStayAreaMapsUrl', () => {
+describe('buildStayAreaMapsUrlFromLabel', () => {
   const query = (url: string) => decodeURIComponent(url.split('query=')[1] ?? '');
 
-  it('does not repeat a city the neighbourhood already names', () => {
-    expect(query(buildStayAreaMapsUrl('Ong Lang Coast, Phu Quoc', 'Phu Quoc'))).toBe(
-      'Ong Lang Coast, Phu Quoc, Vietnam'
-    );
-    expect(query(buildStayAreaMapsUrl('Tây Hồ, Hà Nội', 'Hà Nội'))).toBe(
+  it('does not repeat a city the area label already names', () => {
+    expect(
+      query(buildStayAreaMapsUrlFromLabel('Ong Lang Coast, Phu Quoc', 'Phu Quoc'))
+    ).toBe('Ong Lang Coast, Phu Quoc, Vietnam');
+    expect(query(buildStayAreaMapsUrlFromLabel('Tây Hồ, Hà Nội', 'Hà Nội'))).toBe(
       'Tây Hồ, Hà Nội, Vietnam'
     );
   });
 
   it('keeps area and city when they really differ', () => {
-    expect(query(buildStayAreaMapsUrl('Thảo Điền', 'Ho Chi Minh City'))).toBe(
-      'Thảo Điền, Ho Chi Minh City, Vietnam'
+    expect(buildStayAreaMapsUrlFromLabel('Thảo Điền', 'Ho Chi Minh City')).toContain(
+      encodeURIComponent('Thảo Điền, Ho Chi Minh City, Vietnam')
     );
   });
 
-  it('falls back to the city alone with no neighbourhood on file', () => {
-    expect(query(buildStayAreaMapsUrl('', 'Da Lat'))).toBe('Da Lat, Vietnam');
-    expect(query(buildStayAreaMapsUrl(null, 'Da Lat'))).toBe('Da Lat, Vietnam');
-    expect(query(buildStayAreaMapsUrl(undefined, undefined))).toBe('Vietnam');
+  it('falls back to the city alone with no area on file', () => {
+    expect(query(buildStayAreaMapsUrlFromLabel('', 'Da Lat'))).toBe('Da Lat, Vietnam');
+    expect(query(buildStayAreaMapsUrlFromLabel(null, 'Da Lat'))).toBe('Da Lat, Vietnam');
+    expect(query(buildStayAreaMapsUrlFromLabel(undefined, undefined))).toBe('Vietnam');
   });
 
   it('searches by name, never by coordinates', () => {
-    const url = buildStayAreaMapsUrl('Ward 4 Pine Hill, Da Lat', 'Da Lat');
+    const url = buildStayAreaMapsUrlFromLabel('Tay Ho, Hanoi', 'Hanoi');
     expect(url).not.toMatch(/\d+\.\d+/); // no lat/lng pair anywhere in the URL
     expect(url.startsWith('https://www.google.com/maps/search/?api=1&query=')).toBe(true);
   });
+});
 
-  it('reveals nothing the "Where you will be" heading does not already show', () => {
-    for (const [hood, city] of [
-      ['Ward 4 Pine Hill, Da Lat', 'Da Lat'],
-      ['Ong Lang Coast, Phu Quoc', 'Phu Quoc'],
-      ['Bán đảo Sơn Trà, Đà Nẵng', 'Đà Nẵng'],
-      ['', 'Hoi An'],
-    ] as Array<[string, string]>) {
-      const heading = formatStayLocationLabel([hood, city]);
-      expect(query(buildStayAreaMapsUrl(hood, city))).toBe(`${heading}, Vietnam`);
+/**
+ * The fold: headline, reviews label and Maps link all derive from the ONE
+ * allowlisted label the card prints. Before this, the detail page rendered the
+ * raw neighbourhood — "Entire private villa in Tuyen Lam Lake Ridge, Ward 4,
+ * Da Lat" — and the Maps link carried the same ward-level string one click
+ * deeper than the allowlist allows.
+ */
+describe('one allowlisted label for card, headline, reviews and Maps', () => {
+  const query = (url: string) => decodeURIComponent(url.split('query=')[1] ?? '');
+
+  it('the Maps query for every live stay carries only what the card shows', () => {
+    for (const stay of LIVE_ADDRESSES) {
+      const label = formatCardLocation(stay, 'en');
+      const q = query(buildStayAreaMapsUrlFromLabel(label, stay.destinationNameEn));
+      // Whatever the card prints, the link prints — plus the country, nothing more.
+      expect(q).toBe(`${formatStayLocationLabel([label, stay.destinationNameEn])}, Vietnam`);
+      for (const leaked of ['Ward', 'Phường', 'Alley', 'An Thuong 29', 'Ho Tung Mau']) {
+        expect(q, `maps query leaked "${leaked}" for ${stay.slug}`).not.toContain(leaked);
+      }
     }
+  });
+
+  it('pins the folded label for the stays whose raw neighbourhood is fine-grained', () => {
+    const bySlug = new Map(LIVE_ADDRESSES.map((s) => [s.slug, s]));
+    const label = (slug: string) => formatCardLocation(bySlug.get(slug)!, 'en');
+    const maps = (slug: string) =>
+      query(buildStayAreaMapsUrlFromLabel(label(slug), bySlug.get(slug)!.destinationNameEn));
+    // An Thuong is a street in the address; the card and the link say Da Nang.
+    expect(label('my-khe-coastal-atelier-da-nang')).toBe('Da Nang');
+    expect(maps('my-khe-coastal-atelier-da-nang')).toBe('Da Nang, Vietnam');
+    // Tuyen Lam Lake Ridge, Ward 4 collapses to the city.
+    expect(maps('tuyen-lam-valley-work-villa-da-lat')).toBe('Da Lat, Vietnam');
+    // Quang An is a ward; the allowlisted area is Tay Ho.
+    expect(label('tay-ho-jade-residence-hanoi')).toBe('Tay Ho, Hanoi');
+    expect(maps('tay-ho-jade-residence-hanoi')).toBe('Tay Ho, Hanoi, Vietnam');
+    // Ong Lang Coast IS public, so it survives both card and link.
+    expect(maps('phu-quoc-emerald-bay-work-villa')).toBe('Ong Lang Coast, Phu Quoc, Vietnam');
   });
 });
