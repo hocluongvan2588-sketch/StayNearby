@@ -14,7 +14,15 @@ import { clampHostMinNights, POLICY_MIN_NIGHTS } from '@/lib/business-rules';
 import { dbQuery, dbTransaction, toNum, type DbClient } from '@/lib/db';
 import { computeWifiNext, normalizeWifiStatus, toNumOrNull } from '@/lib/wifi-status';
 import { AppError } from '@/lib/errors';
-import { syncRoomIcalFeed } from '@/lib/ical';
+import {
+  listRoomIcalFeeds,
+  removeRoomIcalFeed,
+  syncRoomIcalFeed,
+  syncRoomIcalFeeds,
+  upsertRoomIcalFeed,
+  type RoomIcalFeed,
+  type RoomIcalSyncResult,
+} from '@/lib/ical';
 import { syncHostLeadFromApplicationTx } from '@/modules/host-lead-sync';
 import { deleteStayUploadedMedia, getMediaStorageStatus } from '@/lib/storage';
 import { isGoogleMapsUrl, parseGoogleMapsCoords } from '@/lib/google-maps';
@@ -1906,16 +1914,16 @@ export async function recordWifiSpeedTest(
   });
 }
 
-export async function syncHostRoomIcal(
-  user: SessionUser,
-  roomId: string,
-  icalUrl: string
-) {
+/**
+ * Ownership gate for everything a host does to one of their rooms' calendars.
+ * Returns the stay the room belongs to, which callers log against.
+ */
+async function assertHostOwnsRoom(user: SessionUser, roomId: string): Promise<string> {
   if (!isValidUuid(roomId)) {
     throw new AppError('VALIDATION_ERROR', 'Invalid room ID.');
   }
-  const res = await dbQuery<{ host_id: string }>(
-    `SELECT s.host_id FROM stay_rooms sr JOIN stays s ON s.id = sr.stay_id WHERE sr.id = $1`,
+  const res = await dbQuery<{ id: string; host_id: string }>(
+    `SELECT s.id, s.host_id FROM stay_rooms sr JOIN stays s ON s.id = sr.stay_id WHERE sr.id = $1`,
     [roomId]
   );
   const row = res.rows[0];
@@ -1923,7 +1931,114 @@ export async function syncHostRoomIcal(
   if (row.host_id !== user.id && user.role !== 'admin') {
     throw new AppError('FORBIDDEN', 'Not your property room.');
   }
+  return String(row.id);
+}
 
+/**
+ * One line for the calendar panel: which channels answered and which did not.
+ * "partial" only when some channels still synced; if every channel failed the
+ * host gets the real reason instead of a count.
+ */
+function describeIcalSyncWarning(sync: RoomIcalSyncResult): string | null {
+  if (sync.failedFeeds === 0) return null;
+  if (sync.failedFeeds >= sync.feeds.length) {
+    const first = sync.feeds.find((f) => (f.lastStatus ?? '').startsWith('error:'));
+    return first?.lastStatus ?? 'error: no channel could be reached';
+  }
+  const failed = sync.feeds
+    .filter((f) => (f.lastStatus ?? '').startsWith('error:'))
+    .map((f) => f.label || f.url)
+    .join(', ');
+  return `partial: ${sync.failedFeeds}/${sync.feeds.length} feeds failed (${failed})`;
+}
+
+export async function listHostRoomIcalFeeds(
+  user: SessionUser,
+  roomId: string
+): Promise<RoomIcalFeed[]> {
+  await assertHostOwnsRoom(user, roomId);
+  return listRoomIcalFeeds(roomId);
+}
+
+/**
+ * Register (or re-point) one channel's calendar and sync every feed the room
+ * has, so adding Booking to a room that already imports Airbnb unions the two
+ * instead of replacing one with the other.
+ *
+ * A feed that cannot be fetched is still saved, with its own error status: the
+ * host sees which channel failed and why, the daily cron keeps retrying it, and
+ * the nights it locked last time stay locked rather than being released on a
+ * network error. The warning is returned, not thrown, so one dead channel never
+ * hides the fact that the others synced.
+ */
+export async function addHostRoomIcalFeed(
+  user: SessionUser,
+  roomId: string,
+  url: string,
+  label = ''
+): Promise<{ feed: RoomIcalFeed; sync: RoomIcalSyncResult; warning: string | null }> {
+  await assertHostOwnsRoom(user, roomId);
+  const feed = await upsertRoomIcalFeed(roomId, url, label);
+  const sync = await syncRoomIcalFeeds(roomId);
+  const synced = sync.feeds.find((f) => f.id === feed.id) ?? feed;
+  // The channel the host just added speaks first: if it failed they need to see
+  // that, even when another channel synced cleanly.
+  const warning = (synced.lastStatus ?? '').startsWith('error:')
+    ? synced.lastStatus
+    : describeIcalSyncWarning(sync);
+  return { feed: synced, sync, warning };
+}
+
+/**
+ * Stop importing a channel, then re-sync: the removed feed's locks cascade away
+ * with it and the surviving channels immediately re-claim every night they still
+ * hold, so removing Airbnb cannot free a night Booking has blocked.
+ */
+export async function removeHostRoomIcalFeed(
+  user: SessionUser,
+  feedId: string
+): Promise<{ roomId: string; sync: RoomIcalSyncResult }> {
+  if (!isValidUuid(feedId)) {
+    throw new AppError('VALIDATION_ERROR', 'Invalid iCal feed identifier.');
+  }
+  const res = await dbQuery<{ room_id: string; host_id: string }>(
+    `SELECT f.room_id, s.host_id
+     FROM stay_room_ical_feeds f
+     JOIN stay_rooms sr ON sr.id = f.room_id
+     JOIN stays s ON s.id = sr.stay_id
+     WHERE f.id = $1`,
+    [feedId]
+  );
+  const row = res.rows[0];
+  if (!row) throw new AppError('NOT_FOUND', 'iCal feed not found.');
+  if (row.host_id !== user.id && user.role !== 'admin') {
+    throw new AppError('FORBIDDEN', 'Not your property room.');
+  }
+
+  await removeRoomIcalFeed(feedId);
+  const roomId = String(row.room_id);
+  return { roomId, sync: await syncRoomIcalFeeds(roomId) };
+}
+
+/**
+ * Re-sync every feed a room already imports, without registering a new one —
+ * the "Đồng bộ lại tất cả" button, and what the daily cron calls per room.
+ */
+export async function syncHostRoomIcalFeeds(
+  user: SessionUser,
+  roomId: string
+): Promise<{ sync: RoomIcalSyncResult; warning: string | null }> {
+  await assertHostOwnsRoom(user, roomId);
+  const sync = await syncRoomIcalFeeds(roomId);
+  return { sync, warning: describeIcalSyncWarning(sync) };
+}
+
+export async function syncHostRoomIcal(
+  user: SessionUser,
+  roomId: string,
+  icalUrl: string
+) {
+  await assertHostOwnsRoom(user, roomId);
   return syncRoomIcalFeed(roomId, icalUrl);
 }
 

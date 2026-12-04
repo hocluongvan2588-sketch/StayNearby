@@ -67,7 +67,10 @@ const emptyForm = {
 export function HostLocalPlacesPanel({ stayId }: { stayId: string }) {
   const { locale } = usePreferences();
   const isVi = locale === 'vi';
-  const t = (en: string, vi: string) => (isVi ? vi : en);
+  // Every call site in this file passes (Vietnamese, English) — the helper used
+  // to declare (en, vi), which silently served English to Vietnamese hosts and
+  // Vietnamese to English ones. Pinned by tests/host-local-places-i18n.test.tsx.
+  const t = (vi: string, en: string) => (isVi ? vi : en);
 
   const [links, setLinks] = useState<Link[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);

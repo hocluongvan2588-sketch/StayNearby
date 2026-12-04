@@ -11,11 +11,13 @@ import {
   Layers,
   Loader2,
   Lock,
+  Plus,
   RefreshCw,
   Tag,
   Unlock,
+  X,
 } from 'lucide-react';
-import { clampHostMinNights } from '@/lib/business-rules';
+import { MAX_ICAL_FEEDS_PER_ROOM, clampHostMinNights } from '@/lib/business-rules';
 import { formatVndExact } from '@/lib/i18n';
 import { usePreferences } from '@/components/PreferencesProvider';
 import type { HostCalendarData } from '@/modules/host-console';
@@ -54,9 +56,10 @@ export function HostCalendarClient({
   const [minNights, setMinNights] = useState<string>('');
   const [note, setNote] = useState('');
 
-  const [icalUrlInput, setIcalUrlInput] = useState<string>(
-    initialData.rooms[0]?.icalUrl ?? ''
-  );
+  // The add-a-channel form starts empty on purpose: the feeds a room already
+  // imports are listed below it, so prefilling one would invite a duplicate.
+  const [icalUrlInput, setIcalUrlInput] = useState<string>('');
+  const [icalLabelInput, setIcalLabelInput] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -67,6 +70,7 @@ export function HostCalendarClient({
     () => data.rooms.find((r) => r.id === selectedRoomId) ?? data.rooms[0],
     [data.rooms, selectedRoomId]
   );
+  const icalFeeds = useMemo(() => selectedRoom?.icalFeeds ?? [], [selectedRoom]);
 
   const windowDates = useMemo(() => {
     const out: string[] = [];
@@ -144,8 +148,8 @@ export function HostCalendarClient({
   function handleDayClick(date: string, roomId?: string) {
     if (roomId && roomId !== selectedRoomId) {
       setSelectedRoomId(roomId);
-      const rm = data.rooms.find((r) => r.id === roomId);
-      setIcalUrlInput(rm?.icalUrl ?? '');
+      setIcalUrlInput('');
+      setIcalLabelInput('');
     }
     if (!rangeStart || (rangeStart && rangeEnd)) {
       setRangeStart(date);
@@ -208,8 +212,24 @@ export function HostCalendarClient({
     }
   }
 
-  async function handleIcalSync() {
-    if (!selectedRoom) return;
+  /** How many nights the room's imported calendars hold, and whether any failed. */
+  function describeIcalResult(json: {
+    sync?: { blockedDatesCount?: number; failedFeeds?: number; feeds?: unknown[] };
+    warning?: string | null;
+  }): string {
+    const locked = json.sync?.blockedDatesCount ?? 0;
+    const failed = json.sync?.failedFeeds ?? 0;
+    if (failed > 0) {
+      return isVi
+        ? `Đồng bộ ${locked} đêm, nhưng ${failed} lịch không tải được — xem lỗi ngay dưới link đó.`
+        : `Synced ${locked} night(s), but ${failed} calendar(s) failed — see the error under that link.`;
+    }
+    return isVi
+      ? `Đã đồng bộ ${locked} đêm đang khóa từ lịch ngoài.`
+      : `Synced ${locked} blocked night(s) from your imported calendars.`;
+  }
+
+  async function postIcal(body: Record<string, unknown>): Promise<boolean> {
     setSaving(true);
     setErrorMsg('');
     setNotice('');
@@ -217,22 +237,83 @@ export function HostCalendarClient({
       const res = await fetch('/api/host/ical', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          roomId: selectedRoom.id,
-          icalUrl: icalUrlInput.trim(),
-        }),
+        body: JSON.stringify(body),
       });
       const json = await res.json();
-      if (!json.ok) {
-        setErrorMsg(json.error?.message ?? 'iCal sync failed.');
+      if (!res.ok || !json.ok) {
+        setErrorMsg(json?.error?.message ?? 'iCal sync failed.');
+        return false;
+      }
+      setNotice(describeIcalResult(json));
+      await loadStartDate(data.startDate);
+      return true;
+    } catch {
+      setErrorMsg(isVi ? 'Không đồng bộ được lịch.' : 'Could not sync calendars.');
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Add one channel (Airbnb, Booking, …) and union it with the room's others. */
+  async function handleIcalAdd() {
+    if (!selectedRoom) return;
+    const url = icalUrlInput.trim();
+    if (!url) {
+      setErrorMsg(isVi ? 'Dán link iCal (.ics) của kênh đó trước.' : 'Paste that channel\u2019s iCal (.ics) link first.');
+      return;
+    }
+    const ok = await postIcal({
+      roomId: selectedRoom.id,
+      icalUrl: url,
+      label: icalLabelInput.trim(),
+    });
+    if (ok) {
+      setIcalUrlInput('');
+      setIcalLabelInput('');
+    }
+  }
+
+  /** Re-pull every feed this room imports. */
+  async function handleIcalSyncAll() {
+    if (!selectedRoom) return;
+    await postIcal({ roomId: selectedRoom.id });
+  }
+
+  /**
+   * Stop importing a channel. The nights it held come back unless another
+   * channel still blocks them — the server re-syncs the rest straight away.
+   */
+  async function handleIcalRemove(feedId: string) {
+    if (
+      !window.confirm(
+        isVi
+          ? 'Ngừng nhập lịch này? Các đêm chỉ lịch này khóa sẽ mở lại.'
+          : 'Stop importing this calendar? Nights only it blocked will open up.'
+      )
+    ) {
+      return;
+    }
+    setSaving(true);
+    setErrorMsg('');
+    setNotice('');
+    try {
+      const res = await fetch(`/api/host/ical?feedId=${encodeURIComponent(feedId)}`, {
+        method: 'DELETE',
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        setErrorMsg(json?.error?.message ?? 'iCal remove failed.');
         return;
       }
       setNotice(
         isVi
-          ? `Đã đồng bộ iCal (${json.sync?.blockedDatesCount ?? 0} đêm được khóa từ lịch ngoài).`
-          : `Synced iCal (${json.sync?.blockedDatesCount ?? 0} blocked date(s)).`
+          ? `Đã gỡ lịch. Còn ${json.sync?.blockedDatesCount ?? 0} đêm đang khóa từ các lịch khác.`
+          : `Calendar removed. ${json.sync?.blockedDatesCount ?? 0} night(s) still blocked by the others.`
       );
       await loadStartDate(data.startDate);
+    } catch {
+      setErrorMsg(isVi ? 'Không gỡ được lịch.' : 'Could not remove the calendar.');
     } finally {
       setSaving(false);
     }
@@ -361,8 +442,8 @@ export function HostCalendarClient({
             onChange={(e) => {
               const id = e.target.value;
               setSelectedRoomId(id);
-              const rm = data.rooms.find((r) => r.id === id);
-              setIcalUrlInput(rm?.icalUrl ?? '');
+              setIcalUrlInput('');
+              setIcalLabelInput('');
             }}
             className="rounded-lg border border-[#E5DFD3] bg-[#FAF8F3] px-3 py-1.5 text-xs font-semibold text-[#17221E] outline-none focus:border-[#164E3F]"
           >
@@ -763,34 +844,136 @@ export function HostCalendarClient({
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block font-semibold text-[#17221E]">
-                  {isVi ? 'Nhập link iCal ngoài' : 'Import external iCal URL'}
+              <div className="space-y-2">
+                <label className="block font-semibold text-[#17221E]">
+                  {isVi
+                    ? 'Nhập lịch từ kênh khác (iCal)'
+                    : 'Import calendars from other channels (iCal)'}
                 </label>
-                <input
-                  type="url"
-                  value={icalUrlInput}
-                  onChange={(e) => setIcalUrlInput(e.target.value)}
-                  placeholder="https://www.airbnb.com/calendar/ical/..."
-                  className="w-full rounded-lg border border-[#E5DFD3] bg-[#FAF8F3] px-3 py-2 outline-none focus:border-[#164E3F]"
-                />
-                {selectedRoom.icalLastSyncedAt && (
-                  <p className="mt-1 text-[11px] text-[#53635D]">
-                    {isVi ? 'Đồng bộ lần cuối:' : 'Last synced:'}{' '}
-                    {selectedRoom.icalLastSyncedAt.slice(0, 16).replace('T', ' ')}
+                {/* The question every host on two channels asks, answered where
+                    they are asking it: one feed per channel, unless they have
+                    already cross-synced the channels inside Airbnb/Booking. */}
+                <p className="text-[11px] leading-relaxed text-[#53635D]">
+                  {isVi
+                    ? 'Mỗi kênh một link: Airbnb và Booking.com chỉ xuất lịch của riêng họ, nên phòng đăng cả hai thì nhập cả hai để không bị trùng khách. Nếu bạn đã đồng bộ chéo hai kênh ngay trong Airbnb/Booking thì một link là đủ.'
+                    : 'One link per channel: Airbnb and Booking.com each export only their own nights, so a room listed on both needs both feeds to avoid double bookings. If you already cross-sync the two inside Airbnb/Booking, one link is enough.'}
+                </p>
+
+                {icalFeeds.length > 0 && (
+                  <ul className="space-y-2">
+                    {icalFeeds.map((feed) => {
+                      const failed = (feed.lastStatus ?? '').startsWith('error:');
+                      return (
+                        <li
+                          key={feed.id}
+                          className="rounded-lg border border-[#E5DFD3] bg-[#FAF8F3] p-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-[#17221E]">
+                                {feed.label || (isVi ? 'Lịch ngoài' : 'External calendar')}
+                              </p>
+                              <p
+                                className="truncate font-mono text-[11px] text-[#53635D]"
+                                title={feed.url}
+                              >
+                                {feed.url}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-[#53635D]">
+                                {feed.lastSyncedAt
+                                  ? `${isVi ? 'Đồng bộ lần cuối:' : 'Last synced:'} ${feed.lastSyncedAt
+                                      .slice(0, 16)
+                                      .replace('T', ' ')}`
+                                  : isVi
+                                    ? 'Chưa đồng bộ'
+                                    : 'Not synced yet'}
+                                {!failed &&
+                                  ` · ${feed.blockedCount} ${
+                                    isVi ? 'đêm đang khóa' : 'nights blocked'
+                                  }`}
+                              </p>
+                              {failed && (
+                                <p className="mt-0.5 text-[11px] font-medium text-[#B42318]">
+                                  {isVi
+                                    ? `Không tải được (${(feed.lastStatus ?? '').replace(
+                                        'error: ',
+                                        ''
+                                      )}) — các đêm lịch này khóa vẫn được giữ nguyên.`
+                                    : `Could not fetch (${(feed.lastStatus ?? '').replace(
+                                        'error: ',
+                                        ''
+                                      )}) — the nights it locked are kept.`}
+                                </p>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => handleIcalRemove(feed.id)}
+                              aria-label={
+                                isVi ? 'Gỡ lịch này' : 'Remove this calendar'
+                              }
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E5DFD3] bg-white px-2 py-1 text-[11px] font-semibold text-[#B42318] hover:bg-[#FBF0EE] disabled:opacity-60"
+                            >
+                              <X className="h-3 w-3" />
+                              {isVi ? 'Gỡ' : 'Remove'}
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+
+                {icalFeeds.length < MAX_ICAL_FEEDS_PER_ROOM ? (
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      value={icalLabelInput}
+                      onChange={(e) => setIcalLabelInput(e.target.value)}
+                      maxLength={60}
+                      placeholder={
+                        isVi ? 'Tên kênh (Airbnb, Booking.com…)' : 'Channel name (Airbnb, Booking.com…)'
+                      }
+                      className="w-full rounded-lg border border-[#E5DFD3] bg-[#FAF8F3] px-3 py-2 text-xs outline-none focus:border-[#164E3F]"
+                    />
+                    <input
+                      type="url"
+                      value={icalUrlInput}
+                      onChange={(e) => setIcalUrlInput(e.target.value)}
+                      placeholder="https://www.airbnb.com/calendar/ical/..."
+                      className="w-full rounded-lg border border-[#E5DFD3] bg-[#FAF8F3] px-3 py-2 outline-none focus:border-[#164E3F]"
+                    />
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleIcalAdd}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#164E3F] bg-white px-3 py-2 font-semibold text-[#164E3F] hover:bg-[#E7F1EC] disabled:opacity-60"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {isVi ? 'Thêm lịch & đồng bộ' : 'Add calendar & sync'}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-[#53635D]">
+                    {isVi
+                      ? `Đã đạt tối đa ${MAX_ICAL_FEEDS_PER_ROOM} lịch cho một phòng.`
+                      : `Up to ${MAX_ICAL_FEEDS_PER_ROOM} calendars per room.`}
                   </p>
                 )}
-              </div>
 
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleIcalSync}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#164E3F] bg-white px-3 py-2 font-semibold text-[#164E3F] hover:bg-[#E7F1EC] disabled:opacity-60"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                {isVi ? 'Lưu & Đồng bộ ngay' : 'Save & Sync iCal now'}
-              </button>
+                {icalFeeds.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleIcalSyncAll}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E5DFD3] bg-white px-3 py-2 font-semibold text-[#17221E] hover:bg-[#FAF8F3] disabled:opacity-60"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    {isVi ? 'Đồng bộ lại tất cả lịch' : 'Re-sync all calendars'}
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </aside>

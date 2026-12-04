@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SessionUser } from '@/lib/auth/session';
 import { addDaysIso, getTodayIsoVietnam } from '@/lib/dates';
 import { closeDb, dbQuery, ensureDbReady } from '@/lib/db';
@@ -285,6 +285,27 @@ describe('Admin operations: exception queue', () => {
     await dbQuery('UPDATE bookings SET host_checkin_confirmed_at = NOW() WHERE id = $1', [booking.id]);
     data = await getAdminOperationsData(adminActor);
     expect(data.items.some((i) => i.bookingId === booking.id)).toBe(false);
+  });
+
+  it('keeps a Vietnam-tomorrow arrival in the queue late in the UTC day', async () => {
+    // 20:00 UTC is 03:00 the next day in Vietnam, so the arrival the ops team
+    // is preparing for sits two UTC days ahead of `now`. The window used to be
+    // cut at `now + 24h` in UTC, which dropped exactly those items during
+    // 00:00-07:00 Vietnam time — the hours the queue is read for the day ahead.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-04T20:00:00.000Z'));
+    try {
+      expect(getTodayIsoVietnam()).toBe('2026-12-05');
+      const arrival = addDaysIso(getTodayIsoVietnam(), 1);
+      expect(arrival).toBe('2026-12-06');
+      const booking = await makeBooking({ checkIn: arrival, checkOut: addDaysIso(arrival, 7) });
+      const data = await getAdminOperationsData(adminActor);
+      const item = data.items.find((i) => i.bookingId === booking.id);
+      expect(item?.category).toBe('host_unresponsive');
+      expect(item?.severity).toBe('high');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('asks for verification when only one side confirmed the stay', async () => {
