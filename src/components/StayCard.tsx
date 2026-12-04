@@ -36,8 +36,9 @@ import { useAuthedAction } from './AuthProvider';
  *    only, verify shield only when the platform verified the connection;
  *  - top-right — the save heart, the only control over the image;
  *  - bottom-left — the curated deal, compact "−39%" while the card is narrow
- *    and "Giảm 39%" from 19rem, because the dots own bottom-centre and a full
- *    label would sit on them at rail width;
+ *    and "Giảm 39%" from 16rem, because the dots own bottom-centre (measured:
+ *    the worded badge is ~78px from the left edge, six dots occupy the centre
+ *    ±38px, so they clear each other from ~252px of card width);
  *  - bottom-centre — the carousel dots.
  *
  * Body, four rows:
@@ -46,35 +47,38 @@ import { useAuthedAction } from './AuthProvider';
  *    allowlisted area, never the ward or street) plus the readiness chip;
  *  - row 3 — what the place is and whether work is set up for: type · capacity
  *    always, the sleeping configuration (bedrooms when a host declares them,
- *    bed count otherwise) and the work-setup icons from 17rem, floor area when
- *    declared and the work-ready verdict from 23rem. Every value is declared
- *    data or nothing;
+ *    bed count otherwise) and the work-setup icons from 17rem, the work-ready
+ *    verdict from 23rem. Every value is declared data or nothing;
  *  - row 4 — price and rating star on ONE row, and the price never without its
  *    basis: this product sells weeks and months, so a bare total on a narrow
  *    card reads as a nightly rate. The basis shortens ("/7 đêm") instead of
- *    vanishing; the monthly total returns at 23rem and truncates rather than
- *    pushing the star off the row.
+ *    vanishing; the monthly total returns at 24rem, the first width where this
+ *    row provably fits.
  *
  * The star shows exactly the number the `rating_desc` sort ranks on: VietNomad
  * guest reviews first, the Google score as a labelled fallback, never a default
  * for a stay with no reviews.
  *
- * Width is the CARD's own (container queries, not the viewport), and the two
- * thresholds are measured against the surfaces that actually render this card,
- * not guessed:
+ * WIDTH BUDGET. Width is the CARD's own (container queries, not the viewport).
+ * Every threshold below was measured from real font metrics — Plus Jakarta Sans
+ * (the family globals.css asks for) and DejaVu Sans as the widest fallback,
+ * since the app currently loads no webfont and renders in the visitor's system
+ * face. Card widths come from the surfaces that actually render this card:
  *   ~158-182px  phone rail (w-[44%] of a px-4 container)      -> tier A
  *   ~231px      tablet rail (md:w-[31%])                       -> tier A
- *   ~286-287px  desktop rail (lg:w-[23%]) and the 4-column
- *               destination grid                               -> tier B (17rem)
+ *   ~286-287px  desktop rail (lg:w-[23%]), 4-column grid       -> tier B (17rem)
  *   ~344px      2-column grid at md                            -> tier B
  *   ~384-392px  3-column home/destination grid at lg           -> tier C (23rem)
- * Tier A carries title, area, type · capacity, price + compact basis + star.
- * Tier B adds the readiness chip, the sleeping configuration, the work-setup
- * icons, the review count, the wider basis and the 16px price — 287px holds
- * those with ~50px to spare, while 231px does not, which is where the line
- * sits. Tier C adds the floor area, the work-ready verdict and the monthly
- * total. Amenities beyond the work setup, cancellation terms and the payment
- * split are detail-page material.
+ * What each row costs at its fullest, and what is left on a 384px card:
+ *   row 2  area + readiness chip        288px Jakarta / 311px DejaVu  ->  73px
+ *   row 3  type·capacity·beds·icons·chip 357px Jakarta / 366px DejaVu ->  18px
+ *   row 4  price+basis+monthly+star+count 367px Jakarta / 371px DejaVu -> 13px
+ * The card is FULL. That is why floor area (m²) is detail-page material, why
+ * the nearest-coworking distance (~112px) and the longer-stay saving (~46px)
+ * live on the detail page and the booking widget rather than here, and why any
+ * future fact has to pay for itself by removing one. Amenities beyond the work
+ * setup, cancellation terms and the payment split are detail-page material too.
+ 
  */
 
 /** "05/12" in Vietnamese, "Dec 5" in English — the readiness line stays short. */
@@ -176,10 +180,11 @@ export function StayCard({
       : stay.bedsCount > 0
         ? formatCountNoun(stay.bedsCount, 'bed', 'beds', 'giường', locale)
         : '';
-  // Floor area is the same rule: it renders when it is declared, and today no
-  // listing declares it, so the card stays quiet rather than estimating.
-  const areaSizeLabel =
-    stay.areaSqm !== null && stay.areaSqm > 0 ? `${stay.areaSqm} m²` : '';
+  // Floor area is deliberately NOT on the card. Measured in the real font
+  // metrics it costs ~51px that row 3 does not have (see the width budget in
+  // the header comment), none of Airbnb/Booking/Trip put m² on a card, and the
+  // detail page already prints it (`page.tsx` overview stats) next to the
+  // bedroom count. Hosts can now declare it — it belongs there, not here.
   // The work setup: only the pieces this listing really has, each with its own
   // accessible name — an icon row that says nothing to a screen reader is
   // decoration, and decoration is not allowed on a card.
@@ -324,20 +329,30 @@ export function StayCard({
         {/* Bottom-left: the curated promotion, back in the doctrine's position.
             It shares the bottom edge with the carousel dots at bottom-centre,
             so it earns its room by shrinking to "−39%" while the card is narrow
-            and only spelling out "Giảm 39%" from 19rem of CARD width: at rail
-            width (~165px) a full label would land on top of the dots. Only a
-            real discount against a valid reference ever gets here — never the
+            and spelling out "Giảm 39%" from 16rem of CARD width. That number is
+            measured, not guessed, on the widest face a guest can have (the app
+            ships no webfont, so DejaVu Sans Bold is the bound — Plus Jakarta
+            Sans is 6-12% narrower): the small badge ends 87.8px from the card's
+            left edge and six dots (the widest live gallery) start at W/2-38px,
+            so the two clear each other from 251.7px. 16rem = 256px is the first
+            step above it; a phone rail (158-182px) and a tablet rail (231px)
+            stay on "−39%" because there is physically no room, and every desktop
+            surface (286-287px rail, 286-392px grids) gets the words with ~17px
+            of air. The badge only grows to 12px + px-2.5 from 19rem, because
+            that bigger box ends at 97.5px and would need W >= 270.9px — moving
+            the size step down to 16rem would put it on the dots. Only a real
+            discount against a valid reference ever gets here — never the
             ordinary week-vs-month price step posed as a markdown. */}
         {(dealPct !== null || dealWordLabel) && (
           <span
             className={`pointer-events-none absolute bottom-2.5 left-2.5 inline-flex items-center rounded-full bg-[#C25E28] px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm @min-[19rem]:px-2.5 @min-[19rem]:py-1 @min-[19rem]:text-xs ${
-              dealPct === null ? 'hidden @min-[19rem]:inline-flex' : ''
+              dealPct === null ? 'hidden @min-[16rem]:inline-flex' : ''
             }`}
           >
             {dealPct !== null && (
               <>
-                <span className="@min-[19rem]:hidden">−{dealPct}%</span>
-                <span className="hidden @min-[19rem]:inline">
+                <span className="@min-[16rem]:hidden">−{dealPct}%</span>
+                <span className="hidden @min-[16rem]:inline">
                   {isVi ? `Giảm ${dealPct}%` : `Save ${dealPct}%`}
                 </span>
               </>
@@ -407,28 +422,25 @@ export function StayCard({
 
         {/* Row 3 — the facts that decide "does this fit me and my work": what
             the place is, how many it sleeps, and which work setup it really
-            has. Type and capacity are always on; bedrooms and the setup icons
-            return at 17rem, the floor area and the work-ready verdict at 23rem.
+            has. Type and capacity are always on; the sleeping configuration and
+            the setup icons return at 17rem, the work-ready verdict at 23rem.
+            Gaps are tightened to gap-x-1 / px-1.5 on purpose: measured in the
+            widest fallback font this row needs ~366px of the ~384px a desktop
+            grid card has, so every pixel here is spoken for.
             Every value is declared data or nothing — no invented counts, no
             icon for an amenity this stay does not have. */}
-        <p className="flex min-w-0 items-center gap-x-1.5 text-[12px] leading-tight text-[#53635D] @min-[17rem]:text-[13px]">
+        <p className="flex min-w-0 items-center gap-x-1 text-[12px] leading-tight text-[#53635D] @min-[17rem]:text-[13px]">
           <span className="min-w-0 truncate">
             {[typeLabel, guestsLabel].filter(Boolean).join(' · ')}
           </span>
           {sleepLabel && (
-            <span className="hidden shrink-0 items-center gap-1 @min-[17rem]:inline-flex">
+            <span className="hidden shrink-0 items-center gap-0.5 @min-[17rem]:inline-flex">
               <span aria-hidden="true">·</span>
               {sleepLabel}
             </span>
           )}
-          {areaSizeLabel && (
-            <span className="hidden shrink-0 items-center gap-x-1.5 @min-[23rem]:inline-flex">
-              <span aria-hidden="true">·</span>
-              {areaSizeLabel}
-            </span>
-          )}
           {workSignals.length > 0 && (
-            <span className="hidden shrink-0 items-center gap-1 @min-[17rem]:inline-flex">
+            <span className="hidden shrink-0 items-center gap-0.5 @min-[17rem]:inline-flex">
               <span aria-hidden="true">·</span>
               {workSignals.map(({ Icon, vi, en }) => (
                 <Icon
@@ -441,7 +453,7 @@ export function StayCard({
             </span>
           )}
           {workReadyLabel && (
-            <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[#F2EDE3] px-2 py-0.5 text-[11px] font-medium leading-none text-[#164E3F] @min-[23rem]:inline-flex">
+            <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[#F2EDE3] px-1.5 py-0.5 text-[11px] font-medium leading-none text-[#164E3F] @min-[23rem]:inline-flex">
               <Briefcase className="h-3 w-3 shrink-0" />
               {workReadyLabel}
             </span>
@@ -453,8 +465,9 @@ export function StayCard({
             a weekly and monthly product, so a bare "4.928.000 ₫" on a rail card
             reads as a nightly rate and misleads. Below 17rem the basis shortens
             to "/7 đêm" and the type drops a point instead of disappearing; the
-            monthly total returns at 23rem and truncates rather than pushing the
-            star off the row. The deal percentage lives over the photo, so the
+            monthly total returns at 24rem — measured, not rounded down: this
+            row needs ~371px in the widest fallback font, so at 23rem (368px) it
+            used to eat its own basis. 24rem is the first width where it fits. The deal percentage lives over the photo, so the
             ordinary week-vs-month step can never pose as a discount here. */}
         <div className="mt-auto flex items-baseline justify-between gap-1.5 overflow-hidden pt-0.5">
           <p className="flex min-w-0 items-baseline gap-x-1">
@@ -474,12 +487,12 @@ export function StayCard({
               </>
             )}
             {stay.monthDisplayVnd > 0 && (
-              <span className="hidden min-w-0 items-baseline gap-x-1.5 text-[12px] leading-tight text-[#53635D] @min-[23rem]:flex">
-                <span aria-hidden="true" className="shrink-0">
-                  ·
-                </span>
-                <span className="truncate">
-                  {formatMoney(stay.monthDisplayVnd)} {isVi ? '/ 30 đêm' : '/ 30 nights'}
+              <span className="hidden min-w-0 items-baseline gap-x-1 text-[12px] leading-tight text-[#53635D] @min-[24rem]:flex">
+                {/* min-w-0 on the flex item too, or a long total (a 12-digit VND
+                    month) refuses to shrink and overflows the card instead of
+                    ellipsising — the whole reason this tier is measured. */}
+                <span className="min-w-0 truncate">
+                  {formatMoney(stay.monthDisplayVnd)} {isVi ? '/30 đêm' : '/30 nights'}
                 </span>
               </span>
             )}

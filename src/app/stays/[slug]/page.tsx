@@ -13,7 +13,11 @@ import {
 } from '@/lib/i18n';
 import { formatCardLocation } from '@/lib/card-location';
 import { getServerPreferences } from '@/lib/preferences';
-import { getStayDetailBySlug, getUpcomingEventsForDestination } from '@/modules/catalog';
+import {
+  getStayDetailBySlug,
+  getUpcomingEventsForDestination,
+  pickNearestCoworking,
+} from '@/modules/catalog';
 import { getPublishedCmsBySlug } from '@/modules/cms';
 import { getStayServicesForPublic } from '@/modules/stay-extras';
 import { EventCard } from '@/components/events/EventCard';
@@ -144,6 +148,11 @@ export default async function StayDetailPage({
   // will be", the Maps link, the neighbourhood explorer copy) derives from this
   // one label, so the page cannot name a place the card withholds.
   const areaLabel = formatCardLocation(stay, prefs.locale);
+  // The workspace section names the NEAREST coworking spot, so it goes through
+  // the same resolver the card uses: the host's JSON array is not sorted by
+  // distance, and picking its first element would name one place while printing
+  // another's distance.
+  const nearestCoworking = pickNearestCoworking(stay.nearbyCoworking);
 
   const roomPhotos = stay.rooms
     .filter((rm) => Boolean(rm.roomImage))
@@ -369,6 +378,7 @@ export default async function StayDetailPage({
               wifiGuestReviewCount={stay.wifiGuestReviewCount}
               wifiGuestRecentBookingCount={stay.wifiGuestRecentBookingCount}
               wifiVerifiedByGuests={stay.wifiVerifiedByGuests}
+              nearestCoworking={nearestCoworking}
               locale={prefs.locale}
             />
 

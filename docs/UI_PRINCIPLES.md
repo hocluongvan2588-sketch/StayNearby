@@ -106,8 +106,16 @@ number.
   - top-right — favorite button (the only interactive overlay).
   - bottom-left — deal badge, only with a real discount vs a valid reference.
     It stays bottom-left: when the bottom-centre dots collide at rail width the
-    fix is to **shorten the label** (`−39%` narrow → `Giảm 39%` from `19rem`),
-    never to relocate the badge or stack it under the Wi-Fi one.
+    fix is to **shorten the label** (`−39%` narrow → `Giảm 39%` from `16rem`),
+    never to relocate the badge or stack it under the Wi-Fi one. Both numbers are
+    measured against the widest face a guest can have (the app ships no webfont,
+    so DejaVu Sans Bold is the bound): the small badge — 11px semibold + `px-2`
+    — ends 87.8px from the card's left edge, six dots (the widest live gallery)
+    start at `W/2 − 38px`, so the two clear each other from 251.7px and `16rem`
+    (256px) is the first step above it. The badge then grows to 12px + `px-2.5`
+    at `19rem` only, because that bigger box ends at 97.5px and needs
+    `W ≥ 270.9px`. The narrowest surface that actually reaches `16rem` is the
+    286-287px desktop rail, which leaves ~17px of air.
   - bottom-center — gallery navigation dots (when the card has a gallery).
 - Body, four rows — nothing else, no hairline rules, no furniture:
   1. **title** (host's own title, prominent, one clamped line);
@@ -117,10 +125,12 @@ number.
      configuration (`2 PN` when bedrooms are declared, `2 giường` from
      `beds_count` otherwise — production fills beds on 11/11 live stays and
      bedrooms on 0/11) and the icons for work amenities the stay really declares
-     from `17rem`; floor area (`78 m²`, declared-only) and the work-ready verdict
-     chip from `23rem`. Declared data or nothing: never an invented count, never
-     an icon for a missing amenity. Beyond the work setup, amenities belong to
-     the detail page.
+     from `17rem` and the work-ready verdict chip from `23rem`. Declared data or
+     nothing: never an invented count, never an icon for a missing amenity.
+     **Floor area is not a card fact**: row 3 already measures 357px (Jakarta) /
+     366px (DejaVu) on a 384px surface, no competitor prints m² on a search
+     result, and the detail page shows the declared area per room — so `78 m²`
+     stays there. Beyond the work setup, amenities belong to the detail page.
   4. **price + rating star on ONE non-wrapping row.**
 - Never repeat the Wi-Fi speed below the image (the badge owns it).
 - Price: total stay cost from the pricing engine (fees included). With dates
@@ -128,8 +138,9 @@ number.
   Labels are always "N đêm / N nights" — never "1 tháng" for a 30-night tier.
   **The basis is content, never droppable**: below `17rem` the label shortens to
   `/7 đêm`, it does not disappear (a bare total reads as a nightly rate). The
-  30-night total appears from `23rem` and truncates rather than pushing the star
-  off the row. No payment-split lines on cards (split belongs to detail +
+  30-night total appears from `24rem` and truncates rather than pushing the star
+  off the row — at `23rem` (368px) the row measures 371px on the DejaVu bound
+  and ate its own `/30 đêm` basis, which is the one thing this rule forbids. No payment-split lines on cards (split belongs to detail +
   checkout).
 - Ratings: internal VietNomad guest reviews first; Google only as fallback and
   always labelled "Google". Never render a default score for a listing with no
@@ -146,16 +157,26 @@ number.
   | tablet rail (`md:w-[31%]`) | ~231px | A |
   | desktop rail (`lg:w-[23%]`) and 4-column destination grid | ~286-287px | B — `17rem` |
   | 2-column grid at `md` | ~344px | B |
-  | 3-column home/destination grid at `lg` | ~384-392px | C — `23rem` |
+  | 3-column home/destination grid at `lg` | ~384-392px | C — `23rem` + `24rem` |
 
   Tier A: title, area, type · capacity, price + compact basis, star. Tier B adds
   the readiness chip, sleeping configuration, work icons, review count, the wide
   basis and the 16px price (287px holds that with ~50px spare; 231px does not —
-  that is why the line sits at `17rem` and not lower). Tier C adds floor area,
-  the work-ready verdict and the monthly total. The deal badge keeps its own
-  `19rem` line because what it has to clear is the carousel dots, not the text.
-  Re-measure these numbers whenever the rail percentages or the grid columns
-  change, or the tiers silently stop matching the surfaces.
+  that is why the line sits at `17rem` and not lower). Tier C adds the work-ready
+  verdict at `23rem` and the monthly total at `24rem`. The deal badge keeps its
+  own lines (`16rem` spelling, `19rem` size) because what it has to clear is the
+  carousel dots, not the text. Re-measure these numbers whenever the rail
+  percentages or the grid columns change, or the tiers silently stop matching the
+  surfaces.
+
+  **The card is full — the width budget of the widest surface (384px), measured
+  on both faces:** row 2 `288px / 311px`, row 3 `357px / 366px`, row 4
+  `367px / 371px`. That is why the two facts the pricing engine and the host
+  forms already produce are *not* card facts: `% tiết kiệm` costs 42-67px and
+  `Coworking 2,3 km` costs 102-119px, and neither fits in the 13-18px of air
+  left. They are printed where a sentence can carry their basis instead — the
+  saving under the price on the detail page, the nearest coworking distance in
+  its workspace section.
 
 
 

@@ -14,23 +14,23 @@
  *    bottom-left (the positions docs/UI_PRINCIPLES.md mandates), heart
  *    top-right as the only control, carousel dots bottom-centre. The deal badge
  *    carries the compact "−33%" while the card is narrow and spells out
- *    "Giảm 33%" from 19rem, because a full label would land on the dots at rail
+ *    "Giảm 33%" from 16rem, because a full label would land on the dots at rail
  *    width (~165px);
  *  - row 1: the host's own title, one line;
  *  - row 2: the card-safe area (`formatCardLocation`, never the ward or street)
  *    plus the readiness chip;
  *  - row 3: type · capacity always, bedrooms and the real work-setup icons from
- *    17rem, floor area and the work-ready verdict from 23rem — declared data or
+ *    17rem and the work-ready verdict from 23rem — declared data or
  *    nothing, never an invented count or an icon for a missing amenity;
  *  - row 4: price and rating star on ONE row that cannot wrap, the price always
  *    with its basis ("/7 đêm" narrow, "/ 7 đêm" wide), the monthly total from
- *    23rem truncating rather than pushing the star off the row, and no deal
+ *    24rem truncating rather than pushing the star off the row, and no deal
  *    percentage in it;
  *  - thresholds are the CARD's own width, measured on the real surfaces: phone
  *    rails ~158-182px and tablet rails ~231px stay on the compact tier, desktop
  *    rails and the 4-column grid ~286-287px take the 17rem tier, and the
- *    3-column grid at ~384-392px takes the 23rem one. The deal badge keeps its
- *    own 19rem line because its constraint is the carousel dots, not the text;
+ *    3-column grid at ~384-392px takes the 24rem one. The deal badge keeps its
+ *    own 16rem line because its constraint is the carousel dots, not the text;
 
  *  - the rail keeps two full cards plus a sliver of the third on mobile
  *    (w-[44%] items in a gap-3 scroller), which is the invitation to scroll.
@@ -200,18 +200,18 @@ describe('StayCard photo — square, rounded, badged in the doctrine positions',
     expect(p.querySelector('div[class*="flex-col"]')).toBeNull();
 
     // The overlap defence itself: compact "−33%" while narrow, the worded label
-    // only from 19rem of CARD width.
+    // only from 16rem of CARD width.
     const compact = Array.from(deal!.querySelectorAll('span')).find(
       (el) => el.textContent === '−33%'
     ) as HTMLElement | undefined;
     expect(compact, 'compact deal label missing').toBeTruthy();
-    expect(compact!.className).toContain('@min-[19rem]:hidden');
+    expect(compact!.className).toContain('@min-[16rem]:hidden');
     const worded = Array.from(deal!.querySelectorAll('span')).find((el) =>
       el.textContent?.includes('Giảm 33%')
     ) as HTMLElement | undefined;
     expect(worded, 'worded deal label missing').toBeTruthy();
     expect(worded!.className).toContain('hidden');
-    expect(worded!.className).toContain('@min-[19rem]:inline');
+    expect(worded!.className).toContain('@min-[16rem]:inline');
 
     // The dots keep bottom-centre, the heart is the only control, no arrows.
     expect(p.querySelector('[class*="bottom-2.5"][class*="left-1/2"]')).toBeTruthy();
@@ -332,7 +332,7 @@ describe('StayCard body — four rows', () => {
     expect(lead.className).not.toContain('hidden');
   });
 
-  it('row 3 adds the sleeping configuration, floor area and the real work setup', () => {
+  it('row 3 adds the sleeping configuration and the real work setup', () => {
     render(<StayCard stay={makeStay()} isAuthenticated />);
     const facts = row3();
     // Bedrooms win when the host declared them…
@@ -343,11 +343,10 @@ describe('StayCard body — four rows', () => {
     expect(bedrooms!.className).toContain('hidden');
     expect(bedrooms!.className).toContain('@min-[17rem]:inline-flex');
 
-    const area = Array.from(facts.querySelectorAll('span')).find((el) =>
-      el.textContent?.includes('78 m²')
-    ) as HTMLElement | undefined;
-    expect(area).toBeTruthy();
-    expect(area!.className).toContain('@min-[23rem]:inline-flex');
+    // Floor area is NOT on the card: the measured budget says row 3 needs
+    // 366-383px on a 384px surface already, and no competitor prints m² on a
+    // search result — it belongs to the detail page, which still shows it.
+    expect(facts.textContent).not.toContain('m²');
 
     // Only what this stay really has: the fixture declares an ergonomic chair
     // and no monitor, no booth — so exactly one icon, and it is named.
@@ -438,14 +437,14 @@ describe('StayCard body — four rows', () => {
     expect(row.className).toContain('flex');
     expect(row.className).toContain('justify-between');
     expect(row.className).toContain('items-baseline');
-    // The monthly total returns last, at 23rem, and truncates rather than
+    // The monthly total returns last, at 24rem, and truncates rather than
     // pushing the star off the row.
     const month = Array.from(row.querySelectorAll('span')).find((el) =>
       el.textContent?.includes('27.888.000 ₫')
     ) as HTMLElement | undefined;
     expect(month, 'monthly total missing').toBeTruthy();
     expect(month!.className).toContain('hidden');
-    expect(month!.className).toContain('@min-[23rem]:flex');
+    expect(month!.className).toContain('@min-[24rem]:flex');
     expect(month!.className).toContain('min-w-0');
     expect(month!.querySelector('[class*="truncate"]')).toBeTruthy();
     // The star holds the right end and never shrinks away.

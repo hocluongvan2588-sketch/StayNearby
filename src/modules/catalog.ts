@@ -24,6 +24,34 @@ import { getPlatformFeeConfig, type PlatformFeeConfig } from '@/modules/platform
 import { getLocalDiscoveryConfig } from '@/modules/platform-settings';
 import { rankStayPlaces } from '@/lib/discovery-ranking';
 
+/**
+ * The nearest coworking spot of a stay, or null when the host declared none.
+ *
+ * "Nearest" has to actually mean nearest: `stays.nearby_coworking` is a
+ * host-ordered JSON array, and the demo data lists a 0.4 km spot before a
+ * 0.3 km one. Taking the first element — which is what this used to do — named
+ * one place while printing another's distance, which is exactly the kind of
+ * quiet lie docs/UI_PRINCIPLES.md forbids. Spots without a usable distance keep
+ * their host order and sort last; a 0 km spot is on-site and therefore nearest.
+ */
+export function pickNearestCoworking(
+  spots: CoworkingSpot[] | null | undefined
+): CoworkingSpot | null {
+  const list = (spots ?? []).filter(
+    (spot): spot is CoworkingSpot => Boolean(spot) && typeof spot === 'object'
+  );
+  if (list.length === 0) return null;
+  const measured = list.filter(
+    (spot) => typeof spot.distanceKm === 'number' && Number.isFinite(spot.distanceKm)
+  );
+  if (measured.length === 0) return list[0];
+  const nearest = measured.reduce((best, spot) =>
+    spot.distanceKm < best.distanceKm ? spot : best
+  );
+  // Ties (two spots at the same distance, e.g. both on-site) keep host order.
+  return list.find((spot) => spot === nearest) ?? nearest;
+}
+
 export interface CoworkingSpot {
   name: string;
   distanceKm: number;
@@ -486,7 +514,7 @@ function mapStayRowToCard(
     areaSqm: toNullablePositiveInt(row.room_area_sqm) ?? toNullablePositiveInt(row.area_sqm),
     bedsCount: toNum(row.beds_count, 1),
     maxGuests: toNum(row.max_guests, 2),
-    nearestCoworking: coworking[0] ?? null,
+    nearestCoworking: pickNearestCoworking(coworking),
     lifestyleSlugs,
     weekDisplayVnd: q7.guestTotalVnd,
     monthDisplayVnd: q30.guestTotalVnd,
