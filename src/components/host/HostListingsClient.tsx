@@ -79,6 +79,46 @@ export function HostListingsClient({
     }
   }
 
+  /**
+   * Permanent delete, so the confirmation says what goes with the listing and
+   * what stops it: rooms, photos, packages and iCal feeds die with the stay,
+   * while any booking ever taken turns the stay into a financial record the
+   * server refuses to delete (it answers with a sentence, shown as-is).
+   */
+  async function deleteStay(stay: HostStaySummary) {
+    const title = isVi ? stay.titleVi : stay.titleEn;
+    const sure = window.confirm(
+      isVi
+        ? `Xoá vĩnh viễn "${title}"? Toàn bộ phòng, ảnh, gói giá và lịch iCal bên trong sẽ xoá theo, không khôi phục được. Chỗ ở đã có đơn đặt phòng thì không xoá được — hãy dùng nút tạm ẩn.`
+        : `Permanently delete "${title}"? Every room, photo, price package and iCal feed inside it goes with it and cannot be restored. A listing with bookings cannot be deleted — use pause instead.`
+    );
+    if (!sure) return;
+    setBusyId(stay.id);
+    setErrorMsg('');
+    setNotice('');
+    try {
+      const res = await fetch(`/api/host/stays/${stay.id}`, { method: 'DELETE' });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        setErrorMsg(
+          json?.error?.message ??
+            (isVi ? 'Không xoá được chỗ ở này.' : 'Could not delete this listing.')
+        );
+        return;
+      }
+      setStays((prev) => prev.filter((s) => s.id !== stay.id));
+      setNotice(
+        isVi
+          ? `Đã xoá "${title}" khỏi tài khoản của bạn.`
+          : `"${title}" was deleted from your account.`
+      );
+    } catch {
+      setErrorMsg(isVi ? 'Không xoá được chỗ ở này.' : 'Could not delete this listing.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
   async function deleteDraft(id: string) {
     setBusyId(id);
     try {
@@ -347,6 +387,16 @@ export function HostListingsClient({
                       >
                         <ExternalLink className="h-4 w-4" />
                       </Link>
+                      <button
+                        type="button"
+                        disabled={busyId === stay.id}
+                        onClick={() => void deleteStay(stay)}
+                        title={isVi ? 'Xoá chỗ ở' : 'Delete listing'}
+                        aria-label={isVi ? 'Xoá chỗ ở' : 'Delete listing'}
+                        className="rounded-lg border border-[#E5DFD3] p-1.5 text-[#53635D] hover:bg-[#FEF3F2] hover:text-[#B42318] disabled:opacity-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -432,6 +482,16 @@ export function HostListingsClient({
                         >
                           <Eye className="h-3.5 w-3.5" />
                         </Link>
+                        <button
+                          type="button"
+                          disabled={busyId === stay.id}
+                          onClick={() => void deleteStay(stay)}
+                          title={isVi ? 'Xoá chỗ ở' : 'Delete listing'}
+                          aria-label={isVi ? 'Xoá chỗ ở' : 'Delete listing'}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E5DFD3] bg-white px-2.5 py-1 text-[#53635D] hover:bg-[#FEF3F2] hover:text-[#B42318] disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </td>
                   </tr>

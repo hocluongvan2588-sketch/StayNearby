@@ -3,7 +3,7 @@ import { AppError } from '@/lib/errors';
 import { errJson, okJson } from '@/lib/http';
 import { listingPatchSchema } from '@/lib/listing-form-schema';
 import { getServerPreferences } from '@/lib/preferences';
-import { updateHostStayConfiguration } from '@/modules/host';
+import { deleteHostStay, updateHostStayConfiguration } from '@/modules/host';
 
 // Shared validation — single source with the create Wizard (see
 // src/lib/listing-form-schema.ts).
@@ -35,6 +35,26 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   return handleUpdate(req, context);
+}
+
+/**
+ * Permanently delete a listing. Booked stays are refused with a CONFLICT the
+ * host can read (see deleteHostStay); everything else cascades in one
+ * transaction. The message follows the host's locale, like PATCH's copy.
+ */
+export async function DELETE(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await requireRole(['host', 'admin']);
+    const { id } = await context.params;
+    const { locale } = await getServerPreferences();
+    const out = await deleteHostStay(user, id, { locale });
+    return okJson(out);
+  } catch (err) {
+    return errJson(err);
+  }
 }
 
 export async function PUT(
