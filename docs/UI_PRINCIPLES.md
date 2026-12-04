@@ -87,30 +87,77 @@ marketplace (Airbnb / Booking.com), never an AI-generated SaaS landing page:
 
 ## StayCard (home, search, category, favorites, recommendations)
 
-- Image: ratio/size/rounded corners unchanged;3-column desktop grid on home;
-  no outer card, border, or shadow; existing gallery behavior kept.
+Content architecture settled 2026-12-04 against Airbnb, Booking.com and Trip.com.
+All three keep the same skeleton — photo, area, social proof, price **with its
+basis**, property facts — and all three lay exactly one differentiating badge on
+the photo. VietNomad's difference is what those cards never have to answer: the
+stay is let by the week or month and it is verified for working. So the card must
+settle "can I work here, and what does a week cost?" and never show a bare
+number.
+
+- Image: square, generous radius, no outer card/border/shadow around the whole
+  component; 3-column desktop grid on home; existing gallery behavior kept.
 - On-image component positions (check every breakpoint for overlap):
-  - top-left — **Wi-Fi speed badge** (Wifi icon + download Mbps, brand green,
-    solid, no gradient/glow). Only for real declared/measured speeds >0.
-    Never "0 Mbps", never defaults, never "host reported" copy, never a
-    verification icon unless independently verified.
-  - top-right — favorite button.
+  - top-left — **Wi-Fi speed badge** alone (Wifi icon + download Mbps, brand
+    green, solid, no gradient/glow), verify shield only when independently
+    verified. Only for real declared/measured speeds >0. Never "0 Mbps", never
+    defaults, never "host reported" copy. Capped at `calc(100%-4.25rem)` and
+    `pointer-events-none` so the heart stays the only control over the photo.
+  - top-right — favorite button (the only interactive overlay).
   - bottom-left — deal badge, only with a real discount vs a valid reference.
-  - bottom-center — gallery navigation (when the card has a gallery).
-- Content order below the image: **title first** (prominent) with rating on the
-  same row when space allows → address (secondary color) → type · capacity ·
-  key living amenities → price.
+    It stays bottom-left: when the bottom-centre dots collide at rail width the
+    fix is to **shorten the label** (`−39%` narrow → `Giảm 39%` from `19rem`),
+    never to relocate the badge or stack it under the Wi-Fi one.
+  - bottom-center — gallery navigation dots (when the card has a gallery).
+- Body, four rows — nothing else, no hairline rules, no furniture:
+  1. **title** (host's own title, prominent, one clamped line);
+  2. **area** via `formatCardLocation()` (city or the broadest allowlisted area,
+     never the ward or street) + readiness chip when the calendar proves it;
+  3. **type · capacity · work setup** — `Căn hộ · 4 khách` always; the sleeping
+     configuration (`2 PN` when bedrooms are declared, `2 giường` from
+     `beds_count` otherwise — production fills beds on 11/11 live stays and
+     bedrooms on 0/11) and the icons for work amenities the stay really declares
+     from `17rem`; floor area (`78 m²`, declared-only) and the work-ready verdict
+     chip from `23rem`. Declared data or nothing: never an invented count, never
+     an icon for a missing amenity. Beyond the work setup, amenities belong to
+     the detail page.
+  4. **price + rating star on ONE non-wrapping row.**
 - Never repeat the Wi-Fi speed below the image (the badge owns it).
 - Price: total stay cost from the pricing engine (fees included). With dates
-  selected show that stay's total; otherwise7-night and30-night totals.
-  Labels are always "N đêm / N nights" — never "1 tháng" for a30-night tier.
-  No payment-split lines on cards (split belongs to detail + checkout).
-- Address: use `formatStayLocationLabel()` (dedupes repeated city segments).
-  Never expose the exact street address on cards or before the address-privacy
-  rule allows it.
+  selected show that stay's total; otherwise 7-night and 30-night totals.
+  Labels are always "N đêm / N nights" — never "1 tháng" for a 30-night tier.
+  **The basis is content, never droppable**: below `17rem` the label shortens to
+  `/7 đêm`, it does not disappear (a bare total reads as a nightly rate). The
+  30-night total appears from `23rem` and truncates rather than pushing the star
+  off the row. No payment-split lines on cards (split belongs to detail +
+  checkout).
 - Ratings: internal VietNomad guest reviews first; Google only as fallback and
   always labelled "Google". Never render a default score for a listing with no
-  reviews.
+  reviews — no star at all is honest, a fake one is not. Review count shows from
+  `17rem`; the star sits on the price row, right-aligned, `shrink-0`.
+- Never expose the exact street address on cards or before the address-privacy
+  rule allows it.
+- Widths are the CARD's own (container queries), not the viewport, and the two
+  thresholds are **measured on the surfaces that render the card**, not guessed:
+
+  | surface | card width | tier |
+  | --- | --- | --- |
+  | phone rail (`w-[44%]`, `px-4`) | ~158-182px | A |
+  | tablet rail (`md:w-[31%]`) | ~231px | A |
+  | desktop rail (`lg:w-[23%]`) and 4-column destination grid | ~286-287px | B — `17rem` |
+  | 2-column grid at `md` | ~344px | B |
+  | 3-column home/destination grid at `lg` | ~384-392px | C — `23rem` |
+
+  Tier A: title, area, type · capacity, price + compact basis, star. Tier B adds
+  the readiness chip, sleeping configuration, work icons, review count, the wide
+  basis and the 16px price (287px holds that with ~50px spare; 231px does not —
+  that is why the line sits at `17rem` and not lower). Tier C adds floor area,
+  the work-ready verdict and the monthly total. The deal badge keeps its own
+  `19rem` line because what it has to clear is the carousel dots, not the text.
+  Re-measure these numbers whenever the rail percentages or the grid columns
+  change, or the tiers silently stop matching the surfaces.
+
+
 
 ## Listing Detail
 
@@ -289,6 +336,6 @@ larger for the same role.
 
 Listing, destination and lifestyle sections on the homepage render through
 `src/components/Rail.tsx` (scroll-snap, arrows on desktop hover): two full
-cards plus a sliver of the third on mobile (`w-[43%]`), three at `md`, four
+cards plus a sliver of the third on mobile (`w-[44%]`), three at `md`, four
 at `lg`. `StayRow` composes `Rail` with `StayCard`. Do not reintroduce
 vertical grids for these sections; the section gap is `space-y-14`.
