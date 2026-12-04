@@ -116,6 +116,10 @@ export function formatPropertyTypeLabel(type: string, locale: Locale): string {
     boutique_hotel: { en: 'Boutique Hotel', vi: 'Khách sạn nhỏ' },
     villa: { en: 'Private Villa', vi: 'Biệt thự riêng' },
     eco_lodge: { en: 'Nature Lodge', vi: 'Nhà gỗ nghỉ dưỡng' },
+    // Let by the calendar month, not by the week: the label has to say so,
+    // because the minimum stay is 30 nights (see availability-window.ts) and a
+    // guest who expects a weekend must be told before they pick dates.
+    commercial_apartment: { en: 'Monthly-Let Apartment', vi: 'Căn hộ thuê theo tháng' },
   };
   return map[type]?.[locale] ?? type;
 }
@@ -132,6 +136,7 @@ export function formatPropertyTypeShortLabel(type: string, locale: Locale): stri
     boutique_hotel: { en: 'Boutique hotel', vi: 'KS boutique' },
     villa: { en: 'Villa', vi: 'Biệt thự' },
     eco_lodge: { en: 'Lodge', vi: 'Nhà gỗ' },
+    commercial_apartment: { en: 'Monthly let', vi: 'Thuê tháng' },
   };
   return map[type]?.[locale] ?? formatPropertyTypeLabel(type, locale);
 }
