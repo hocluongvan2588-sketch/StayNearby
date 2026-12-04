@@ -10,7 +10,6 @@ import {
   formatCountNoun,
   formatKitchenTypeLabel,
   formatLaundryTypeLabel,
-  formatPropertyTypeLabel,
 } from '@/lib/i18n';
 import { formatCardLocation } from '@/lib/card-location';
 import { getServerPreferences } from '@/lib/preferences';
@@ -137,7 +136,6 @@ export default async function StayDetailPage({
     );
   }
 
-  const propertyLabel = formatPropertyTypeLabel(stay.propertyType, prefs.locale);
   // The headline area is the SAME allowlisted label the search card prints
   // (`formatCardLocation`), not the raw neighbourhood: an earlier version
   // printed "Entire private villa in Tuyen Lam Lake Ridge, Ward 4, Da Lat" here
@@ -146,16 +144,6 @@ export default async function StayDetailPage({
   // will be", the Maps link, the neighbourhood explorer copy) derives from this
   // one label, so the page cannot name a place the card withholds.
   const areaLabel = formatCardLocation(stay, prefs.locale);
-  // Property type (what the building is) stays separate from the space the
-  // guest actually rents: a private room inside a co-living is never billed
-  // as "entire coliving".
-  const overviewTitle = stay.isEntirePlace
-    ? isVi
-      ? `Toàn bộ ${propertyLabel.toLowerCase()} tại ${areaLabel}`
-      : `Entire ${propertyLabel.toLowerCase()} in ${areaLabel}`
-    : isVi
-      ? `Phòng riêng trong ${propertyLabel.toLowerCase()} tại ${areaLabel}`
-      : `Private room in ${propertyLabel.toLowerCase()} in ${areaLabel}`;
 
   const roomPhotos = stay.rooms
     .filter((rm) => Boolean(rm.roomImage))
@@ -239,11 +227,8 @@ export default async function StayDetailPage({
           <div className="divide-y divide-[#E5DFD3] lg:col-span-7">
             {/* Section 3: Property Overview */}
             <section className="pb-8">
-              <h2 className="text-[22px] font-semibold tracking-tight text-[#17221E] sm:text-[24px]">
-                {overviewTitle}
-              </h2>
               {overviewStats.length > 0 && (
-                <p className="mt-1.5 text-[15px] text-[#53635D]">
+                <p className="text-[15px] text-[#53635D]">
                   {overviewStats.join(' · ')}
                 </p>
               )}

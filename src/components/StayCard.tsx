@@ -16,27 +16,34 @@ import { useAuthedAction } from './AuthProvider';
 
 /**
  * Airbnb-form stay card (mobile-first): a SQUARE photo with a generous corner
- * radius and nothing laid over it but the save heart and the carousel dots,
- * then a three-line body — title, area, price — because a card that lists
- * everything reads as nothing.
+ * radius, then a three-line body — title, area, price — because a card that
+ * lists everything reads as nothing.
+ *
+ * Over the photo, stacked in ONE column at the top-left: the measured Wi-Fi
+ * speed (the VietNomad signature attribute) and, under it, a curated promotion
+ * percentage. They stack instead of taking the bottom-left corner because the
+ * carousel dots own the bottom edge — at rail width (~154px) a bottom-left
+ * badge and centred dots would land on each other. The save heart stays the
+ * only control over the image; both badges ignore pointer events.
  *
  *  - line 1: the host-written title, one line;
  *  - line 2: the card-safe area label (`formatCardLocation`: the city or the
  *    broadest allowlisted area, never the ward or street), which is the only
- *    location truth a pre-booking card may carry;
- *  - line 3: the weekly rate with the deal percentage inline, and the rating
- *    star holding the right end — price and rating share one line exactly like
- *    the Airbnb app's "575.626 ₫ cho 2 đêm · ★ 4,84".
+ *    location truth a pre-booking card may carry, plus the readiness chip;
+ *  - line 3: the weekly rate on the left and the rating star on the right, on
+ *    ONE row at every width — the row a guest compares cards on.
  *
  * The star shows exactly the number the `rating_desc` sort ranks on: VietNomad
  * guest reviews first, the Google score as a fallback for a stay with no
- * internal review yet (never a link out). Wi-Fi speed, the monthly rate and the
- * readiness pill are real signals but they need width, so they return at 19rem
- * of CARD width (container queries, not viewport): a phone rail card is ~154px
- * and stays three quiet lines, a desktop grid card is ~380px and reads richer.
- * Property type, capacity, amenities and cancellation terms are detail-page
- * material. No discount badge for the ordinary week-vs-month price step — only
- * curated promotions earn the inline percentage.
+ * internal review yet (never a link out). Width is the CARD's own (container
+ * queries, not the viewport): a phone rail card is ~154px and shows rate + star
+ * alone, at 19rem the "/ 7 đêm" basis and the readiness chip join, at 23rem the
+ * monthly rate as well — a desktop grid card is ~380px. Suffixes earn
+ * breakpoints rather than wrapping, because a price that wraps under its own
+ * star reads as two facts instead of one. Property type, capacity, amenities
+ * and cancellation terms are detail-page material, and the ordinary
+ * week-vs-month price step never masquerades as a discount: only curated
+ * promotions earn a percentage.
  */
 
 /** "05/12" in Vietnamese, "Dec 5" in English — the readiness line stays short. */
@@ -232,10 +239,42 @@ export function StayCard({
           </div>
         )}
 
-        {/* Top-right: save (heart, app-standard) — the ONE control over the
-            photo. Wi-Fi speed and the deal percentage used to sit here as
-            badges; both moved into the body so the image reads as a photo,
-            not a sticker sheet. */}
+        {/* Over the photo, top-left: the two signals a guest scans for before
+            reading a word — measured Wi-Fi (the VietNomad signature) and a
+            curated promotion. They stack in ONE column so the bottom edge stays
+            free for the carousel dots: at rail width (~154px) a bottom-left
+            badge and the centred dots land on top of each other. The column is
+            width-capped so it can never run into the save heart, and the speed
+            truncates rather than pushing the badge wider. */}
+        {(wifiSpeed !== null || stay.isDealFeatured) && (
+          <div className="pointer-events-none absolute left-2.5 top-2.5 flex max-w-[calc(100%-4.25rem)] flex-col items-start gap-1.5">
+            {wifiSpeed !== null && (
+              <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#164E3F] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+                <Wifi className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{wifiSpeed} Mbps</span>
+                {stay.isWifiVerified && (
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-label="Verified" />
+                )}
+              </span>
+            )}
+            {/* Curated, real promotions only — never the ordinary week-vs-month
+                price step rendered as a fake markdown. */}
+            {stay.isDealFeatured && (
+              <span className="inline-flex max-w-full items-center rounded-full bg-[#C25E28] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+                {stay.dealSavingsPct > 0
+                  ? isVi
+                    ? `Giảm ${stay.dealSavingsPct}%`
+                    : `Save ${stay.dealSavingsPct}%`
+                  : isVi
+                    ? 'Ưu đãi'
+                    : 'Deal'}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Top-right: save (heart, app-standard) — the only CONTROL over the
+            photo; the badges above are read-only and ignore pointer events. */}
         <button
           type="button"
           onClick={handleSaveToggle}
@@ -264,21 +303,11 @@ export function StayCard({
 
         {/* Line 2 — the area, and nothing finer: formatCardLocation returns the
             broadest label a pre-booking card may show, never the ward, street
-            or hill stored in stays.neighborhood_*. Wi-Fi speed and the
-            readiness pill join this line only where the card is wide enough to
-            carry them without crowding the area out. */}
+            or hill stored in stays.neighborhood_*. Wi-Fi lives over the photo
+            now, so this line carries the area plus the readiness chip, which
+            still needs width and therefore returns at 19rem of card width. */}
         <p className="flex min-w-0 items-center gap-1.5 text-[12px] leading-tight text-[#53635D] @min-[19rem]:text-[13px]">
           <span className="truncate">{locationLabel}</span>
-          {wifiSpeed !== null && (
-            <span className="hidden shrink-0 items-center gap-1 @min-[19rem]:inline-flex">
-              <span aria-hidden="true">·</span>
-              <Wifi className="h-3 w-3 shrink-0" />
-              {wifiSpeed} Mbps
-              {stay.isWifiVerified && (
-                <ShieldCheck className="h-3 w-3 shrink-0" aria-label="Verified" />
-              )}
-            </span>
-          )}
           {readyLabel && (
             <span className="ml-auto hidden shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium leading-none text-emerald-700 @min-[19rem]:inline-flex">
               <CalendarCheck className="h-3 w-3 shrink-0" />
@@ -287,32 +316,35 @@ export function StayCard({
           )}
         </p>
 
-        {/* Line 3 — price on the left, rating on the right, one line, like the
-            Airbnb app's "575.626 ₫ cho 2 đêm · ★ 4,84". A curated promotion
-            leads the price in clay; the ordinary week-vs-month step never
-            masquerades as a discount. The monthly rate needs width, so it
-            returns at 19rem of card width. */}
+        {/* Line 3 — price on the left, rating star on the right, and the two
+            MUST share one row at every card width: this is the line a guest
+            compares cards on, so nothing here may wrap under itself. The row
+            stays honest by giving the suffixes breakpoints instead of letting
+            them wrap — a rail card (~154px) shows rate + star alone, at 19rem
+            the "/ 7 đêm" basis joins, and at 23rem there is finally room for the
+            monthly rate, which truncates rather than pushing the star off the
+            row. The deal percentage lives over the photo now, so the ordinary
+            week-vs-month price step can never masquerade as a discount here. */}
         <div className="mt-auto flex items-baseline justify-between gap-2 pt-0.5">
-          <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-            {stay.isDealFeatured && stay.dealSavingsPct > 0 && (
-              <span className="shrink-0 text-[12px] font-semibold text-[#C25E28]">
-                −{stay.dealSavingsPct}%
-              </span>
-            )}
+          <p className="flex min-w-0 items-baseline gap-x-1.5">
             {stay.weekDisplayVnd > 0 && (
               <>
-                <span className="text-[15px] font-bold leading-tight text-[#17221E] @min-[19rem]:text-[16px]">
+                <span className="shrink-0 text-[15px] font-bold leading-tight text-[#17221E] @min-[19rem]:text-[16px]">
                   {formatMoney(stay.weekDisplayVnd)}
                 </span>
-                <span className="shrink-0 text-[12px] text-[#53635D]">
+                <span className="hidden shrink-0 text-[12px] text-[#53635D] @min-[19rem]:inline">
                   {isVi ? '/ 7 đêm' : '/ 7 nights'}
                 </span>
               </>
             )}
             {stay.monthDisplayVnd > 0 && (
-              <span className="hidden shrink-0 items-baseline gap-x-1.5 text-[12px] leading-tight text-[#53635D] @min-[19rem]:inline-flex">
-                <span aria-hidden="true">·</span>
-                {formatMoney(stay.monthDisplayVnd)} {isVi ? '/ 30 đêm' : '/ 30 nights'}
+              <span className="hidden min-w-0 items-baseline gap-x-1.5 text-[12px] leading-tight text-[#53635D] @min-[23rem]:flex">
+                <span aria-hidden="true" className="shrink-0">
+                  ·
+                </span>
+                <span className="truncate">
+                  {formatMoney(stay.monthDisplayVnd)} {isVi ? '/ 30 đêm' : '/ 30 nights'}
+                </span>
               </span>
             )}
           </p>
