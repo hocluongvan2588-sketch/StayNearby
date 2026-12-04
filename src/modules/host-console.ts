@@ -410,7 +410,7 @@ export async function getHostCalendarData(
   const stayFilter =
     params?.stayId && isValidUuid(params.stayId) ? params.stayId : null;
 
-  const [staysRes, roomsRes, locksRes, bookingsRes] = await Promise.all([
+  const [staysRes, roomsRes, locksRes, bookingsRes, feedsRes] = await Promise.all([
     dbQuery(
       `SELECT id, slug, title_en, title_vi, default_min_nights, is_instant_book, status
        FROM stays WHERE host_id = $1 ORDER BY created_at DESC`,
@@ -457,7 +457,40 @@ export async function getHostCalendarData(
        ORDER BY b.check_in ASC`,
       [user.id, startDate, endDate]
     ),
+    // A room imports one calendar per channel, so the host sees the channel list
+    // rather than a single URL that may or may not cover both of theirs.
+    dbQuery(
+      `SELECT f.id, f.room_id, f.url, f.label, f.last_synced_at, f.last_status, f.blocked_count
+       FROM stay_room_ical_feeds f
+       JOIN stay_rooms sr ON sr.id = f.room_id
+       JOIN stays s ON s.id = sr.stay_id
+       WHERE s.host_id = $1
+       ORDER BY f.created_at, f.id`,
+      [user.id]
+    ),
   ]);
+
+  const feedsByRoom = new Map<string, Array<{
+    id: string;
+    url: string;
+    label: string;
+    lastSyncedAt: string | null;
+    lastStatus: string;
+    blockedCount: number;
+  }>>();
+  for (const f of feedsRes.rows) {
+    const roomId = String(f.room_id);
+    const list = feedsByRoom.get(roomId) ?? [];
+    list.push({
+      id: String(f.id),
+      url: String(f.url),
+      label: f.label ? String(f.label) : '',
+      lastSyncedAt: f.last_synced_at ? toIsoTimestamp(f.last_synced_at) : null,
+      lastStatus: String(f.last_status ?? 'idle'),
+      blockedCount: toNum(f.blocked_count, 0),
+    });
+    feedsByRoom.set(roomId, list);
+  }
 
   const rooms = roomsRes.rows
     .filter((r) => !stayFilter || String(r.stay_id) === stayFilter)
@@ -475,6 +508,7 @@ export async function getHostCalendarData(
         ? toIsoTimestamp(r.ical_last_synced_at)
         : null,
       icalSyncStatus: String(r.ical_sync_status ?? 'idle'),
+      icalFeeds: feedsByRoom.get(String(r.id)) ?? [],
       wholesale7Vnd: toNum(r.wholesale_7_vnd, 0),
       wholesale14Vnd: toNum(r.wholesale_14_vnd, 0),
       wholesale21Vnd: toNum(r.wholesale_21_vnd, 0),

@@ -36,6 +36,17 @@ export const STAY_PACKAGE_TIERS = [7, 14, 21, 30] as const;
  * pricing engine no longer uses: `weeklySavingsPct` is the per-night price of
  * the shortest package against the longest one.
  */
+/**
+ * How many external calendars one room may import.
+ *
+ * A room listed on Airbnb and Booking.com needs both feeds, because each
+ * platform exports only its own nights; a host who cross-syncs inside one of
+ * them needs just that one. Four covers Airbnb + Booking + Agoda + a spare.
+ * Past that a host wants a channel manager, which is the tool built for the job
+ * — and every extra feed locks nights from a channel nobody here can verify.
+ */
+export const MAX_ICAL_FEEDS_PER_ROOM = 4;
+
 export const WEEKLY_TIER_NIGHTS = STAY_PACKAGE_TIERS[0];
 export const MONTHLY_TIER_NIGHTS = STAY_PACKAGE_TIERS[STAY_PACKAGE_TIERS.length - 1];
 export type StayPackageTier = (typeof STAY_PACKAGE_TIERS)[number];

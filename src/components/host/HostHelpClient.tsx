@@ -41,8 +41,8 @@ export function HostHelpClient() {
         ? 'Đồng bộ lịch iCal 2 chiều chống trùng phòng'
         : '2-way iCal sync & double-booking prevention',
       body: isVi
-        ? 'Trong mục Lịch & Giá bán phòng, sao chép link xuất iCal (.ics) của VietNomad Stays để dán vào Airbnb/Booking.com, đồng thời dán link iCal từ kênh ngoài vào ô Nhập iCal. Hệ thống tự động khóa các đêm đã có khách ở kênh ngoài và sử dụng khóa giao dịch cơ sở dữ liệu để không bao giờ nhận trùng 2 đơn cùng ngày.'
-        : 'Copy your RFC 5545 export link from Calendar into Airbnb or Booking.com, and paste your external iCal link into the Import box. VietNomad Stays blocks imported busy dates and enforces database-level night locks to eliminate double bookings.',
+        ? 'Trong mục Lịch & Giá bán phòng, sao chép link xuất iCal (.ics) của VietNomad Stays để dán vào Airbnb/Booking.com. Chiều ngược lại thì mỗi kênh một link: phòng bán trên cả Airbnb và Booking cần thêm cả hai link iCal vào danh sách Nhập iCal (tối đa 4 link), hệ thống gộp đêm bận của tất cả các kênh rồi khóa lại. Mỗi đêm khóa đều ghi rõ link nào đã khóa nó, nên khi đồng bộ lại hệ thống chỉ nhả đúng những đêm kênh đó vừa mở — lịch bạn chặn tay và đêm đã có đơn trên VietNomad không bao giờ bị đụng tới. Nếu một link lỗi hoặc không tải được, những đêm nó đang giữ vẫn giữ nguyên cho tới khi link trả lời lại, vì một lần không tải được không có nghĩa là khách đã hủy.'
+        : 'Copy your RFC 5545 export link from Calendar into Airbnb or Booking.com. The other way round is one link per channel: a room listed on both Airbnb and Booking needs both iCal links added to the Import list (up to 4), and a sync unions every channel\u2019s busy nights. Each locked night records which link locked it, so a re-sync releases only the nights that channel gave back — your manual blocks and nights already booked here are never touched. If a link fails or times out the nights it holds stay locked until it answers again, because one failed fetch is not a cancellation.',
     },
     {
       icon: ShieldCheck,
