@@ -18,6 +18,8 @@ import { syncRoomIcalFeed } from '@/lib/ical';
 import { syncHostLeadFromApplicationTx } from '@/modules/host-lead-sync';
 import { deleteStayUploadedMedia, getMediaStorageStatus } from '@/lib/storage';
 import { isGoogleMapsUrl, parseGoogleMapsCoords } from '@/lib/google-maps';
+import type { Locale } from '@/lib/i18n';
+import { findTitlePlaceLeaks, titlePlaceLeakMessage } from '@/lib/title-place-guard';
 import {
   LEGACY_POLICY_NOTICE,
   isLegacyPolicySnapshot,
@@ -666,7 +668,11 @@ export async function createDraftStay(
  * Host submits a draft listing for review: draft → pending_review.
  * Admin then moderates the SAME stay to live (never creates a new one).
  */
-export async function submitHostStayForReview(user: SessionUser, stayId: string) {
+export async function submitHostStayForReview(
+  user: SessionUser,
+  stayId: string,
+  opts: { locale?: Locale } = {}
+) {
   if (!isValidUuid(stayId)) throw new AppError('VALIDATION_ERROR', 'Invalid stay ID.');
   return dbTransaction(async (tx) => {
     const res = await tx.query<{
@@ -675,8 +681,13 @@ export async function submitHostStayForReview(user: SessionUser, stayId: string)
       title_en: string;
       title_vi: string;
       living_costs: unknown;
+      destination_id: string;
+      neighborhood_en: string | null;
+      neighborhood_vi: string | null;
+      exact_address: string | null;
     }>(
-      `SELECT host_id, status, title_en, title_vi, living_costs
+      `SELECT host_id, status, title_en, title_vi, living_costs, destination_id,
+              neighborhood_en, neighborhood_vi, exact_address
        FROM stays WHERE id = $1 FOR UPDATE`,
       [stayId]
     );
@@ -696,6 +707,21 @@ export async function submitHostStayForReview(user: SessionUser, stayId: string)
         'Add listing titles before submitting for review.'
       );
     }
+    // A draft may carry any working title, but nothing goes to review — and so
+    // nothing can reach a public card — while the title still names a street,
+    // ward or lake the allowlist would have withheld.
+    await assertTitlesPassPlaceGuard(
+      tx,
+      String(stay.destination_id),
+      {
+        titleEn: stay.title_en,
+        titleVi: stay.title_vi,
+        neighborhoodEn: stay.neighborhood_en,
+        neighborhoodVi: stay.neighborhood_vi,
+        exactAddress: stay.exact_address,
+      },
+      opts.locale
+    );
     await tx.query(
       `UPDATE stays
        SET status = 'pending_review', reviewed_by = NULL, reviewed_at = NULL
@@ -977,11 +1003,55 @@ function assertLivingCostsReadyForBooking(costs: LivingCosts): void {
   );
 }
 
+/**
+ * Title place-guard, shared by every path that can put a host-written title in
+ * front of guests: saving the editor and submitting for review.
+ *
+ * The public card may only reveal the city or an area from the `PUBLIC_AREAS`
+ * allowlist (src/lib/card-location.ts). The title renders on that same card, so
+ * a title naming a street, ward, building or lake hands over exactly what the
+ * allowlist withheld — and the address field is never public at all. This is a
+ * validation, never a rewrite: the host keeps their own wording, they just
+ * cannot publish a locator through it.
+ *
+ * The message is written for the host, so it names the offending words and says
+ * what to use instead, in the host's own locale.
+ */
+async function assertTitlesPassPlaceGuard(
+  tx: DbClient,
+  destinationId: string,
+  input: {
+    titleEn: string;
+    titleVi: string;
+    neighborhoodEn?: string | null;
+    neighborhoodVi?: string | null;
+    exactAddress?: string | null;
+  },
+  locale: Locale = 'en'
+): Promise<void> {
+  const destRes = await tx.query<{ name_en: string; name_vi: string }>(
+    `SELECT name_en, name_vi FROM destinations WHERE id = $1`,
+    [destinationId]
+  );
+  const dest = destRes.rows[0];
+  const leaks = findTitlePlaceLeaks({
+    titleEn: input.titleEn,
+    titleVi: input.titleVi,
+    destinationNameEn: dest?.name_en ?? '',
+    destinationNameVi: dest?.name_vi ?? '',
+    neighborhoodEn: input.neighborhoodEn,
+    neighborhoodVi: input.neighborhoodVi,
+    exactAddress: input.exactAddress,
+  });
+  if (leaks.length === 0) return;
+  throw new AppError('VALIDATION_ERROR', titlePlaceLeakMessage(leaks, locale));
+}
+
 export async function updateHostStayConfiguration(
   user: SessionUser,
   stayId: string,
   patchInput: UpdateHostStayFullInput,
-  opts: { applyAsRevision?: boolean } = {}
+  opts: { applyAsRevision?: boolean; locale?: Locale } = {}
 ) {
   if (!isValidUuid(stayId)) {
     throw new AppError('VALIDATION_ERROR', 'Invalid stay identifier.');
@@ -1109,6 +1179,37 @@ export async function updateHostStayConfiguration(
       nextDestinationId = dest.id;
       nextMapX = toNum(dest.map_x, nextMapX);
       nextMapY = toNum(dest.map_y, nextMapY);
+    }
+
+    // Title place-guard: the public card is limited to the city or an
+    // allowlisted broad area (src/lib/card-location.ts), but the host-written
+    // title sits on that same card — a title naming a street, ward or lake
+    // reveals what the allowlist withheld. Enforced only when a title actually
+    // changes, so the listings already live under the old rule keep saving
+    // unrelated edits; they are re-checked the moment the title is touched, and
+    // again at submit-for-review.
+    const nextTitleEn = input.titleEn?.trim() || String(current.title_en);
+    const nextTitleVi = input.titleVi?.trim() || String(current.title_vi);
+    const titleEnChanged = nextTitleEn !== String(current.title_en);
+    const titleViChanged = nextTitleVi !== String(current.title_vi);
+    if (titleEnChanged || titleViChanged) {
+      // Only the half the host actually rewrote is checked. Validating the
+      // other half too would break the grandfathering above in a way the host
+      // cannot act on: fixing the Vietnamese title would be refused because of
+      // an English title they never touched, and the refusal would quote words
+      // that are not in the field they were editing.
+      await assertTitlesPassPlaceGuard(
+        tx,
+        nextDestinationId,
+        {
+          titleEn: titleEnChanged ? nextTitleEn : '',
+          titleVi: titleViChanged ? nextTitleVi : '',
+          neighborhoodEn: input.neighborhoodEn?.trim() || String(current.neighborhood_en ?? ''),
+          neighborhoodVi: input.neighborhoodVi?.trim() || String(current.neighborhood_vi ?? ''),
+          exactAddress: input.exactAddress?.trim() || String(current.exact_address ?? ''),
+        },
+        opts.locale
+      );
     }
 
     // Optional host-pinned Google Maps link (Local Discovery): coordinates are
@@ -1240,8 +1341,8 @@ export async function updateHostStayConfiguration(
            living_costs = $60::jsonb
        WHERE id = $30`,
       [
-        input.titleEn?.trim() || String(current.title_en),
-        input.titleVi?.trim() || String(current.title_vi),
+        nextTitleEn,
+        nextTitleVi,
         input.subtitleEn?.trim() || String(current.subtitle_en),
         input.subtitleVi?.trim() || String(current.subtitle_vi),
         input.descriptionEn?.trim() || String(current.description_en),

@@ -42,6 +42,8 @@ export const SEED_IDS = {
     hanRiverLoft: '40000000-0000-4000-8000-000000000008',
     xuanHuongStudio: '40000000-0000-4000-8000-000000000009',
     tuyenLamVilla: '40000000-0000-4000-8000-000000000010',
+    /** The one `commercial_apartment`: a monthly let, minimum stay 30 nights. */
+    thaoDienMonthlyLet: '40000000-0000-4000-8000-000000000011',
   },
   rooms: {
     myKheOceanStudio: '50000000-0000-4000-8000-000000000001',
@@ -54,6 +56,7 @@ export const SEED_IDS = {
     hanRiverStudio: '50000000-0000-4000-8000-000000000008',
     xuanHuongLoftRoom: '50000000-0000-4000-8000-000000000009',
     tuyenLamVillaRoom: '50000000-0000-4000-8000-000000000010',
+    thaoDienMonthlyRoom: '50000000-0000-4000-8000-000000000011',
   },
   packages: {
     myKheDeal: '60000000-0000-4000-8000-000000000001',
@@ -66,6 +69,7 @@ export const SEED_IDS = {
     hanRiverDeal: '60000000-0000-4000-8000-000000000008',
     xuanHuongDeal: '60000000-0000-4000-8000-000000000009',
     tuyenLamDeal: '60000000-0000-4000-8000-000000000010',
+    thaoDienMonthlyDeal: '60000000-0000-4000-8000-000000000011',
   },
 };
 
@@ -1303,6 +1307,129 @@ export async function runSeed(): Promise<void> {
         extraNight: 720000,
         dealFeatured: false,
         dealMonth: 'February',
+      },
+      // The `commercial_apartment` demo row. Everything above is let by the
+      // week; this one is let by the month, so migration 0030 (which lets the
+      // CHECK accept the type) is what wakes its 30-night minimum stay:
+      // propertyTypeMinNights() returns COMMERCIAL_APARTMENT_MIN_NIGHTS and the
+      // catalogue, the readiness algorithm and the date picker all measure it
+      // against 30 contiguous nights instead of the 7-night policy floor.
+      // Titles are deliberately free of micro place names so the listing also
+      // passes the title place-guard; the ward-level detail lives only in
+      // exact_address, which the public label folds down to Thảo Điền.
+      {
+        id: SEED_IDS.stays.thaoDienMonthlyLet,
+        slug: 'monthly-let-garden-apartment-saigon',
+        hostId: SEED_IDS.users.hostBookingFlow,
+        destId: SEED_IDS.destinations.saigon,
+        titleEn: 'Garden Courtyard Monthly Apartment',
+        titleVi: 'Căn Hộ Sân Vườn Thuê Theo Tháng',
+        subtitleEn:
+          'Corner two-bedroom let by the calendar month: private courtyard, desk nook, in-unit laundry and 520 Mbps fiber',
+        subtitleVi:
+          'Căn góc hai phòng ngủ cho thuê trọn tháng: sân vườn riêng, góc làm việc, máy giặt trong nhà và Wi-Fi 520 Mbps',
+        descEn:
+          'A residential building let on monthly contracts rather than nightly rates, which is why the minimum stay is 30 nights. Two bedrooms, a shaded courtyard, a quiet desk nook with an external monitor, full kitchen and in-unit washer/dryer. Building management requires registered long-term guests, so the contract and check-in paperwork are prepared before arrival.',
+        descVi:
+          'Căn hộ trong toà nhà dân cư cho thuê theo hợp đồng tháng thay vì giá theo đêm, nên thời gian ở tối thiểu là 30 đêm. Hai phòng ngủ, sân vườn có bóng mát, góc làm việc yên tĩnh kèm màn hình rời, bếp đầy đủ và máy giặt sấy trong nhà. Ban quản lý yêu cầu khách lưu trú dài hạn đăng ký, nên hợp đồng và giấy tờ nhận phòng được chuẩn bị trước khi khách đến.',
+        neighborhoodEn: 'Thao Dien, Thu Duc, Ho Chi Minh City',
+        neighborhoodVi: 'Thảo Điền, TP. Thủ Đức, TP. Hồ Chí Minh',
+        exactAddress:
+          '88 Nguyen Van Huong Street, Thao Dien Ward, Thu Duc City, Ho Chi Minh City',
+        checkinEn:
+          'Contract signed and keys handed at the building reception; monthly stays check in from the 1st or the 15th.',
+        checkinVi:
+          'Ký hợp đồng và nhận chìa khóa tại lễ tân toà nhà; khách thuê tháng nhận nhà từ ngày 1 hoặc ngày 15.',
+        regCode: 'HCM-TD-2026-880',
+        propertyType: 'commercial_apartment',
+        businessModel: 'booking_flow',
+        policy: 'strict',
+        down: 520,
+        up: 480,
+        jitter: 2,
+        testerNote: 'Building leased line measured at the courtyard desk nook',
+        wsEn: 'Desk nook with 27" monitor, task lamp and a courtyard-facing window; no shared walls with the living room TV.',
+        wsVi:
+          'Góc bàn làm việc có màn hình 27 inch, đèn bàn và cửa sổ hướng sân vườn; không chung tường với phòng khách.',
+        wsImg: '/images/workspaces/ergonomic-indochine-desk.jpg',
+        hasWorkspace: true,
+        isWifiVerified: true,
+        isWorkReady: true,
+        ergo: true,
+        monitor: true,
+        booth: false,
+        kitchen: 'full',
+        laundry: 'in_unit',
+        pet: false,
+        wheelchair: true,
+        rating: 4.86,
+        reviews: 11,
+        mapX: 51.2,
+        mapY: 80.4,
+        heroImg: '/images/stays/saigon-thaodien-coliving.jpg',
+        gallery: [
+          '/images/stays/indochine-bedroom.jpg',
+          '/images/stays/indochine-kitchen-dining.jpg',
+          '/images/stays/saigon-thaodien-coliving.jpg',
+        ],
+        amenities: [
+          '520 Mbps Leased Line',
+          '30-Night Minimum',
+          'Private Courtyard',
+          '27" External Monitor',
+          'In-unit Washer/Dryer',
+          'Wheelchair Accessible',
+        ],
+        coworking: [
+          {
+            name: 'Toong Thảo Điền',
+            distanceKm: 1.1,
+            hasCallBooth: true,
+            dayPassVnd: 250000,
+            noteEn: 'Meeting rooms and call booths when the home desk is not enough',
+            noteVi: 'Có phòng họp và buồng gọi điện khi cần đổi không gian',
+          },
+        ],
+        lifestyleIds: [
+          SEED_IDS.lifestyles.cityPulse,
+          SEED_IDS.lifestyles.colivingFounders,
+          SEED_IDS.lifestyles.soloNomad,
+        ],
+        roomId: SEED_IDS.rooms.thaoDienMonthlyRoom,
+        roomNameEn: 'Two-Bedroom Monthly Corner Unit',
+        roomNameVi: 'Căn Góc Hai Phòng Ngủ Thuê Tháng',
+        roomDescEn:
+          '96m² corner unit with two bedrooms, a private courtyard, full kitchen and in-unit laundry. Let as one whole unit.',
+        roomDescVi:
+          'Căn góc 96m² gồm hai phòng ngủ, sân vườn riêng, bếp đầy đủ và máy giặt sấy trong nhà. Cho thuê nguyên căn.',
+        maxGuests: 3,
+        bedsCount: 2,
+        unitsTotal: 1,
+        roomImg: '/images/stays/saigon-thaodien-coliving.jpg',
+        roomFeatures: [
+          '30-Night Minimum',
+          'Private Courtyard',
+          '27" External Monitor',
+          'Full Kitchen',
+          'In-unit Washer/Dryer',
+        ],
+        pkgId: SEED_IDS.packages.thaoDienMonthlyDeal,
+        verificationTier: 'VIETNOMAD_CERTIFIED',
+        hostWhatsapp: '+84908445566',
+        pkgNameEn: 'Monthly Let — 30 Nights Minimum',
+        pkgNameVi: 'Gói Thuê Tháng — Tối Thiểu 30 Đêm',
+        pkgDescEn:
+          'One calendar month at the residential rate, utilities and weekly housekeeping included. Shorter stays are not offered for this unit.',
+        pkgDescVi:
+          'Trọn một tháng theo giá thuê nhà ở, đã gồm điện nước và dọn phòng hàng tuần. Căn này không nhận kỳ nghỉ ngắn hơn.',
+        w7: 12600000,
+        w14: 23800000,
+        w21: 33600000,
+        w30: 45000000,
+        c30: 63000000,
+        extraNight: 1450000,
+        dealFeatured: false,
+        dealMonth: 'March',
       },
     ];
 

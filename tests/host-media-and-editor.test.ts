@@ -138,7 +138,12 @@ describe('Host Media Storage & Full Stay/Room Editor', () => {
     const stay = hostData.stays[0]!;
 
     await updateHostStayConfiguration(host, stay.id, {
-      titleEn: `${stay.titleEn} Studio Edition`,
+      // Not `${stay.titleEn} Studio Edition`: this seed title names Tuyền Lâm, a
+      // lake from the property address, and the title place-guard now rejects a
+      // title change that keeps it. This test is about media/amenities/coworking,
+      // so it writes a compliant title. The guard itself is covered by
+      // tests/title-place-guard.test.ts and tests/host-title-guard.test.ts.
+      titleEn: 'Courtyard Studio Edition',
       hasExternalMonitor: true,
       petFriendly: true,
       amenities: ['Fiber 450 Mbps', 'Standing desk', 'Espresso bar'],

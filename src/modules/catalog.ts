@@ -1819,6 +1819,7 @@ export function formatPropertyTypeLabel(type: string, locale: Locale): string {
     boutique_hotel: { en: 'Boutique Hotel', vi: 'Khách sạn Boutique' },
     villa: { en: 'Garden / Sea Villa', vi: 'Biệt thự riêng' },
     eco_lodge: { en: 'Eco Sanctuary', vi: 'Eco Lodge Yên Tĩnh' },
+    commercial_apartment: { en: 'Monthly-Let Apartment', vi: 'Căn Hộ Thuê Theo Tháng' },
   };
   return (map[type]?.[locale] ?? type);
 }

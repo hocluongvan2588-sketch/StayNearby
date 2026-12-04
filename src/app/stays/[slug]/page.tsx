@@ -11,8 +11,8 @@ import {
   formatKitchenTypeLabel,
   formatLaundryTypeLabel,
   formatPropertyTypeLabel,
-  formatStayLocationLabel,
 } from '@/lib/i18n';
+import { formatCardLocation } from '@/lib/card-location';
 import { getServerPreferences } from '@/lib/preferences';
 import { getStayDetailBySlug, getUpcomingEventsForDestination } from '@/modules/catalog';
 import { getPublishedCmsBySlug } from '@/modules/cms';
@@ -77,7 +77,6 @@ export default async function StayDetailPage({
   const isVi = prefs.locale === 'vi';
   const title = isVi ? stay.titleVi : stay.titleEn;
   const destinationName = isVi ? stay.destinationNameVi : stay.destinationNameEn;
-  const neighborhoodName = isVi ? stay.neighborhoodVi : stay.neighborhoodEn;
   const description = isVi ? stay.descriptionVi : stay.descriptionEn;
   const hostBio = isVi ? stay.hostBioVi || stay.hostBioEn : stay.hostBioEn || stay.hostBioVi;
   const workspaceSummary = isVi ? stay.workspaceSummaryVi : stay.workspaceSummaryEn;
@@ -139,7 +138,14 @@ export default async function StayDetailPage({
   }
 
   const propertyLabel = formatPropertyTypeLabel(stay.propertyType, prefs.locale);
-  const areaLabel = formatStayLocationLabel([neighborhoodName, destinationName]);
+  // The headline area is the SAME allowlisted label the search card prints
+  // (`formatCardLocation`), not the raw neighbourhood: an earlier version
+  // printed "Entire private villa in Tuyen Lam Lake Ridge, Ward 4, Da Lat" here
+  // while the card said "Da Lat", handing guests the ward one click deeper than
+  // the allowlist allows. Every area string on this page (headline, "where you
+  // will be", the Maps link, the neighbourhood explorer copy) derives from this
+  // one label, so the page cannot name a place the card withholds.
+  const areaLabel = formatCardLocation(stay, prefs.locale);
   // Property type (what the building is) stays separate from the space the
   // guest actually rents: a private room inside a co-living is never billed
   // as "entire coliving".
@@ -392,7 +398,15 @@ export default async function StayDetailPage({
           {/* Right Column: Section 9 Booking Widget */}
           <div className="lg:col-span-5" id="booking-widget">
             <StayBookingWidget
-              stay={stay}
+              stay={{
+                ...stay,
+                // The widget never renders the neighbourhood, and the RSC
+                // payload serialises every prop it receives — so the raw
+                // ward-level strings are stripped here instead of riding
+                // to the client inside the booking widget's stay object.
+                neighborhoodEn: '',
+                neighborhoodVi: '',
+              }}
               user={user}
               conciergeWhatsapp={getConfig().conciergeWhatsapp}
             />
@@ -406,7 +420,7 @@ export default async function StayDetailPage({
           <StayNeighborhoodExplore
             destinationSlug={stay.destinationSlug}
             destinationName={destinationName}
-            neighborhoodName={neighborhoodName}
+            areaLabel={areaLabel}
             localPlaces={stay.localPlaces}
             nearbyCoworking={stay.nearbyCoworking}
             locale={prefs.locale}
@@ -465,7 +479,7 @@ export default async function StayDetailPage({
             initialAvg={stay.reviewsAvg}
             destinationSlug={stay.destinationSlug}
             destinationName={destinationName}
-            neighborhoodName={neighborhoodName}
+            areaLabel={areaLabel}
             destinationTagline={destinationTagline}
           />
         </div>

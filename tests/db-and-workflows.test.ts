@@ -185,10 +185,14 @@ describe('VietNomad Stays PRD End-to-End PostgreSQL Workflows', () => {
     expect(cancelRes.refundAmountVnd).toBe(booking.quote.feeOnlineVnd);
   });
 
-  it('unifies all 10 stays on BookingFlow and supports optional Wi-Fi Verified & Work-Ready filters', async () => {
+  it('unifies all 11 stays on BookingFlow and supports optional Wi-Fi Verified & Work-Ready filters', async () => {
     const allStays = await searchStays({ nights: 30 });
-    expect(allStays.length).toBe(10);
+    // 11 = the ten weekly lets plus `monthly-let-garden-apartment-saigon`, the
+    // commercial_apartment demo row (migration 0030). It shows up here because
+    // a 30-night request is exactly its minimum stay.
+    expect(allStays.length).toBe(11);
     expect(allStays.every((s) => s.businessModel === 'booking_flow')).toBe(true);
+    expect(allStays.some((s) => s.slug === 'monthly-let-garden-apartment-saigon')).toBe(true);
 
     const saigonColiving = await getStayDetailBySlug('thao-dien-founders-coliving-saigon');
     const phuQuocVilla = await getStayDetailBySlug('phu-quoc-emerald-bay-work-villa');
