@@ -54,7 +54,7 @@ const numberOrNull = (raw: string): number | null => {
 
 /**
  * P8 — one editor for the ten living-cost lines, the refundable deposit and any
- * host-defined extra fee. Shared by the listing Editor and the create Wizard so
+ * host-defined extra fee. Shared by every host form that edits living costs so
  * the two forms cannot drift, and it calls the same validator as the server.
  */
 export function LivingCostsEditor({

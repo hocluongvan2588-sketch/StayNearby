@@ -10,8 +10,8 @@ export const dynamic = 'force-dynamic';
  * section-based Listing Editor: the exact same interface used to edit
  * existing listings (no step-by-step wizard).
  *
- * `?stay=<id>` resumes an existing draft by opening its editor.
- * The legacy step wizard stays available at /host/listings/new.
+ * `?stay=<id>` resumes an existing draft by opening its editor. This is the
+ * only creation flow: the old step wizard and its stay_drafts table are gone.
  */
 export default async function HostCreateListingPage({
   searchParams,

@@ -158,10 +158,9 @@ describe('the two real facts surface on the detail page, not the card', () => {
 
 describe('hosts can declare a room bedroom count', () => {
   it('collects bedrooms in both host forms and validates it at the API edge', () => {
-    for (const file of [
-      'src/components/host/HostListingEditorClient.tsx',
-      'src/components/host/HostListingWizardCreateClient.tsx',
-    ]) {
+    // The step wizard is gone (PR: single listing flow), so the editor is the
+    // only host form left to pin.
+    for (const file of ['src/components/host/HostListingEditorClient.tsx']) {
       const src = read(file);
       expect(src).toContain('bedrooms:');
       expect(src).toContain('Số phòng ngủ');

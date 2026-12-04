@@ -67,7 +67,7 @@ describe('HostListingsClient · delete button', () => {
   it('confirms, sends DELETE, drops the row and confirms in Vietnamese', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { container, queryByText } = render(
-      <HostListingsClient initialStays={STAYS} initialDrafts={[]} />
+      <HostListingsClient initialStays={STAYS} />
     );
 
     const button = container.querySelector('button[aria-label="Xoá chỗ ở"]');
@@ -88,7 +88,7 @@ describe('HostListingsClient · delete button', () => {
   it('does nothing when the host cancels the confirmation', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { container, queryByText } = render(
-      <HostListingsClient initialStays={STAYS} initialDrafts={[]} />
+      <HostListingsClient initialStays={STAYS} />
     );
     fireEvent.click(container.querySelector('button[aria-label="Xoá chỗ ở"]')!);
 
@@ -107,7 +107,7 @@ describe('HostListingsClient · delete button', () => {
       },
     };
     const { container, queryByText } = render(
-      <HostListingsClient initialStays={STAYS} initialDrafts={[]} />
+      <HostListingsClient initialStays={STAYS} />
     );
     fireEvent.click(container.querySelector('button[aria-label="Xoá chỗ ở"]')!);
 
@@ -120,7 +120,7 @@ describe('HostListingsClient · delete button', () => {
   it('labels the button in English for an English host', () => {
     mockLocale = 'en';
     vi.spyOn(window, 'confirm').mockReturnValue(false);
-    const { container } = render(<HostListingsClient initialStays={STAYS} initialDrafts={[]} />);
+    const { container } = render(<HostListingsClient initialStays={STAYS} />);
     expect(container.querySelector('button[aria-label="Delete listing"]')).not.toBeNull();
   });
 });

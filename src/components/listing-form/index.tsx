@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 /**
  * Shared listing form primitives — used by the Listing Editor (10 sections)
- * and the create Wizard (Phase 3) so both forms render identical field
+ * so every host form renders identical field
  * markup, styling and interaction from one place.
  *
  * Styling follows the Content Design System tokens used across the guest
@@ -227,7 +227,7 @@ export function ListingChipGroup<T extends string>({
   );
 }
 
-/** Section heading inside the editor card / wizard step. */
+/** Section heading inside an editor card. */
 export function ListingSectionTitle({
   children,
   description,

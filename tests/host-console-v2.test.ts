@@ -16,7 +16,6 @@ import {
   exportHostEarningsCsv,
   generateRoomIcalExport,
   getHostCalendarData,
-  getHostDrafts,
   getHostEarningsData,
   getHostInsightsData,
   getHostOverviewData,
@@ -25,7 +24,6 @@ import {
   getHostSettings,
   recordStayView,
   replyToStayReview,
-  saveHostDraft,
   updateHostCalendarRange,
   updateHostSettings,
 } from '@/modules/host-console';
@@ -266,18 +264,8 @@ describe('Host Console v2 Pricing, Calendar, Pending Bookings, Inbox, Insights &
     const revData = await getHostReviewsData(host, { replyFilter: 'replied' });
     expect(revData.reviews.some((r) => r.id === revId)).toBe(true);
 
-    // 4. Draft save + settings + overview + earnings CSV
-    const draft = await saveHostDraft(host, {
-      currentStep: 2,
-      payload: {
-        businessName: 'Coastal Studio Group',
-        stayName: 'Son Tra Cliff Loft',
-        destinationSlug: 'da-nang',
-      },
-    });
-    const drafts = await getHostDrafts(host);
-    expect(drafts.some((d) => d.id === draft.id)).toBe(true);
-
+    // 4. Settings + overview + earnings CSV (the wizard draft store is gone —
+    // see tests/single-listing-flow.test.ts)
     await updateHostSettings(host, {
       bankName: 'Techcombank',
       bankAccountNumber: '190300112233',
