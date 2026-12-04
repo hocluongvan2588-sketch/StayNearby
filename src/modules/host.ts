@@ -59,6 +59,8 @@ export interface HostStayRoomItem {
   descriptionVi: string;
   maxGuests: number;
   bedsCount: number;
+  /** Bedroom count of this room type, null = chưa khai báo (never assumed). */
+  bedrooms: number | null;
   unitsTotal: number;
   /** P8 — private floor area of this room type (m²), null = chưa khai báo. */
   areaSqm: number | null;
@@ -209,6 +211,7 @@ export async function getHostConsoleData(user: SessionUser) {
       descriptionVi: String(r.description_vi),
       maxGuests: toNum(r.max_guests, 2),
       bedsCount: toNum(r.beds_count, 1),
+      bedrooms: toNumOrNull(r.bedrooms),
       unitsTotal: toNum(r.units_total, 1),
       areaSqm: toNumOrNull(r.area_sqm),
       roomImage: String(r.room_image),
@@ -1484,6 +1487,9 @@ export interface RoomInput {
   descriptionVi?: string;
   maxGuests: number;
   bedsCount: number;
+  /** Bedrooms of this room type; null clears. The card prefers this over
+   *  beds_count when a host declares it, so it is worth collecting. */
+  bedrooms?: number | null;
   unitsTotal: number;
   /** P8 — private area of the room type in m² (null clears). */
   areaSqm?: number | null;
@@ -1533,8 +1539,9 @@ export async function createHostStayRoom(
     await tx.query(
       `INSERT INTO stay_rooms (
         id, stay_id, name_en, name_vi, description_en, description_vi,
-        max_guests, beds_count, units_total, room_image, room_features, area_sqm
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12)`,
+        max_guests, beds_count, units_total, room_image, room_features, area_sqm,
+        bedrooms
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13)`,
       [
         roomId,
         stayId,
@@ -1550,6 +1557,9 @@ export async function createHostStayRoom(
         input.areaSqm === undefined || input.areaSqm === null
           ? null
           : Math.max(1, Math.min(5000, Math.round(input.areaSqm))),
+        input.bedrooms === undefined || input.bedrooms === null
+          ? null
+          : Math.max(1, Math.min(20, Math.round(input.bedrooms))),
       ]
     );
 
@@ -1642,7 +1652,8 @@ export async function updateHostStayRoom(
            units_total = $7,
            room_image = $8,
            room_features = $9::jsonb,
-           area_sqm = $12
+           area_sqm = $12,
+           bedrooms = $13
        WHERE id = $10 AND stay_id = $11`,
       [
         input.nameEn?.trim() || String(cur.name_en),
@@ -1667,6 +1678,13 @@ export async function updateHostStayRoom(
             ? null
             : Math.max(1, Math.min(5000, Math.round(input.areaSqm)))
           : (cur.area_sqm ?? null),
+        // Same honesty rule as the area: null means "not declared", never 0 and
+        // never a guess, because the card prints this number to guests.
+        input.bedrooms !== undefined
+          ? input.bedrooms === null
+            ? null
+            : Math.max(1, Math.min(20, Math.round(input.bedrooms)))
+          : (cur.bedrooms ?? null),
       ]
     );
 

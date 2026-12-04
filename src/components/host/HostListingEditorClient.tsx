@@ -426,6 +426,8 @@ export function HostListingEditorClient({
           nameEn: rm.nameEn,
           nameVi: rm.nameVi,
           maxGuests: rm.maxGuests,
+          bedsCount: rm.bedsCount,
+          bedrooms: rm.bedrooms ?? null,
           unitsTotal: rm.unitsTotal,
           areaSqm: rm.areaSqm ?? null,
           wholesale7Vnd: rm.wholesale7Vnd,
@@ -1129,6 +1131,45 @@ export function HostListingEditorClient({
                             i === idx ? { ...x, maxGuests: Number(v) } : x
                           )
                         )
+                      }
+                    />
+                    {/* Sleeping configuration — the two facts the guest card
+                        prints ("4 khách · 2 giường", or "2 PN" once bedrooms
+                        are declared). Both were missing from this form, so the
+                        card could only ever fall back to defaults. */}
+                    <ListingInput
+                      type="number"
+                      min={1}
+                      max={10}
+                      label={isVi ? 'Số giường' : 'Beds'}
+                      value={rm.bedsCount}
+                      onChange={(v) =>
+                        setRooms((prev) =>
+                          prev.map((x, i) =>
+                            i === idx ? { ...x, bedsCount: Math.max(1, Number(v) || 1) } : x
+                          )
+                        )
+                      }
+                    />
+                    <ListingInput
+                      type="number"
+                      min={1}
+                      max={20}
+                      label={isVi ? 'Số phòng ngủ' : 'Bedrooms'}
+                      value={rm.bedrooms === null ? '' : String(rm.bedrooms)}
+                      onChange={(v) =>
+                        setRooms((prev) =>
+                          prev.map((x, i) =>
+                            i === idx
+                              ? { ...x, bedrooms: v.trim() === '' ? null : Math.max(1, Number(v) || 1) }
+                              : x
+                          )
+                        )
+                      }
+                      hint={
+                        isVi
+                          ? 'Để trống nếu là studio/không có phòng ngủ riêng. Thẻ khách sẽ hiện "2 PN" thay vì số giường.'
+                          : 'Leave empty for a studio with no separate bedroom. The guest card then shows "2 PN" instead of the bed count.'
                       }
                     />
                     <ListingInput

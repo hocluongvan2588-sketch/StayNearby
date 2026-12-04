@@ -10,8 +10,10 @@ import {
   ShieldCheck,
   Star,
   Wifi,
+  Building2,
 } from 'lucide-react';
-import { formatShortDateLabel, type Locale } from '@/lib/i18n';
+import { formatDistanceMeters, formatShortDateLabel, type Locale } from '@/lib/i18n';
+import type { CoworkingSpot } from '@/modules/catalog';
 import type { WifiStatus } from '@/lib/wifi-status';
 
 export function StayWorkspaceSection({
@@ -34,6 +36,7 @@ export function StayWorkspaceSection({
   workspaceVideoUrl,
   workspaceSummary,
   workspacePhotoUrl,
+  nearestCoworking,
   // Guest-rated Wi-Fi quality — separate from host-declared figures.
   wifiGuestAvgRating,
   wifiGuestReviewCount,
@@ -61,6 +64,8 @@ export function StayWorkspaceSection({
   workspaceVideoUrl: string | null;
   workspaceSummary: string;
   workspacePhotoUrl: string;
+  /** Nearest declared coworking spot, already resolved by `pickNearestCoworking`. */
+  nearestCoworking: CoworkingSpot | null;
   wifiGuestAvgRating: number | null;
   wifiGuestReviewCount: number;
   wifiGuestRecentBookingCount: number;
@@ -82,7 +87,8 @@ export function StayWorkspaceSection({
     isWifiVerified ||
     isWorkReady ||
     wifiGuestReviewCount > 0 ||
-    wifiVerifiedByGuests;
+    wifiVerifiedByGuests ||
+    nearestCoworking !== null;
 
   if (!hasAnyRelevantData) return null;
 
@@ -114,6 +120,27 @@ export function StayWorkspaceSection({
     highlights.push({
       icon: <Monitor className="h-5 w-5 shrink-0 text-[#17221E] stroke-[1.75]" />,
       label: isVi ? 'Trang bị sẵn màn hình ngoài' : 'External monitor included',
+    });
+  }
+  // The other half of "can I work here": a second desk within reach when the
+  // room is not enough — a meeting, a call booth, a change of scene. Distance
+  // is host-declared and straight-line, so it is printed with the "≈" that
+  // `formatDistanceMeters` always carries, and 0 km means on-site rather than
+  // "unknown". Nothing is invented when the host declared no spot.
+  if (nearestCoworking) {
+    const onSite = !(nearestCoworking.distanceKm > 0);
+    const distance = onSite
+      ? ''
+      : formatDistanceMeters(Math.round(nearestCoworking.distanceKm * 1000), locale);
+    highlights.push({
+      icon: <Building2 className="h-5 w-5 shrink-0 text-[#17221E] stroke-[1.75]" />,
+      label: onSite
+        ? isVi
+          ? `Coworking ngay tại chỗ ở — ${nearestCoworking.name}`
+          : `On-site coworking — ${nearestCoworking.name}`
+        : isVi
+          ? `Coworking gần nhất ${distance} — ${nearestCoworking.name}`
+          : `Nearest coworking ${distance} — ${nearestCoworking.name}`,
     });
   }
 

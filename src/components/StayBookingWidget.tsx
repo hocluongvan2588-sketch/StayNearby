@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp, MessageCircle, X } from 'lucide-react';
 import { captureClientAttribution, trackClientEvent } from '@/lib/attribution';
 import type { SessionUser } from '@/lib/auth/session';
 import { buildCheckoutHref } from '@/lib/checkout-selection';
+import { MONTHLY_TIER_NIGHTS, WEEKLY_TIER_NIGHTS } from '@/lib/business-rules';
 import { formatCancellationPolicyLabel, formatCountNoun, formatStayDateLabel } from '@/lib/i18n';
 import type { StayDetail } from '@/modules/catalog';
 import {
@@ -137,24 +138,44 @@ export function StayBookingWidget({
   }
 
   const priceHeader = (
-    <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline gap-x-1.5">
-          <span className="text-[28px] font-semibold leading-none tracking-tight text-[#17221E]">
-            {formatMoney(quote.totalStayVnd)}
-          </span>
-          <span className="text-sm text-[#53635D]">
-            {isVi ? `cho ${ctl.totalNights} đêm` : `for ${ctl.totalNights} nights`}
-          </span>
-        </div>
-        <p className="mt-1.5 text-xs text-[#53635D]">
-          {formatMoney(quote.perNightDisplayVnd)} / {isVi ? 'đêm' : 'night'}
-        </p>
-      </div>
-      {quote.weeklySavingsPct > 0 && (
-        <span className="shrink-0 rounded-full bg-[#FAEDE5] px-2.5 py-1 text-[11px] font-semibold text-[#C25E28]">
-          {isVi ? `Tiết kiệm ${quote.weeklySavingsPct}%` : `Save ${quote.weeklySavingsPct}%`}
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-baseline gap-x-1.5">
+        <span className="text-[28px] font-semibold leading-none tracking-tight text-[#17221E]">
+          {formatMoney(quote.totalStayVnd)}
         </span>
+        <span className="text-sm text-[#53635D]">
+          {isVi ? `cho ${ctl.totalNights} đêm` : `for ${ctl.totalNights} nights`}
+        </span>
+      </div>
+      <p className="mt-1.5 text-xs text-[#53635D]">
+        {formatMoney(quote.perNightDisplayVnd)} / {isVi ? 'đêm' : 'night'}
+      </p>
+      {/* The longer-stay step, stated so it cannot be read as a markdown. It
+          compares the per-night price of the 30-night package with the 7-night
+          one — the same two numbers this widget prints, so a guest can check it
+          with a calculator (the defect third-party audits found on Trip.com was
+          a badge that disagreed with the prices beside it). Two honesty rules:
+          before 30 nights it is an invitation, never a saving already banked;
+          and clay is reserved for a curated promotion (`isDealFeatured`), so
+          this chip is jade. It sits on its own line because beside the 28px
+          total it squeezed the price on a narrow widget. */}
+      {quote.weeklySavingsPct > 0 && (
+        <p
+          title={
+            isVi
+              ? `So sánh giá mỗi đêm: gói ${MONTHLY_TIER_NIGHTS} đêm so với gói ${WEEKLY_TIER_NIGHTS} đêm của chính chỗ ở này`
+              : `Per-night comparison: the ${MONTHLY_TIER_NIGHTS}-night package against the ${WEEKLY_TIER_NIGHTS}-night one`
+          }
+          className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#E7F1EC] px-2.5 py-1 text-[11px] font-semibold text-[#164E3F]"
+        >
+          {ctl.totalNights >= MONTHLY_TIER_NIGHTS
+            ? isVi
+              ? `Rẻ hơn ${quote.weeklySavingsPct}% mỗi đêm so với ở tuần`
+              : `${quote.weeklySavingsPct}% less per night than the weekly rate`
+            : isVi
+              ? `Ở ${MONTHLY_TIER_NIGHTS} đêm rẻ hơn ${quote.weeklySavingsPct}% mỗi đêm`
+              : `Stay ${MONTHLY_TIER_NIGHTS} nights: ${quote.weeklySavingsPct}% less per night`}
+        </p>
       )}
     </div>
   );

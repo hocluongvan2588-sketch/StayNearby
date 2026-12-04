@@ -373,6 +373,9 @@ export function HostListingWizardCreateClient({
           nameEn: rm.nameEn,
           nameVi: rm.nameVi,
           maxGuests: rm.maxGuests,
+          bedsCount: rm.bedsCount,
+          bedrooms: rm.bedrooms ?? null,
+          areaSqm: rm.areaSqm ?? null,
           unitsTotal: rm.unitsTotal,
           wholesale7Vnd: rm.wholesale7Vnd,
           wholesale14Vnd: rm.wholesale14Vnd,
@@ -444,6 +447,7 @@ export function HostListingWizardCreateClient({
         descriptionVi,
         maxGuests: 2,
         bedsCount: 1,
+        bedrooms: null,
         unitsTotal: 1,
         areaSqm: null,
         roomImage: formRef.current.heroImage,
@@ -1213,6 +1217,34 @@ export function HostListingWizardCreateClient({
                         label={isVi ? 'Số khách tối đa' : 'Max guests'}
                         value={rm.maxGuests}
                         onChange={(v) => patchRoom(realIdx, { maxGuests: Number(v) || 1 })}
+                      />
+                      {/* Sleeping configuration: collected at creation so the
+                          guest card is never left guessing (beds_count feeds
+                          "2 giường", bedrooms feeds "2 PN"). */}
+                      <ListingInput
+                        type="number"
+                        min={1}
+                        max={10}
+                        label={isVi ? 'Số giường' : 'Beds'}
+                        value={rm.bedsCount}
+                        onChange={(v) => patchRoom(realIdx, { bedsCount: Math.max(1, Number(v) || 1) })}
+                      />
+                      <ListingInput
+                        type="number"
+                        min={1}
+                        max={20}
+                        label={isVi ? 'Số phòng ngủ' : 'Bedrooms'}
+                        value={rm.bedrooms === null ? '' : String(rm.bedrooms)}
+                        onChange={(v) =>
+                          patchRoom(realIdx, {
+                            bedrooms: v.trim() === '' ? null : Math.max(1, Number(v) || 1),
+                          })
+                        }
+                        hint={
+                          isVi
+                            ? 'Để trống nếu là studio/không có phòng ngủ riêng.'
+                            : 'Leave empty for a studio with no separate bedroom.'
+                        }
                       />
                       <ListingInput
                         type="number"

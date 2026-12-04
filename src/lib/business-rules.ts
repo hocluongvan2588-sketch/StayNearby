@@ -29,6 +29,15 @@ export const HOST_MAX_NIGHTS = 90;
 
 /** Quick-pick package tiers kept across Search & Booking UI (not a hard policy). */
 export const STAY_PACKAGE_TIERS = [7, 14, 21, 30] as const;
+
+/**
+ * The two ends of the "stay longer, pay less" comparison. Derived from
+ * STAY_PACKAGE_TIERS so a tier change cannot leave a label quoting a number the
+ * pricing engine no longer uses: `weeklySavingsPct` is the per-night price of
+ * the shortest package against the longest one.
+ */
+export const WEEKLY_TIER_NIGHTS = STAY_PACKAGE_TIERS[0];
+export const MONTHLY_TIER_NIGHTS = STAY_PACKAGE_TIERS[STAY_PACKAGE_TIERS.length - 1];
 export type StayPackageTier = (typeof STAY_PACKAGE_TIERS)[number];
 
 /**
