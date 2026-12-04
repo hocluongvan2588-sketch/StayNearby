@@ -21,26 +21,15 @@ import {
 import { usePreferences } from '@/components/PreferencesProvider';
 import type { HostStaySummary } from '@/modules/host';
 
-export interface HostDraftSummary {
-  id: string;
-  currentStep: number;
-  titlePreview: string;
-  city: string;
-  updatedAt: string;
-}
-
 export function HostListingsClient({
   initialStays,
-  initialDrafts,
 }: {
   initialStays: HostStaySummary[];
-  initialDrafts: HostDraftSummary[];
 }) {
   const { locale, formatMoney } = usePreferences();
   const isVi = locale === 'vi';
 
   const [stays, setStays] = useState<HostStaySummary[]>(initialStays);
-  const [drafts, setDrafts] = useState<HostDraftSummary[]>(initialDrafts);
   const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
   const [busyId, setBusyId] = useState<string>('');
   const [notice, setNotice] = useState('');
@@ -114,16 +103,6 @@ export function HostListingsClient({
       );
     } catch {
       setErrorMsg(isVi ? 'Không xoá được chỗ ở này.' : 'Could not delete this listing.');
-    } finally {
-      setBusyId('');
-    }
-  }
-
-  async function deleteDraft(id: string) {
-    setBusyId(id);
-    try {
-      await fetch(`/api/host/drafts/${id}`, { method: 'DELETE' });
-      setDrafts((prev) => prev.filter((d) => d.id !== id));
     } finally {
       setBusyId('');
     }
@@ -204,13 +183,6 @@ export function HostListingsClient({
             <Plus className="h-4 w-4" />
             {isVi ? 'Thêm chỗ ở mới' : 'Create listing'}
           </Link>
-          <Link
-            href="/host/listings/new"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5DFD3] px-3.5 py-2 text-xs font-semibold text-[#53635D] hover:bg-[#FAF8F3]"
-            title={isVi ? 'Trình hướng dẫn cũ (giữ lại để test)' : 'Legacy wizard (kept for testing)'}
-          >
-            {isVi ? 'Wizard cũ' : 'Legacy wizard'}
-          </Link>
         </div>
       </div>
 
@@ -225,47 +197,6 @@ export function HostListingsClient({
         </div>
       )}
 
-      {/* Drafts Section */}
-      {drafts.length > 0 && (
-        <section className="rounded-xl border border-[#E5DFD3] bg-white p-4">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#53635D]">
-            {isVi ? 'Bản nháp đang tạo dở' : 'In-progress Drafts'}
-          </h2>
-          <div className="mt-3 divide-y divide-[#E5DFD3]">
-            {drafts.map((d) => (
-              <div
-                key={d.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-xs"
-              >
-                <div>
-                  <span className="font-semibold text-[#17221E]">{d.titlePreview}</span>
-                  <span className="ml-2 text-[#53635D]">
-                    {d.city} · {isVi ? `Bước ${d.currentStep}/6` : `Step ${d.currentStep}/6`}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Link
-                    href={`/host/listings/new?draft=${d.id}`}
-                    className="rounded-lg border border-[#164E3F] px-3 py-1 font-semibold text-[#164E3F] hover:bg-[#E7F1EC]"
-                  >
-                    {isVi ? 'Tiếp tục tạo' : 'Resume wizard'}
-                  </Link>
-                  <button
-                    type="button"
-                    disabled={busyId === d.id}
-                    onClick={() => deleteDraft(d.id)}
-                    className="rounded-lg border border-[#E5DFD3] p-1.5 text-[#53635D] hover:text-[#C25E28]"
-                    aria-label="Delete draft"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
       {/* Empty State */}
       {stays.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[#E5DFD3] bg-white p-12 text-center">
@@ -275,8 +206,8 @@ export function HostListingsClient({
           </h2>
           <p className="mt-1 text-xs text-[#53635D]">
             {isVi
-              ? 'Bắt đầu với trình hướng dẫn 7 bước để đăng chỗ ở và bán ngay với 0% hoa hồng chủ nhà.'
-              : 'Launch your first listing with our step-by-step wizard and keep 100% of your room rate.'}
+              ? 'Tạo chỗ ở bằng trình soạn thảo theo mục — bản nháp lưu tự động sau mỗi mục — và bán ngay với 0% hoa hồng chủ nhà.'
+              : 'Create your listing in the section-based editor — drafts save as you go — and keep 100% of your room rate.'}
           </p>
           <Link
             href="/host/listings/create"

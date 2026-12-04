@@ -5,7 +5,7 @@ import { listingPatchSchema } from '@/lib/listing-form-schema';
 import { getServerPreferences } from '@/lib/preferences';
 import { deleteHostStay, updateHostStayConfiguration } from '@/modules/host';
 
-// Shared validation — single source with the create Wizard (see
+// Shared validation — single source with the create flow (see
 // src/lib/listing-form-schema.ts).
 const schema = listingPatchSchema;
 

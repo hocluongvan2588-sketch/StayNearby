@@ -3,7 +3,7 @@ import { HOST_MAX_NIGHTS, HOST_MIN_NIGHTS } from '@/lib/business-rules';
 
 /**
  * Shared listing validation — single source for the Editor PATCH API and the
- * create Wizard's per-step validation (Phase 3). Field limits live here once;
+ * the editor validates against it. Field limits live here once;
  * step schemas reuse the same constraints so the two forms cannot drift.
  */
 
@@ -26,7 +26,7 @@ const cancellationPolicySchema = z.enum(['flexible', 'moderate', 'strict']);
 /** Full PATCH payload for `PATCH /api/host/stays/[id]` (all fields optional). */
 /**
  * House rules & long-stay conditions. One schema for the Editor PATCH contract
- * and the Wizard step so the two forms cannot drift (P7).
+ * so host forms cannot drift (P7).
  * Tri-state flags are `boolean | null` — null keeps "host never said".
  */
 export const houseRulesSchema = z.object({
@@ -172,7 +172,7 @@ export const listingPatchSchema = z.object({
 export type ListingPatchInput = z.infer<typeof listingPatchSchema>;
 
 /* ---------------------------------------------------------------------------
- * Wizard step schemas (Phase 3) — same limits as the patch schema above.
+ * Step schemas — same limits as the patch schema above.
  * ------------------------------------------------------------------------- */
 
 /** Step 1 — Basics: identity + type + destination. */

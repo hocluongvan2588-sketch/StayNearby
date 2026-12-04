@@ -1,5 +1,4 @@
 import { assertCronAuthorized } from '@/lib/cron-auth';
-import { AppError } from '@/lib/errors';
 import { errJson, okJson } from '@/lib/http';
 import { syncAllRegisteredIcals } from '@/lib/ical';
 

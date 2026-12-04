@@ -1,0 +1,31 @@
+-- Drop the step wizard's draft store: there is one creation flow now.
+--
+-- `stay_drafts` held the wizard's per-step payload while a host clicked
+-- through /host/listings/new. The section editor replaced that flow and keeps
+-- its drafts as REAL stay rows (status = 'draft'), which is why the listings
+-- page can show a draft with its rooms, photos and price already attached —
+-- something the payload blob could never do.
+--
+-- With the wizard route, its two client components and its three API routes
+-- removed in the same change, nothing reads or writes this table any more.
+-- Production held 0 rows at removal time (the editor was the flow hosts
+-- actually used), so nothing is lost; the 5 draft listings on production are
+-- `stays` rows and are untouched by this migration.
+--
+-- Rollback (only if the wizard code is resurrected):
+--   CREATE TABLE IF NOT EXISTS stay_drafts (
+--     id UUID PRIMARY KEY,
+--     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+--     current_step INTEGER NOT NULL DEFAULT 1,
+--     payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+--     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'submitted')),
+--     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+--     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+--   );
+--   CREATE INDEX IF NOT EXISTS idx_stay_drafts_user ON stay_drafts(user_id, updated_at DESC);
+
+DROP TABLE IF EXISTS stay_drafts;
+
+-- Verification after apply:
+--   SELECT to_regclass('public.stay_drafts');   -- NULL
+--   SELECT COUNT(*) FROM stays WHERE status = 'draft';  -- unchanged
