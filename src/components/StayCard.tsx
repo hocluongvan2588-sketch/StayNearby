@@ -3,47 +3,78 @@
 import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import {
+  Armchair,
+  Briefcase,
   CalendarCheck,
   Heart,
+  Monitor,
+  PhoneCall,
   ShieldCheck,
   Star,
   Wifi,
 } from 'lucide-react';
+import { formatCountNoun, formatPropertyTypeShortLabel } from '@/lib/i18n';
 import { formatCardLocation } from '@/lib/card-location';
 import type { StayCardItem } from '@/modules/catalog';
 import { usePreferences } from './PreferencesProvider';
 import { useAuthedAction } from './AuthProvider';
 
 /**
- * Airbnb-form stay card (mobile-first): a SQUARE photo with a generous corner
- * radius, then a three-line body — title, area, price — because a card that
- * lists everything reads as nothing.
+ * VietNomad stay card: what a remote worker needs to shortlist a place in one
+ * glance, and nothing else.
  *
- * Over the photo, stacked in ONE column at the top-left: the measured Wi-Fi
- * speed (the VietNomad signature attribute) and, under it, a curated promotion
- * percentage. They stack instead of taking the bottom-left corner because the
- * carousel dots own the bottom edge — at rail width (~154px) a bottom-left
- * badge and centred dots would land on each other. The save heart stays the
- * only control over the image; both badges ignore pointer events.
+ * Content architecture, settled against Airbnb, Booking.com and Trip.com. All
+ * three keep the same skeleton — photo, area, social proof, price with its
+ * basis, property facts — and all three put ONE differentiating badge on the
+ * photo (Guest favorite / Genius / member price). VietNomad's differentiator is
+ * that the stay is verified for WORKING, and that it is let by the week and the
+ * month rather than by the night. Those two facts drive every choice below, and
+ * the positions are the ones docs/UI_PRINCIPLES.md already mandates.
  *
- *  - line 1: the host-written title, one line;
- *  - line 2: the card-safe area label (`formatCardLocation`: the city or the
- *    broadest allowlisted area, never the ward or street), which is the only
- *    location truth a pre-booking card may carry, plus the readiness chip;
- *  - line 3: the weekly rate on the left and the rating star on the right, on
- *    ONE row at every width — the row a guest compares cards on.
+ * Photo (square, generous radius):
+ *  - top-left — the Wi-Fi badge, brand green, real measured/declared speeds
+ *    only, verify shield only when the platform verified the connection;
+ *  - top-right — the save heart, the only control over the image;
+ *  - bottom-left — the curated deal, compact "−39%" while the card is narrow
+ *    and "Giảm 39%" from 19rem, because the dots own bottom-centre and a full
+ *    label would sit on them at rail width;
+ *  - bottom-centre — the carousel dots.
+ *
+ * Body, four rows:
+ *  - row 1 — the host's own title, one line;
+ *  - row 2 — the card-safe area (`formatCardLocation`: city or the broadest
+ *    allowlisted area, never the ward or street) plus the readiness chip;
+ *  - row 3 — what the place is and whether work is set up for: type · capacity
+ *    always, the sleeping configuration (bedrooms when a host declares them,
+ *    bed count otherwise) and the work-setup icons from 17rem, floor area when
+ *    declared and the work-ready verdict from 23rem. Every value is declared
+ *    data or nothing;
+ *  - row 4 — price and rating star on ONE row, and the price never without its
+ *    basis: this product sells weeks and months, so a bare total on a narrow
+ *    card reads as a nightly rate. The basis shortens ("/7 đêm") instead of
+ *    vanishing; the monthly total returns at 23rem and truncates rather than
+ *    pushing the star off the row.
  *
  * The star shows exactly the number the `rating_desc` sort ranks on: VietNomad
- * guest reviews first, the Google score as a fallback for a stay with no
- * internal review yet (never a link out). Width is the CARD's own (container
- * queries, not the viewport): a phone rail card is ~154px and shows rate + star
- * alone, at 19rem the "/ 7 đêm" basis and the readiness chip join, at 23rem the
- * monthly rate as well — a desktop grid card is ~380px. Suffixes earn
- * breakpoints rather than wrapping, because a price that wraps under its own
- * star reads as two facts instead of one. Property type, capacity, amenities
- * and cancellation terms are detail-page material, and the ordinary
- * week-vs-month price step never masquerades as a discount: only curated
- * promotions earn a percentage.
+ * guest reviews first, the Google score as a labelled fallback, never a default
+ * for a stay with no reviews.
+ *
+ * Width is the CARD's own (container queries, not the viewport), and the two
+ * thresholds are measured against the surfaces that actually render this card,
+ * not guessed:
+ *   ~158-182px  phone rail (w-[44%] of a px-4 container)      -> tier A
+ *   ~231px      tablet rail (md:w-[31%])                       -> tier A
+ *   ~286-287px  desktop rail (lg:w-[23%]) and the 4-column
+ *               destination grid                               -> tier B (17rem)
+ *   ~344px      2-column grid at md                            -> tier B
+ *   ~384-392px  3-column home/destination grid at lg           -> tier C (23rem)
+ * Tier A carries title, area, type · capacity, price + compact basis + star.
+ * Tier B adds the readiness chip, the sleeping configuration, the work-setup
+ * icons, the review count, the wider basis and the 16px price — 287px holds
+ * those with ~50px to spare, while 231px does not, which is where the line
+ * sits. Tier C adds the floor area, the work-ready verdict and the monthly
+ * total. Amenities beyond the work setup, cancellation terms and the payment
+ * split are detail-page material.
  */
 
 /** "05/12" in Vietnamese, "Dec 5" in English — the readiness line stays short. */
@@ -102,14 +133,65 @@ export function StayCard({
   // modules/bookings.ts).
   const locationLabel = formatCardLocation(stay, locale);
 
-  // Same line, after the area: Wi-Fi speed is a VietNomad signature, but it is
-  // body text now, not a badge over the photo. Amenities, badges, floor area,
-  // property type, capacity and cancellation terms are detail-page material —
-  // a card that lists everything reads as nothing.
+  // Over the photo: Wi-Fi speed is the VietNomad signature and the first thing
+  // a remote worker reads, before the price. Real declared/measured speeds only
+  // — never 0, never a default, never "host reported" copy.
   const wifiSpeed =
     stay.wifiDownloadMbps !== null && stay.wifiDownloadMbps > 0
       ? stay.wifiDownloadMbps
       : null;
+
+  // The deal badge over the photo: a curated promotion with a real percentage
+  // against a valid reference. It carries the compact "−39%" while the card is
+  // narrow and spells the word out once there is width, because the carousel
+  // dots own bottom-centre and a full "Giảm 39%" would sit on top of them at
+  // rail width. A deal with no percentage falls back to the word, wide cards
+  // only — an empty pill is worse than no pill.
+  const dealPct = stay.isDealFeatured && stay.dealSavingsPct > 0 ? stay.dealSavingsPct : null;
+  const dealWordLabel =
+    stay.isDealFeatured && dealPct === null ? (isVi ? 'Ưu đãi' : 'Deal') : '';
+
+  // Row 3 — what the place IS, and whether work is set up for. Property type
+  // and capacity are on every competitor card (Airbnb beds/baths, Booking room
+  // facts, Trip room tags) and in this repo's own doctrine
+  // (docs/UI_PRINCIPLES.md: "type · capacity · key living amenities"); without
+  // them a card cannot answer "does this fit me and my work?".
+  const typeLabel = formatPropertyTypeShortLabel(stay.propertyType, locale);
+  const guestsLabel =
+    stay.maxGuests > 0
+      ? formatCountNoun(stay.maxGuests, 'guest', 'guests', 'khách', locale)
+      : '';
+  // Sleeping configuration, in the order the data actually exists. Bedrooms are
+  // declared by nobody (0 of the 11 live production stays, and 0 of the demo
+  // ones); bed count is declared by all of them. So show bedrooms when a host
+  // fills them in and beds otherwise — every one of Airbnb, Booking.com and
+  // Trip.com puts the sleeping configuration on the card, and this is the only
+  // honest way to have it here. Never an invented number, never a blank where a
+  // real fact exists.
+  const sleepLabel =
+    stay.bedrooms !== null && stay.bedrooms > 0
+      ? isVi
+        ? `${stay.bedrooms} PN`
+        : `${stay.bedrooms} ${stay.bedrooms === 1 ? 'bedroom' : 'bedrooms'}`
+      : stay.bedsCount > 0
+        ? formatCountNoun(stay.bedsCount, 'bed', 'beds', 'giường', locale)
+        : '';
+  // Floor area is the same rule: it renders when it is declared, and today no
+  // listing declares it, so the card stays quiet rather than estimating.
+  const areaSizeLabel =
+    stay.areaSqm !== null && stay.areaSqm > 0 ? `${stay.areaSqm} m²` : '';
+  // The work setup: only the pieces this listing really has, each with its own
+  // accessible name — an icon row that says nothing to a screen reader is
+  // decoration, and decoration is not allowed on a card.
+  const workSignals = [
+    { on: stay.hasExternalMonitor, Icon: Monitor, vi: 'Màn hình rời', en: 'External monitor' },
+    { on: stay.hasErgonomicChair, Icon: Armchair, vi: 'Ghế công thái học', en: 'Ergonomic chair' },
+    { on: stay.hasCallBooth, Icon: PhoneCall, vi: 'Buồng gọi điện', en: 'Call booth' },
+  ].filter((signal) => signal.on);
+  // is_work_ready is not a host claim: migration 0004 derives it as
+  // verification_tier = 'VIETNOMAD_CERTIFIED' AND has_workspace, so it earns
+  // words on the card rather than one more icon.
+  const workReadyLabel = stay.isWorkReady ? (isVi ? 'Sẵn sàng làm việc' : 'Work-ready') : '';
 
   // Readiness earns its chip only when the calendar proves a full minimum stay
   // can start soon; with no proof the card stays silent about dates.
@@ -239,38 +321,45 @@ export function StayCard({
           </div>
         )}
 
-        {/* Over the photo, top-left: the two signals a guest scans for before
-            reading a word — measured Wi-Fi (the VietNomad signature) and a
-            curated promotion. They stack in ONE column so the bottom edge stays
-            free for the carousel dots: at rail width (~154px) a bottom-left
-            badge and the centred dots land on top of each other. The column is
-            width-capped so it can never run into the save heart, and the speed
-            truncates rather than pushing the badge wider. */}
-        {(wifiSpeed !== null || stay.isDealFeatured) && (
-          <div className="pointer-events-none absolute left-2.5 top-2.5 flex max-w-[calc(100%-4.25rem)] flex-col items-start gap-1.5">
-            {wifiSpeed !== null && (
-              <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#164E3F] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
-                <Wifi className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{wifiSpeed} Mbps</span>
-                {stay.isWifiVerified && (
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-label="Verified" />
-                )}
-              </span>
+        {/* Bottom-left: the curated promotion, back in the doctrine's position.
+            It shares the bottom edge with the carousel dots at bottom-centre,
+            so it earns its room by shrinking to "−39%" while the card is narrow
+            and only spelling out "Giảm 39%" from 19rem of CARD width: at rail
+            width (~165px) a full label would land on top of the dots. Only a
+            real discount against a valid reference ever gets here — never the
+            ordinary week-vs-month price step posed as a markdown. */}
+        {(dealPct !== null || dealWordLabel) && (
+          <span
+            className={`pointer-events-none absolute bottom-2.5 left-2.5 inline-flex items-center rounded-full bg-[#C25E28] px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm @min-[19rem]:px-2.5 @min-[19rem]:py-1 @min-[19rem]:text-xs ${
+              dealPct === null ? 'hidden @min-[19rem]:inline-flex' : ''
+            }`}
+          >
+            {dealPct !== null && (
+              <>
+                <span className="@min-[19rem]:hidden">−{dealPct}%</span>
+                <span className="hidden @min-[19rem]:inline">
+                  {isVi ? `Giảm ${dealPct}%` : `Save ${dealPct}%`}
+                </span>
+              </>
             )}
-            {/* Curated, real promotions only — never the ordinary week-vs-month
-                price step rendered as a fake markdown. */}
-            {stay.isDealFeatured && (
-              <span className="inline-flex max-w-full items-center rounded-full bg-[#C25E28] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
-                {stay.dealSavingsPct > 0
-                  ? isVi
-                    ? `Giảm ${stay.dealSavingsPct}%`
-                    : `Save ${stay.dealSavingsPct}%`
-                  : isVi
-                    ? 'Ưu đãi'
-                    : 'Deal'}
-              </span>
+            {dealWordLabel}
+          </span>
+        )}
+
+        {/* Top-left: the Wi-Fi badge, in the doctrine's own position
+            (docs/UI_PRINCIPLES.md) — brand green, solid, no gradient or glow,
+            real speeds only, and the shield only once the platform has verified
+            the connection. Width-capped so it can never reach the heart, and
+            pointer-transparent so the heart stays the only control over the
+            photo. */}
+        {wifiSpeed !== null && (
+          <span className="pointer-events-none absolute left-2.5 top-2.5 inline-flex max-w-[calc(100%-4.25rem)] items-center gap-1 rounded-full bg-[#164E3F] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+            <Wifi className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{wifiSpeed} Mbps</span>
+            {stay.isWifiVerified && (
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-label="Verified" />
             )}
-          </div>
+          </span>
         )}
 
         {/* Top-right: save (heart, app-standard) — the only CONTROL over the
@@ -295,44 +384,91 @@ export function StayCard({
         href={`/stays/${stay.slug}`}
         className="mt-2.5 flex flex-1 flex-col gap-1"
       >
-        {/* Line 1 — the host's own title, exactly one line, so a stray word no
+        {/* Row 1 — the host's own title, exactly one line, so a stray word no
             longer wraps and pushes this card taller than its neighbours. */}
         <h3 className="line-clamp-1 min-w-0 text-[15px] font-medium leading-snug text-[#17221E] transition group-hover:text-[#164E3F]">
           {title}
         </h3>
 
-        {/* Line 2 — the area, and nothing finer: formatCardLocation returns the
+        {/* Row 2 — the area, and nothing finer: formatCardLocation returns the
             broadest label a pre-booking card may show, never the ward, street
             or hill stored in stays.neighborhood_*. Wi-Fi lives over the photo
             now, so this line carries the area plus the readiness chip, which
-            still needs width and therefore returns at 19rem of card width. */}
-        <p className="flex min-w-0 items-center gap-1.5 text-[12px] leading-tight text-[#53635D] @min-[19rem]:text-[13px]">
+            still needs width and therefore returns at 17rem of card width. */}
+        <p className="flex min-w-0 items-center gap-1.5 text-[12px] leading-tight text-[#53635D] @min-[17rem]:text-[13px]">
           <span className="truncate">{locationLabel}</span>
           {readyLabel && (
-            <span className="ml-auto hidden shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium leading-none text-emerald-700 @min-[19rem]:inline-flex">
+            <span className="ml-auto hidden shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium leading-none text-emerald-700 @min-[17rem]:inline-flex">
               <CalendarCheck className="h-3 w-3 shrink-0" />
               <span className="whitespace-nowrap">{readyLabel}</span>
             </span>
           )}
         </p>
 
-        {/* Line 3 — price on the left, rating star on the right, and the two
-            MUST share one row at every card width: this is the line a guest
-            compares cards on, so nothing here may wrap under itself. The row
-            stays honest by giving the suffixes breakpoints instead of letting
-            them wrap — a rail card (~154px) shows rate + star alone, at 19rem
-            the "/ 7 đêm" basis joins, and at 23rem there is finally room for the
-            monthly rate, which truncates rather than pushing the star off the
-            row. The deal percentage lives over the photo now, so the ordinary
-            week-vs-month price step can never masquerade as a discount here. */}
-        <div className="mt-auto flex items-baseline justify-between gap-2 pt-0.5">
-          <p className="flex min-w-0 items-baseline gap-x-1.5">
+        {/* Row 3 — the facts that decide "does this fit me and my work": what
+            the place is, how many it sleeps, and which work setup it really
+            has. Type and capacity are always on; bedrooms and the setup icons
+            return at 17rem, the floor area and the work-ready verdict at 23rem.
+            Every value is declared data or nothing — no invented counts, no
+            icon for an amenity this stay does not have. */}
+        <p className="flex min-w-0 items-center gap-x-1.5 text-[12px] leading-tight text-[#53635D] @min-[17rem]:text-[13px]">
+          <span className="min-w-0 truncate">
+            {[typeLabel, guestsLabel].filter(Boolean).join(' · ')}
+          </span>
+          {sleepLabel && (
+            <span className="hidden shrink-0 items-center gap-1 @min-[17rem]:inline-flex">
+              <span aria-hidden="true">·</span>
+              {sleepLabel}
+            </span>
+          )}
+          {areaSizeLabel && (
+            <span className="hidden shrink-0 items-center gap-x-1.5 @min-[23rem]:inline-flex">
+              <span aria-hidden="true">·</span>
+              {areaSizeLabel}
+            </span>
+          )}
+          {workSignals.length > 0 && (
+            <span className="hidden shrink-0 items-center gap-1 @min-[17rem]:inline-flex">
+              <span aria-hidden="true">·</span>
+              {workSignals.map(({ Icon, vi, en }) => (
+                <Icon
+                  key={en}
+                  role="img"
+                  aria-label={isVi ? vi : en}
+                  className="h-3.5 w-3.5 shrink-0 text-[#164E3F]"
+                />
+              ))}
+            </span>
+          )}
+          {workReadyLabel && (
+            <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[#F2EDE3] px-2 py-0.5 text-[11px] font-medium leading-none text-[#164E3F] @min-[23rem]:inline-flex">
+              <Briefcase className="h-3 w-3 shrink-0" />
+              {workReadyLabel}
+            </span>
+          )}
+        </p>
+
+        {/* Row 4 — price on the left, rating star on the right, on ONE row at
+            every width, and the price NEVER appears without its basis: this is
+            a weekly and monthly product, so a bare "4.928.000 ₫" on a rail card
+            reads as a nightly rate and misleads. Below 17rem the basis shortens
+            to "/7 đêm" and the type drops a point instead of disappearing; the
+            monthly total returns at 23rem and truncates rather than pushing the
+            star off the row. The deal percentage lives over the photo, so the
+            ordinary week-vs-month step can never pose as a discount here. */}
+        <div className="mt-auto flex items-baseline justify-between gap-1.5 overflow-hidden pt-0.5">
+          <p className="flex min-w-0 items-baseline gap-x-1">
             {stay.weekDisplayVnd > 0 && (
               <>
-                <span className="shrink-0 text-[15px] font-bold leading-tight text-[#17221E] @min-[19rem]:text-[16px]">
+                <span className="shrink-0 text-[13px] font-bold leading-tight text-[#17221E] @min-[17rem]:text-[16px]">
                   {formatMoney(stay.weekDisplayVnd)}
                 </span>
-                <span className="hidden shrink-0 text-[12px] text-[#53635D] @min-[19rem]:inline">
+                {/* The basis is content, not decoration: two spellings of one
+                    fact, one per width, never both at once. */}
+                <span className="shrink-0 text-[11px] leading-tight text-[#53635D] @min-[17rem]:hidden">
+                  {isVi ? '/7 đêm' : '/7 nights'}
+                </span>
+                <span className="hidden shrink-0 text-[12px] leading-tight text-[#53635D] @min-[17rem]:inline">
                   {isVi ? '/ 7 đêm' : '/ 7 nights'}
                 </span>
               </>
@@ -356,7 +492,7 @@ export function StayCard({
               <Star className="h-3.5 w-3.5" fill="#17221E" />
               {cardRating.toFixed(1)}
               {cardRatingCount !== null && cardRatingCount > 0 && (
-                <span className="hidden font-normal text-[#53635D] @min-[19rem]:inline">
+                <span className="hidden font-normal text-[#53635D] @min-[17rem]:inline">
                   ({cardRatingCount})
                 </span>
               )}
