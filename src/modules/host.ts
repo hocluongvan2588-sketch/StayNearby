@@ -2102,6 +2102,86 @@ export async function toggleHostRoomBlock(
   });
 }
 
+/**
+ * Permanently delete one of the host's listings and everything hanging off it
+ * — rooms, packages, photos, night locks, iCal feeds, revisions — in a single
+ * transaction, then clean the uploaded files best-effort once the row is gone.
+ *
+ * The one hard line is bookings: `bookings.stay_id` is ON DELETE RESTRICT
+ * because a stay that ever took a booking is a financial record (payouts,
+ * fees, tax), and the database refuses to lose it even if this code forgot to
+ * check. So the check here exists to turn that refusal into a sentence the
+ * host can act on — "pause it instead" — rather than a raw constraint error.
+ * Delete is for listings that should never have existed; pause is for
+ * listings that should stop selling for a while. Both say so in the UI copy.
+ */
+export async function deleteHostStay(
+  user: SessionUser,
+  stayId: string,
+  opts?: { locale?: Locale }
+): Promise<{ ok: true; deletedStayId: string }> {
+  if (!isValidUuid(stayId)) {
+    throw new AppError('VALIDATION_ERROR', 'Invalid stay ID.');
+  }
+  const isVi = opts?.locale === 'vi';
+
+  const mediaUrls = await dbTransaction(async (tx) => {
+    const stayRes = await tx.query<{
+      host_id: string;
+      hero_image: string;
+      gallery_images: unknown;
+      workspace_photo_url: string | null;
+    }>(
+      `SELECT host_id, hero_image, gallery_images, workspace_photo_url
+       FROM stays WHERE id = $1 FOR UPDATE`,
+      [stayId]
+    );
+    const stay = stayRes.rows[0];
+    if (!stay) throw new AppError('NOT_FOUND', 'Stay not found.');
+    if (stay.host_id !== user.id && user.role !== 'admin') {
+      throw new AppError('FORBIDDEN', 'You do not own this property.');
+    }
+
+    const bookedRes = await tx.query<{ n: string }>(
+      'SELECT COUNT(*)::text AS n FROM bookings WHERE stay_id = $1',
+      [stayId]
+    );
+    const bookingCount = toNum(bookedRes.rows[0]?.n, 0);
+    if (bookingCount > 0) {
+      throw new AppError(
+        'CONFLICT',
+        isVi
+          ? `Chỗ ở này đã có ${bookingCount} đơn đặt phòng nên không thể xoá: đơn và thanh toán là hồ sơ tài chính cần giữ lại. Muốn ngừng nhận khách mới, bạn hãy tạm ẩn chỗ ở.`
+          : `This listing has ${bookingCount} booking(s), so it cannot be deleted: bookings and payments are financial records we must keep. To stop taking new guests, pause the listing instead.`
+      );
+    }
+
+    const roomRes = await tx.query<{ room_image: string }>(
+      'SELECT room_image FROM stay_rooms WHERE stay_id = $1',
+      [stayId]
+    );
+    const gallery = Array.isArray(stay.gallery_images)
+      ? (stay.gallery_images as unknown[]).filter((u): u is string => typeof u === 'string')
+      : [];
+    const urls = [
+      String(stay.hero_image),
+      ...gallery,
+      ...(stay.workspace_photo_url ? [String(stay.workspace_photo_url)] : []),
+      ...roomRes.rows.map((r) => String(r.room_image)),
+    ];
+
+    await tx.query('DELETE FROM stays WHERE id = $1', [stayId]);
+    return urls;
+  });
+
+  // Orphaned uploads are cosmetic next to a half-deleted stay, so a failed
+  // file removal must never roll the delete back or surface as an error.
+  for (const url of mediaUrls) {
+    await deleteStayUploadedMedia(stayId, url).catch(() => undefined);
+  }
+  return { ok: true, deletedStayId: stayId };
+}
+
 export type HostConsoleData = Awaited<ReturnType<typeof getHostConsoleData>>;
 export type HostStaySummary = HostConsoleData['stays'][number];
 
