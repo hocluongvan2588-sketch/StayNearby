@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { getTodayIsoVietnam } from '@/lib/dates';
+import { addDaysIso, getTodayIsoVietnam } from '@/lib/dates';
 import { dbQuery, toNum } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { isValidUuid } from '@/lib/dates';
@@ -235,6 +235,11 @@ export async function getAdminOperationsData(
   filters: AdminOpsFilters = {},
 ): Promise<AdminOperationsData> {
   const today = getTodayIsoVietnam();
+  // The arrival window is a Vietnam DATE, so it has to be derived from the
+  // Vietnam today. Computing it as `now + 24h` in UTC silently dropped every
+  // "arriving tomorrow" item between 17:00 and 24:00 UTC — which is 00:00 to
+  // 07:00 in Vietnam, the exact hours the ops queue is read for the day ahead.
+  const tomorrow = addDaysIso(today, 1);
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
 
@@ -537,7 +542,7 @@ export async function getAdminOperationsData(
       detected = item;
     } else if (
       stayStatus === 'upcoming' &&
-      checkIn <= new Date(now + 86_400_000).toISOString().slice(0, 10) &&
+      checkIn <= tomorrow &&
       !hostConfirmed
     ) {
       const item = base();

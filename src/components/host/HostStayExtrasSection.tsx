@@ -115,7 +115,12 @@ export function HostStayExtrasSection({ stayId, isVi }: { stayId: string; isVi: 
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error?.message ?? 'Error');
-      setExpandedId(json.data.service.id);
+      // okJson() spreads its payload at the top level ({ ok, service }) — there
+      // is no `data` envelope, and reading json.data.service threw
+      // "Cannot read properties of undefined (reading 'service')" AFTER the row
+      // was already created, so the host saw an error and the new service never
+      // appeared until a manual reload.
+      setExpandedId(json.service?.id ?? null);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error');
