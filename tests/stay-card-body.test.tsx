@@ -1,22 +1,27 @@
 // @vitest-environment jsdom
 /**
- * Stay card (DOM-level): the Airbnb-form redesign, pinned in the markup.
+ * Stay card (DOM-level): the card contract, pinned in the markup.
  *
  * Real-browser screenshots are not available in this sandbox, so these tests
- * pin the contract the redesign promises, class by class:
- *  - the photo is SQUARE with a generous radius, and nothing is laid over it
- *    but the save heart and the carousel dots — the Wi-Fi badge and the deal
- *    badge that used to sticker the photo are gone from it;
- *  - the body is THREE lines on a phone card: title, area, price+rating. The
- *    area is the card-safe label (`formatCardLocation`), never the ward or
- *    street stored in stays.neighborhood_*;
- *  - price and rating share line 3 like the Airbnb app's
- *    "575.626 ₫ cho 2 đêm · ★ 4,84"; a curated promotion leads the price as an
- *    inline percentage, and the ordinary week-vs-month step never poses as one;
- *  - Wi-Fi speed, the monthly rate, the review count and the readiness chip are
- *    real signals that need width, so each is `hidden` below 19rem of CARD
- *    width and returns at `@min-[19rem]` — a phone rail card is ~154px and
- *    stays three quiet lines, a desktop grid card reads richer;
+ * pin the contract class by class:
+ *  - the photo is SQUARE with a generous radius, and carries exactly two
+ *    read-only badges stacked in ONE top-left column — measured Wi-Fi and the
+ *    curated promotion percentage. They stack instead of taking the
+ *    bottom-left corner because the carousel dots own the bottom edge and would
+ *    collide with a badge at rail width (~154px). The save heart stays the only
+ *    control over the image;
+ *  - the body is THREE lines: title, area, price+rating. The area is the
+ *    card-safe label (`formatCardLocation`), never the ward or street stored in
+ *    stays.neighborhood_*, and Wi-Fi is not repeated here — the photo has it;
+ *  - price and rating share line 3 on ONE row at every width: nothing in that
+ *    row may wrap under the star, and the deal percentage is not in it (it is
+ *    over the photo), so the ordinary week-vs-month step never poses as a
+ *    discount;
+ *  - the "/ 7 đêm" basis, the monthly rate, the review count and the readiness
+ *    chip are real signals that need width, so each is `hidden` on a narrow
+ *    card and returns at a container breakpoint (19rem, and 23rem for the
+ *    monthly rate) — a phone rail card is ~154px and shows rate + star alone, a
+ *    desktop grid card (~380px) reads richer;
  *  - the rail keeps two full cards plus a sliver of the third on mobile
  *    (w-[44%] items in a gap-3 scroller), which is the invitation to scroll.
  */
@@ -140,7 +145,7 @@ afterEach(() => {
   cleanup();
 });
 
-describe('StayCard photo — square, rounded, uncluttered', () => {
+describe('StayCard photo — square, rounded, badged in one top-left column', () => {
   it('is a square with a generous radius', () => {
     render(<StayCard stay={makeStay()} isAuthenticated />);
     const p = photo();
@@ -149,19 +154,33 @@ describe('StayCard photo — square, rounded, uncluttered', () => {
     expect(p.className).toContain('rounded-[1.25rem]');
   });
 
-  it('lays nothing over the photo but the heart and the dots', () => {
+  it('carries the Wi-Fi badge and the deal percentage over the photo', () => {
     render(<StayCard stay={makeStay()} isAuthenticated />);
     const p = photo();
-    // The Wi-Fi speed is body text now, and the deal percentage leads the
-    // price line — neither stickers the photo any more.
-    expect(p.textContent).not.toContain('Mbps');
-    expect(p.textContent).not.toContain('Giảm');
-    expect(p.textContent).not.toContain('Save 33');
-    // The one control over the photo is the save heart…
+    const text = p.textContent ?? '';
+    // The two signals a guest scans for before reading a word are back on the
+    // image: measured Wi-Fi and the curated promotion.
+    expect(text).toContain('610 Mbps');
+    expect(text).toContain('Giảm 33%');
+    // Stacked in ONE column at the top-left, width-capped so it can never run
+    // into the heart, and pointer-transparent so the heart stays the only
+    // control over the photo.
+    const column = Array.from(p.querySelectorAll('div')).find(
+      (el) => el.className.includes('flex-col') && el.className.includes('absolute')
+    ) as HTMLElement | undefined;
+    expect(column, 'badge column missing').toBeTruthy();
+    expect(column!.className).toContain('left-2.5');
+    expect(column!.className).toContain('top-2.5');
+    expect(column!.className).toContain('pointer-events-none');
+    expect(column!.className).toContain('max-w-[calc(100%-4.25rem)]');
+    // The bottom edge belongs to the carousel dots, so no badge may sit there:
+    // at rail width a bottom-left badge and the centred dots land on each other.
+    expect(column!.className).not.toContain('bottom-');
+    expect(p.querySelector('[class*="absolute"][class*="bottom-3"][class*="left-3"]')).toBeNull();
+    // The heart and the dots are still the only affordances…
     expect(screen.getByRole('button', { name: 'Lưu chỗ ở' })).toBeTruthy();
-    // …plus the carousel dots, which are an affordance, not a badge.
     expect(screen.getAllByRole('button', { name: /^Ảnh \d/ })).toHaveLength(2);
-    // No arrows over the image, on the card or the rail.
+    // …and no arrows over the image, on the card or the rail.
     expect(screen.queryByLabelText('Ảnh trước')).toBeNull();
     expect(screen.queryByLabelText('Ảnh tiếp theo')).toBeNull();
     expect(screen.queryByLabelText('Cuộn sang trái')).toBeNull();
@@ -170,6 +189,32 @@ describe('StayCard photo — square, rounded, uncluttered', () => {
     const strip = p.querySelector('div[class*="snap-x"]');
     expect(strip).toBeTruthy();
     expect(strip!.className).toContain('snap-mandatory');
+  });
+
+  it('reads the deal badge in English, and shows no badge with nothing to show', () => {
+    mockLocale = 'en';
+    render(<StayCard stay={makeStay()} isAuthenticated />);
+    expect(photo().textContent).toContain('Save 33%');
+    cleanup();
+
+    // No curated promotion -> no clay badge, and nothing that reads as one: the
+    // ordinary week-vs-month price step must never masquerade as a discount.
+    mockLocale = 'vi';
+    render(<StayCard stay={makeStay({ isDealFeatured: false })} isAuthenticated />);
+    expect(photo().textContent).not.toContain('Giảm');
+    expect(photo().textContent).not.toContain('%');
+    cleanup();
+
+    // No measured speed -> no Wi-Fi badge (never 0, never assumed)…
+    render(<StayCard stay={makeStay({ wifiDownloadMbps: null })} isAuthenticated />);
+    expect(photo().textContent).not.toContain('Mbps');
+    cleanup();
+
+    // …and with nothing left to show the whole column stays out of the DOM.
+    render(
+      <StayCard stay={makeStay({ wifiDownloadMbps: null, isDealFeatured: false })} isAuthenticated />
+    );
+    expect(photo().querySelector('div[class*="flex-col"]')).toBeNull();
   });
 });
 
@@ -211,14 +256,13 @@ describe('StayCard body — three quiet lines', () => {
     }
   });
 
-  it('keeps Wi-Fi speed and the readiness chip off the phone card', () => {
+  it('keeps Wi-Fi out of the body now that the photo carries it', () => {
     render(<StayCard stay={makeStay()} isAuthenticated />);
-    const wifi = Array.from(line2().querySelectorAll('span')).find((el) =>
-      el.textContent?.includes('610 Mbps')
-    ) as HTMLElement | undefined;
-    expect(wifi, 'Wi-Fi speed missing from the body').toBeTruthy();
-    expect(wifi!.className).toContain('hidden');
-    expect(wifi!.className).toContain('@min-[19rem]:inline-flex');
+    // No duplicate: the speed is a badge over the photo, not body text.
+    expect(line2().textContent).not.toContain('Mbps');
+    expect(body().textContent).not.toContain('Mbps');
+    // Line 2 is the area plus the readiness chip and nothing else.
+    expect(line2().textContent).toContain('Bán đảo Sơn Trà, Đà Nẵng');
 
     const pill = Array.from(line2().querySelectorAll('span')).find((el) =>
       el.textContent?.includes('Sẵn sàng từ 01-12')
@@ -226,7 +270,7 @@ describe('StayCard body — three quiet lines', () => {
     expect(pill, 'readiness chip missing from the body').toBeTruthy();
     expect(pill!.className).toContain('hidden');
     expect(pill!.className).toContain('@min-[19rem]:inline-flex');
-    // The chip is still the emerald pill, just wide-card-only now.
+    // The chip is still the emerald pill, wide-card-only.
     expect(pill!.className).toContain('bg-emerald-50');
     expect(pill!.className).toContain('text-emerald-700');
   });
@@ -242,38 +286,51 @@ describe('StayCard body — three quiet lines', () => {
     expect(screen.queryByText(/Available from/)).toBeNull();
   });
 
-  it('line 3 carries price and rating on one line, deal percentage inline', () => {
+  it('line 3 keeps price and rating on one row, no wrap and no deal percentage', () => {
     render(<StayCard stay={makeStay()} isAuthenticated />);
     const row = line3();
     const text = row.textContent ?? '';
     expect(text).toContain('9.968.000 ₫');
     expect(text).toContain('/ 7 đêm');
     expect(text).toContain('4.9');
-    // The curated promotion leads the price in clay, as text, not a sticker.
-    expect(text).toContain('−33%');
-    const deal = Array.from(row.querySelectorAll('span')).find((el) =>
-      el.textContent === '−33%'
+    // The percentage moved onto the photo, so this row can never read the
+    // ordinary week-vs-month step as a discount…
+    expect(text).not.toContain('−33%');
+    expect(text).not.toContain('33%');
+    // …and the row cannot wrap under the star: price and rating stay side by
+    // side at every card width.
+    const price = row.firstElementChild as HTMLElement;
+    expect(price.className).not.toContain('flex-wrap');
+    expect(row.className).toContain('flex');
+    expect(row.className).toContain('justify-between');
+    expect(row.className).toContain('items-baseline');
+    // The "/ 7 đêm" basis needs width, so a rail card shows rate + star alone.
+    const basis = Array.from(row.querySelectorAll('span')).find(
+      (el) => el.textContent === '/ 7 đêm'
     ) as HTMLElement | undefined;
-    expect(deal).toBeTruthy();
-    expect(deal!.className).toContain('text-[#C25E28]');
+    expect(basis, 'basis missing').toBeTruthy();
+    expect(basis!.className).toContain('hidden');
+    expect(basis!.className).toContain('@min-[19rem]:inline');
+    // The monthly rate returns last, at 23rem, and truncates rather than
+    // pushing the star off the row.
+    const month = Array.from(row.querySelectorAll('span')).find((el) =>
+      el.textContent?.includes('27.888.000 ₫')
+    ) as HTMLElement | undefined;
+    expect(month, 'monthly rate missing').toBeTruthy();
+    expect(month!.className).toContain('hidden');
+    expect(month!.className).toContain('@min-[23rem]:flex');
+    expect(month!.className).toContain('min-w-0');
+    expect(month!.querySelector('[class*="truncate"]')).toBeTruthy();
     // The rating star holds the right end and never shrinks away.
     const rating = row.lastElementChild as HTMLElement;
     expect(rating.className).toContain('shrink-0');
     expect(rating.textContent).toContain('4.9');
-    // The review count needs width, so it is wide-card-only.
     const count = Array.from(rating.querySelectorAll('span')).find((el) =>
       el.textContent?.includes('(44)')
     ) as HTMLElement | undefined;
     expect(count).toBeTruthy();
     expect(count!.className).toContain('hidden');
     expect(count!.className).toContain('@min-[19rem]:inline');
-    // The monthly rate likewise returns only on a wide card.
-    const month = Array.from(row.querySelectorAll('span')).find((el) =>
-      el.textContent?.includes('27.888.000 ₫')
-    ) as HTMLElement | undefined;
-    expect(month).toBeTruthy();
-    expect(month!.className).toContain('hidden');
-    expect(month!.className).toContain('@min-[19rem]:inline-flex');
     // No hairline rule above the price any more: three lines, no furniture.
     expect(body().querySelector('[class*="border-t"]')).toBeNull();
   });
