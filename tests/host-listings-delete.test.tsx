@@ -12,6 +12,10 @@ import type { HostStaySummary } from '@/modules/host';
 
 let mockLocale: 'vi' | 'en' = 'vi';
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
 vi.mock('@/components/PreferencesProvider', () => ({
   usePreferences: () => ({
     locale: mockLocale,
