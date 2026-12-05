@@ -10,12 +10,11 @@
  * and let by the week or month, so the card must answer "can I work here, and
  * what does a week cost?" without a bare number anywhere.
  *
- *  - photo: SQUARE, generous radius, Wi-Fi badge top-left and deal badge
- *    bottom-left (the positions docs/UI_PRINCIPLES.md mandates), heart
- *    top-right as the only control, carousel dots bottom-centre. The deal badge
- *    carries the compact "−33%" while the card is narrow and spells out
- *    "Giảm 33%" from 16rem, because a full label would land on the dots at rail
- *    width (~165px);
+ *  - photo: SQUARE, generous radius, the top-left badge stack (Wi-Fi speed
+ *    first, the deal chip directly beneath it — owner decision 2026-12-05),
+ *    heart top-right as the only control, carousel dots bottom-centre owning
+ *    the whole bottom edge. The deal label is always worded ("Giảm 33%"), the
+ *    compact "−33%" form having retired with the dot collision it existed for;
  *  - row 1: the host's own title, one line;
  *  - row 2: the card-safe area (`formatCardLocation`, never the ward or street)
  *    plus the readiness chip;
@@ -29,8 +28,8 @@
  *  - thresholds are the CARD's own width, measured on the real surfaces: phone
  *    rails ~158-182px and tablet rails ~231px stay on the compact tier, desktop
  *    rails and the 4-column grid ~286-287px take the 17rem tier, and the
- *    3-column grid at ~384-392px takes the 24rem one. The deal badge keeps its
- *    own 16rem line because its constraint is the carousel dots, not the text;
+ *    3-column grid at ~384-392px takes the 24rem one. The deal badge lives in
+ *    the top-left stack, so its label no longer answers to the dots;
 
  *  - the rail keeps two full cards plus a sliver of the third on mobile
  *    (w-[44%] items in a gap-3 scroller), which is the invitation to scroll.
@@ -167,51 +166,37 @@ describe('StayCard photo — square, rounded, badged in the doctrine positions',
     expect(p.className).toContain('rounded-[1.25rem]');
   });
 
-  it('puts the Wi-Fi badge top-left and the deal bottom-left, per the doctrine', () => {
+  it('stacks the deal chip under the Wi-Fi badge, top-left, per the 2026-12-05 decision', () => {
     render(<StayCard stay={makeStay()} isAuthenticated />);
     const p = photo();
     expect(p.textContent).toContain('610 Mbps');
     expect(p.textContent).toContain('Giảm 33%');
 
-    // Top-left: Wi-Fi alone — brand green, real speed, capped so it can never
-    // reach the heart, and pointer-transparent so the heart stays the control.
-    const wifi = Array.from(p.querySelectorAll('span')).find(
-      (el) => el.className.includes('absolute') && el.className.includes('top-2.5')
-    ) as HTMLElement | undefined;
-    expect(wifi, 'Wi-Fi badge missing from the top-left').toBeTruthy();
-    expect(wifi!.className).toContain('left-2.5');
-    expect(wifi!.className).toContain('bg-[#164E3F]');
-    expect(wifi!.className).toContain('pointer-events-none');
-    expect(wifi!.className).toContain('max-w-[calc(100%-4.25rem)]');
-    expect(wifi!.className).not.toContain('bottom-');
+    // One pointer-transparent column at the top-left, capped so it can never
+    // reach the heart.
+    const stack = p.querySelector(
+      'div[class*="absolute"][class*="top-2.5"][class*="flex-col"]'
+    ) as HTMLElement | null;
+    expect(stack, 'badge stack missing from the top-left').toBeTruthy();
+    expect(stack!.className).toContain('left-2.5');
+    expect(stack!.className).toContain('pointer-events-none');
+    expect(stack!.className).toContain('max-w-[calc(100%-4.25rem)]');
 
-    // Bottom-left: the deal, where the doctrine puts it — not stacked under the
-    // Wi-Fi badge, and not on the bottom-centre strip the dots own.
-    const deal = Array.from(p.querySelectorAll('span')).find(
-      (el) => el.className.includes('absolute') && el.className.includes('bottom-2.5')
-    ) as HTMLElement | undefined;
-    expect(deal, 'deal badge missing from the bottom-left').toBeTruthy();
-    expect(deal!.className).toContain('left-2.5');
-    expect(deal!.className).toContain('bg-[#C25E28]');
-    expect(deal!.className).toContain('pointer-events-none');
-    expect(deal!.className).not.toContain('top-2.5');
-    // No shared wrapper column: one badge top-left, one bottom-left, so neither
-    // can push the other into the dots.
-    expect(p.querySelector('div[class*="flex-col"]')).toBeNull();
+    // Wi-Fi first, the deal directly beneath it — in that order, one family.
+    expect(stack!.children).toHaveLength(2);
+    const wifi = stack!.children[0] as HTMLElement;
+    const deal = stack!.children[1] as HTMLElement;
+    expect(wifi.className).toContain('bg-[#164E3F]');
+    expect(wifi.textContent).toContain('610 Mbps');
+    expect(deal.className).toContain('bg-[#C25E28]');
+    expect(deal.textContent).toContain('Giảm 33%');
 
-    // The overlap defence itself: compact "−33%" while narrow, the worded label
-    // only from 16rem of CARD width.
-    const compact = Array.from(deal!.querySelectorAll('span')).find(
-      (el) => el.textContent === '−33%'
-    ) as HTMLElement | undefined;
-    expect(compact, 'compact deal label missing').toBeTruthy();
-    expect(compact!.className).toContain('@min-[16rem]:hidden');
-    const worded = Array.from(deal!.querySelectorAll('span')).find((el) =>
-      el.textContent?.includes('Giảm 33%')
-    ) as HTMLElement | undefined;
-    expect(worded, 'worded deal label missing').toBeTruthy();
-    expect(worded!.className).toContain('hidden');
-    expect(worded!.className).toContain('@min-[16rem]:inline');
+    // The worded label is the only label now: the compact form retired with
+    // the dot collision it existed for.
+    expect(p.textContent).not.toContain('−33%');
+
+    // The bottom edge belongs to the dots alone: nothing badged bottom-left.
+    expect(p.querySelector('span[class*="bottom-2.5"]')).toBeNull();
 
     // The dots keep bottom-centre, the heart is the only control, no arrows.
     expect(p.querySelector('[class*="bottom-2.5"][class*="left-1/2"]')).toBeTruthy();
@@ -238,9 +223,16 @@ describe('StayCard photo — square, rounded, badged in the doctrine positions',
     expect(photo().textContent).not.toContain('%');
     cleanup();
 
-    // No measured speed -> no Wi-Fi badge (never 0, never assumed)…
+    // No measured speed -> no Wi-Fi badge (never 0, never assumed)… and the
+    // stack collapses to the deal chip alone, still top-left.
     render(<StayCard stay={makeStay({ wifiDownloadMbps: null })} isAuthenticated />);
     expect(photo().textContent).not.toContain('Mbps');
+    const dealOnly = photo().querySelector(
+      'div[class*="absolute"][class*="top-2.5"][class*="flex-col"]'
+    ) as HTMLElement | null;
+    expect(dealOnly, 'deal-only stack missing').toBeTruthy();
+    expect(dealOnly!.children).toHaveLength(1);
+    expect((dealOnly!.children[0] as HTMLElement).className).toContain('bg-[#C25E28]');
     cleanup();
 
     // …and with nothing to show, no badge is laid over the photo at all: the
@@ -249,6 +241,9 @@ describe('StayCard photo — square, rounded, badged in the doctrine positions',
       <StayCard stay={makeStay({ wifiDownloadMbps: null, isDealFeatured: false })} isAuthenticated />
     );
     expect(photo().querySelectorAll('span[class*="absolute"]')).toHaveLength(0);
+    expect(
+      photo().querySelector('div[class*="absolute"][class*="top-2.5"][class*="flex-col"]')
+    ).toBeNull();
   });
 });
 
