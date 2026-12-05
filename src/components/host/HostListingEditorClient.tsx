@@ -95,6 +95,7 @@ export function HostListingEditorClient({
 
   const [stay] = useState<HostStaySummary>(initialStay);
   const [activeSection, setActiveSection] = useState<SectionKey>('basic');
+  const sectionIndex = SECTION_DEFS.findIndex((sec) => sec.key === activeSection);
 
   // 1. Basic
   const [titleEn, setTitleEn] = useState(stay.titleEn);
@@ -1563,6 +1564,31 @@ export function HostListingEditorClient({
               </div>
             </div>
           )}
+
+          <div className="mt-8 flex items-center justify-between border-t border-[#E5DFD3] pt-4">
+            {sectionIndex > 0 ? (
+              <button
+                type="button"
+                data-testid="section-back"
+                onClick={() => setActiveSection(SECTION_DEFS[sectionIndex - 1].key)}
+                className="rounded-lg border border-[#E5DFD3] px-4 py-2 text-sm font-semibold text-[#53635D] hover:bg-[#FAF8F3] hover:text-[#17221E]"
+              >
+                {isVi ? '← Quay lại' : '← Back'}
+              </button>
+            ) : (
+              <span />
+            )}
+            {sectionIndex < SECTION_DEFS.length - 1 && (
+              <button
+                type="button"
+                data-testid="section-next"
+                onClick={() => setActiveSection(SECTION_DEFS[sectionIndex + 1].key)}
+                className="rounded-lg bg-[#164E3F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F3A2E]"
+              >
+                {isVi ? 'Tiếp theo →' : 'Next →'}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

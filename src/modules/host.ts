@@ -2115,6 +2115,143 @@ export async function toggleHostRoomBlock(
  * Delete is for listings that should never have existed; pause is for
  * listings that should stop selling for a while. Both say so in the UI copy.
  */
+/**
+ * Duplicate a listing so a host with several similar units never retypes
+ * anything: content, rooms, rate packages, services and local picks travel
+ * into a brand-new DRAFT stay. Identity and trust never travel: the copy
+ * gets a fresh slug, an empty exact address, no coordinates, no registration
+ * code, no iCal feeds, no Wi-Fi measurements, no rating and no review state
+ * - those belong to the physical unit, not to the copy.
+ */
+export const DUPLICATE_STAY_COLUMNS = [
+  'host_id', 'destination_id', 'subtitle_en', 'subtitle_vi',
+  'description_en', 'description_vi', 'neighborhood_en', 'neighborhood_vi',
+  'checkin_instructions_en', 'checkin_instructions_vi', 'property_type',
+  'business_model', 'is_instant_book', 'cancellation_policy',
+  'workspace_summary_en', 'workspace_summary_vi', 'workspace_photo_url',
+  'workspace_video_url', 'has_ergonomic_chair', 'has_external_monitor',
+  'has_call_booth', 'kitchen_type', 'laundry_type', 'pet_friendly',
+  'wheelchair_friendly', 'map_x', 'map_y', 'hero_image', 'gallery_images',
+  'amenities', 'nearby_coworking', 'host_whatsapp', 'has_workspace',
+  'house_rules', 'checkin_from', 'checkout_before', 'default_min_nights',
+  'is_entire_place', 'bedrooms', 'bathrooms', 'area_sqm', 'shared_area_sqm',
+  'host_bio_en', 'host_bio_vi', 'host_avatar_url', 'host_verified',
+  'timezone', 'living_costs',
+] as const;
+
+/** Columns a duplicate must never inherit (schema defaults apply instead). */
+export const DUPLICATE_STAY_EXCLUDED_COLUMNS = [
+  'wifi_download_mbps', 'wifi_upload_mbps', 'wifi_jitter_ms', 'wifi_tested_at',
+  'wifi_tester_note', 'google_rating', 'google_review_count', 'created_at',
+  'speedtest_proof_url', 'verified_at', 'verification_tier', 'is_wifi_verified',
+  'is_work_ready', 'is_featured', 'featured_rank', 'moderation_reason',
+  'reviewed_by', 'reviewed_at', 'wifi_ping_ms', 'wifi_has_service',
+  'wifi_status', 'wifi_verified_measurement_id',
+] as const;
+
+/** Columns the duplicate INSERT rewrites instead of copying verbatim. */
+export const DUPLICATE_STAY_COMPUTED_COLUMNS = [
+  'id', 'slug', 'status', 'title_en', 'title_vi', 'exact_address',
+  'registration_code', 'google_maps_url', 'lat', 'lng',
+] as const;
+
+export async function duplicateHostStay(user: SessionUser, stayId: string) {
+  if (!isValidUuid(stayId)) throw new AppError('VALIDATION_ERROR', 'Invalid stay ID.');
+  return dbTransaction(async (tx) => {
+    const src = await tx.query<{ id: string; host_id: string; title_en: string }>(
+      'SELECT id, host_id, title_en FROM stays WHERE id = $1',
+      [stayId]
+    );
+    const source = src.rows[0];
+    if (!source) throw new AppError('NOT_FOUND', 'Stay not found.');
+    if (source.host_id !== user.id && user.role !== 'admin') {
+      throw new AppError('FORBIDDEN', 'You do not own this property.');
+    }
+
+    const id = crypto.randomUUID();
+    const slugBase =
+      source.title_en
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') || 'listing';
+    const slug = `${slugBase}-copy-${id.slice(0, 6)}`;
+    const cols = DUPLICATE_STAY_COLUMNS.join(', ');
+
+    await tx.query(
+      `INSERT INTO stays (id, slug, status, title_en, title_vi, exact_address,
+        registration_code, google_maps_url, lat, lng, ${cols})
+       SELECT $1, $2, 'draft', title_en || ' (copy)', title_vi || ' (bản sao)',
+              '', '', '', NULL, NULL, ${cols}
+       FROM stays WHERE id = $3`,
+      [id, slug, stayId]
+    );
+
+    const rooms = await tx.query<{
+      id: string; name_en: string; name_vi: string; description_en: string;
+      description_vi: string; max_guests: number; beds_count: number;
+      units_total: number; room_image: string; room_features: unknown;
+      bedrooms: number | null; bathrooms: number | null; area_sqm: number | null;
+      shared_area_sqm: number | null;
+    }>(
+      `SELECT id, name_en, name_vi, description_en, description_vi, max_guests,
+              beds_count, units_total, room_image, room_features, bedrooms,
+              bathrooms, area_sqm, shared_area_sqm
+       FROM stay_rooms WHERE stay_id = $1 ORDER BY max_guests, id`,
+      [stayId]
+    );
+    for (const room of rooms.rows) {
+      const roomId = crypto.randomUUID();
+      await tx.query(
+        `INSERT INTO stay_rooms (id, stay_id, name_en, name_vi, description_en,
+          description_vi, max_guests, beds_count, units_total, room_image,
+          room_features, bedrooms, bathrooms, area_sqm, shared_area_sqm)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [
+          roomId, id, room.name_en, room.name_vi, room.description_en,
+          room.description_vi, room.max_guests, room.beds_count, room.units_total,
+          room.room_image, JSON.stringify(room.room_features ?? []),
+          room.bedrooms, room.bathrooms, room.area_sqm, room.shared_area_sqm,
+        ]
+      );
+      await tx.query(
+        `INSERT INTO stay_packages (id, stay_id, room_id, name_en, name_vi,
+          description_en, description_vi, valid_from, valid_to, is_listed,
+          wholesale_7_vnd, wholesale_14_vnd, wholesale_21_vnd, wholesale_30_vnd,
+          compare_30_vnd, extra_night_vnd, is_deal_featured, deal_month_label)
+         SELECT $1, $2, $3, name_en, name_vi, description_en, description_vi,
+                valid_from, valid_to, is_listed, wholesale_7_vnd,
+                wholesale_14_vnd, wholesale_21_vnd, wholesale_30_vnd,
+                compare_30_vnd, extra_night_vnd, is_deal_featured, deal_month_label
+         FROM stay_packages WHERE room_id = $4`,
+        [crypto.randomUUID(), id, roomId, room.id]
+      );
+    }
+
+    await tx.query(
+      `INSERT INTO stay_services (id, stay_id, catalog_id, enabled, price_vnd,
+        price_unit, is_included, description_en, description_vi, conditions_en,
+        conditions_vi, deposit_vnd, lead_time_hours, provider_type,
+        change_cancel_en, change_cancel_vi, updated_by)
+       SELECT $1, $2, catalog_id, enabled, price_vnd, price_unit, is_included,
+              description_en, description_vi, conditions_en, conditions_vi,
+              deposit_vnd, lead_time_hours, provider_type, change_cancel_en,
+              change_cancel_vi, $3
+       FROM stay_services WHERE stay_id = $4`,
+      [crypto.randomUUID(), id, user.id, stayId]
+    );
+
+    await tx.query(
+      `INSERT INTO stay_nearby_places (stay_id, place_id, distance_label,
+        source, suggested_by, host_note)
+       SELECT $1, place_id, distance_label, source, suggested_by, host_note
+       FROM stay_nearby_places WHERE stay_id = $2`,
+      [id, stayId]
+    );
+
+    return { id, slug };
+  });
+}
+
 export async function deleteHostStay(
   user: SessionUser,
   stayId: string,
