@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useState } from 'react';
 import {
@@ -13,6 +14,7 @@ import {
   PlayCircle,
   Plus,
   Trash2,
+  Copy,
 } from 'lucide-react';
 import {
   formatPropertyTypeLabel,
@@ -31,6 +33,7 @@ export function HostListingsClient({
 
   const [stays, setStays] = useState<HostStaySummary[]>(initialStays);
   const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
+  const router = useRouter();
   const [busyId, setBusyId] = useState<string>('');
   const [notice, setNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -103,6 +106,31 @@ export function HostListingsClient({
       );
     } catch {
       setErrorMsg(isVi ? 'Không xoá được chỗ ở này.' : 'Could not delete this listing.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function duplicateStay(stay: HostStaySummary) {
+    setBusyId(stay.id);
+    setErrorMsg('');
+    try {
+      const res = await fetch(`/api/host/stays/${stay.id}/duplicate`, {
+        method: 'POST',
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        id?: string;
+        error?: { message?: string };
+      } | null;
+      if (!res.ok || !json?.ok || !json.id) {
+        setErrorMsg(
+          json?.error?.message ??
+            (isVi ? 'Không thể nhân bản chỗ ở này.' : 'Could not duplicate this listing.')
+        );
+        return;
+      }
+      router.push(`/host/listings/${json.id}`);
     } finally {
       setBusyId('');
     }
@@ -318,7 +346,18 @@ export function HostListingsClient({
                       >
                         <ExternalLink className="h-4 w-4" />
                       </Link>
-                      <button
+                                            <button
+                        type="button"
+                        disabled={busyId === stay.id}
+                        onClick={() => void duplicateStay(stay)}
+                        data-testid="duplicate-stay"
+                        title={isVi ? 'Nhân bản thành bản nháp mới' : 'Duplicate as a new draft'}
+                        aria-label={isVi ? 'Nhân bản thành bản nháp mới' : 'Duplicate as a new draft'}
+                        className="rounded-lg border border-[#E5DFD3] p-1.5 text-[#53635D] hover:bg-[#FAF8F3] hover:text-[#17221E] disabled:opacity-50"
+                      >
+                        <Copy className="h-4 w-4" />
+                      </button>
+<button
                         type="button"
                         disabled={busyId === stay.id}
                         onClick={() => void deleteStay(stay)}
@@ -413,7 +452,18 @@ export function HostListingsClient({
                         >
                           <Eye className="h-3.5 w-3.5" />
                         </Link>
-                        <button
+                                                <button
+                          type="button"
+                          disabled={busyId === stay.id}
+                          onClick={() => void duplicateStay(stay)}
+                          data-testid="duplicate-stay"
+                          title={isVi ? 'Nhân bản thành bản nháp mới' : 'Duplicate as a new draft'}
+                          aria-label={isVi ? 'Nhân bản thành bản nháp mới' : 'Duplicate as a new draft'}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E5DFD3] bg-white px-2.5 py-1 text-[#53635D] hover:bg-[#FAF8F3] hover:text-[#17221E] disabled:opacity-50"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+<button
                           type="button"
                           disabled={busyId === stay.id}
                           onClick={() => void deleteStay(stay)}
