@@ -11,6 +11,7 @@ import { getPublishedCmsContents } from '@/modules/cms';
 import { HomeSearchBar } from '@/components/HomeSearchBar';
 import { DEST_EMOJI } from '@/lib/dest-emoji';
 import { SectionHeader } from '@/components/SectionHeader';
+import { GuideCard } from '@/components/GuideCard';
 import { Rail } from '@/components/Rail';
 import { StayRow } from '@/components/StayRow';
 
@@ -265,7 +266,9 @@ export default async function HomePage() {
         </Rail>
       </section>
 
-      {/* Guides — editorial, text-led (cover image renders when CMS provides one) */}
+      {/* Guides — editorial rail of GuideCards: system cover ratio, and the
+          grid only opens a third column when three guides are actually live,
+          so two published stories never leave a hole in the row. */}
       {cmsGuides.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SectionHeader
@@ -275,37 +278,13 @@ export default async function HomePage() {
             linkHref="/guides"
             linkLabel={isVi ? 'Xem tất cả cẩm nang' : 'Explore all guides'}
           />
-          <div className="grid gap-x-8 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
+          <div
+            className={`grid gap-x-8 gap-y-10 md:grid-cols-2 ${
+              cmsGuides.length >= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
+            }`}
+          >
             {cmsGuides.map((g) => (
-              <Link key={g.id} href={`/guides/${g.slug}`} className="group block">
-                {g.featuredImageUrl ? (
-                  <div className="mb-4 aspect-[16/10] overflow-hidden rounded-2xl bg-[#F2EDE3]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={g.featuredImageUrl}
-                      alt={isVi ? g.titleVi : g.titleEn}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                    />
-                  </div>
-                ) : null}
-                {(g.destinationNameEn || g.categoryNameEn) && (
-                  <p className="mb-2 text-[13px] font-medium text-[#C25E28]">
-                    {g.destinationNameEn
-                      ? isVi
-                        ? g.destinationNameVi || g.destinationNameEn
-                        : g.destinationNameEn
-                      : isVi
-                        ? g.categoryNameVi || g.categoryNameEn
-                        : g.categoryNameEn}
-                  </p>
-                )}
-                <h3 className="font-serif-display text-xl font-semibold leading-snug text-[#17221E] group-hover:text-[#164E3F]">
-                  {isVi ? g.titleVi : g.titleEn}
-                </h3>
-                <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#53635D]">
-                  {(isVi && g.bodyVi ? g.bodyVi : g.bodyEn).slice(0, 160)}
-                </p>
-              </Link>
+              <GuideCard key={g.id} guide={g} locale={prefs.locale} />
             ))}
           </div>
         </section>
