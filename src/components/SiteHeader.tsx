@@ -11,7 +11,6 @@ import {
   LogOut,
   MapPin,
   Menu,
-  Search,
   ShieldCheck,
   Sparkles,
   User,
@@ -237,18 +236,6 @@ export function SiteHeader({
         </nav>
         </div>
 
-        {/* Center search capsule — the Airbnb-style visual anchor of the shell */}
-        <Link
-          href="/stays"
-          aria-label={isVi ? 'Tìm kiếm chỗ ở' : 'Search stays'}
-          className="hidden min-w-0 flex-1 justify-center xl:flex"
-        >
-          <span className="inline-flex max-w-full items-center gap-2 rounded-full border border-[#E5DFD3] bg-white px-5 py-2.5 text-sm font-medium text-[#53635D] shadow-sm transition hover:border-[#164E3F]/30 hover:text-[#17221E] hover:shadow-md">
-            <Search className="h-4 w-4 shrink-0 text-[#164E3F]" />
-            <span className="truncate">{isVi ? 'Tìm kiếm chỗ ở' : 'Search stays'}</span>
-          </span>
-        </Link>
-
         {/* Right Utility & Account Cluster */}
         <div className="hidden shrink-0 items-center gap-2 lg:flex">
           <Link
@@ -390,22 +377,14 @@ export function SiteHeader({
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => openAuth({ mode: 'login' })}
-                className="whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-[#17221E] transition hover:bg-[#EFECE4]"
-              >
-                {isVi ? 'Đăng nhập' : 'Log in'}
-              </button>
-              <button
-                type="button"
-                onClick={() => openAuth({ mode: 'register' })}
-                className="whitespace-nowrap rounded-full bg-[#164E3F] px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0F392E]"
-              >
-                {isVi ? 'Đăng ký' : 'Sign up'}
-              </button>
-            </div>
+            <button
+              type="button"
+              data-testid="header-auth-entry"
+              onClick={() => openAuth({ mode: 'login' })}
+              className="whitespace-nowrap rounded-full bg-[#164E3F] px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0F392E]"
+            >
+              {isVi ? 'Đăng nhập / Đăng ký' : 'Log in / Sign up'}
+            </button>
           )}
         </div>
 
@@ -422,7 +401,7 @@ export function SiteHeader({
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="border-t border-[#E5DFD3] bg-white px-4 py-4 lg:hidden">
+        <div data-testid="mobile-drawer" className="border-t border-[#E5DFD3] bg-white px-4 py-4 lg:hidden">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center rounded-lg border border-[#E5DFD3] p-0.5 text-xs font-semibold">
               <button
@@ -494,28 +473,17 @@ export function SiteHeader({
                 </button>
               </>
             ) : (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileOpen(false);
-                    openAuth({ mode: 'login' });
-                  }}
-                  className="flex-1 rounded-lg border border-[#E5DFD3] px-3 py-2 text-center"
-                >
-                  {isVi ? 'Đăng nhập' : 'Log in'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileOpen(false);
-                    openAuth({ mode: 'register' });
-                  }}
-                  className="flex-1 rounded-lg bg-[#164E3F] px-3 py-2 text-center text-white"
-                >
-                  {isVi ? 'Đăng ký' : 'Sign up'}
-                </button>
-              </div>
+              <button
+                type="button"
+                data-testid="header-auth-entry"
+                onClick={() => {
+                  setMobileOpen(false);
+                  openAuth({ mode: 'login' });
+                }}
+                className="rounded-lg bg-[#164E3F] px-3 py-2 text-center text-white"
+              >
+                {isVi ? 'Đăng nhập / Đăng ký' : 'Log in / Sign up'}
+              </button>
             )}
           </div>
         </div>
