@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { HostLocalPlacesPanel } from '@/components/host/HostLocalPlacesPanel';
 import { HostStayExtrasSection } from '@/components/host/HostStayExtrasSection';
+import { AddressAutocomplete } from '@/components/host/AddressAutocomplete';
 import { LivingCostsEditor } from '@/components/host/LivingCostsEditor';
 import {
   EMPTY_LIVING_COSTS,
@@ -1018,6 +1019,14 @@ export function HostListingEditorClient({
                   label="Khu vực (VI)"
                   value={neighborhoodVi}
                   onChange={setNeighborhoodVi}
+                />
+                <AddressAutocomplete
+                  className="sm:col-span-2"
+                  locale={isVi ? 'vi' : 'en'}
+                  onPick={(candidate) => {
+                    setExactAddress(candidate.label.slice(0, 300));
+                    setGoogleMapsUrl(candidate.mapsUrl);
+                  }}
                 />
                 <ListingInput
                   className="sm:col-span-2"
