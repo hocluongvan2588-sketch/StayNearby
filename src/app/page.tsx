@@ -11,7 +11,7 @@ import { getPublishedCmsContents } from '@/modules/cms';
 import { HomeSearchBar } from '@/components/HomeSearchBar';
 import { DEST_EMOJI } from '@/lib/dest-emoji';
 import { SectionHeader } from '@/components/SectionHeader';
-import { GuideCard } from '@/components/GuideCard';
+import { HomeGuidesSection } from '@/components/HomeGuidesSection';
 import { Rail } from '@/components/Rail';
 import { StayRow } from '@/components/StayRow';
 
@@ -85,7 +85,7 @@ export default async function HomePage() {
           'landing_page',
         ].includes(c.contentType) && !TECHNICAL_GUIDE_SLUGS.has(c.slug)
     )
-    .slice(0, 3);
+    .slice(0, 4);
 
   return (
     <div className="space-y-14 pb-12">
@@ -266,29 +266,16 @@ export default async function HomePage() {
         </Rail>
       </section>
 
-      {/* Guides — editorial rail of GuideCards: system cover ratio, and the
-          grid only opens a third column when three guides are actually live,
-          so two published stories never leave a hole in the row. */}
-      {cmsGuides.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeader
-            title={
-              isVi ? 'Cẩm nang lưu trú & Khám phá Việt Nam' : 'Guides & local stories across Vietnam'
-            }
-            linkHref="/guides"
-            linkLabel={isVi ? 'Xem tất cả cẩm nang' : 'Explore all guides'}
-          />
-          <div
-            className={`grid gap-x-8 gap-y-10 md:grid-cols-2 ${
-              cmsGuides.length >= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
-            }`}
-          >
-            {cmsGuides.map((g) => (
-              <GuideCard key={g.id} guide={g} locale={prefs.locale} />
-            ))}
-          </div>
-        </section>
-      )}
+      {/* Guides — an editorial 60/40 spread: one featured story with a 16:9
+          photograph on the left, up to three more as a thumbnail list on the
+          right. The layout follows the number of stories actually published
+          (one to four), and covers fall back to the destination's own
+          photograph when the CMS story has none. */}
+      <HomeGuidesSection
+        guides={cmsGuides}
+        destinations={destinations}
+        locale={prefs.locale}
+      />
     </div>
   );
 }
