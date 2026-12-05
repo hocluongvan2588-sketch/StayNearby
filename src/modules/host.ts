@@ -2155,6 +2155,21 @@ export const DUPLICATE_STAY_COMPUTED_COLUMNS = [
   'registration_code', 'google_maps_url', 'lat', 'lng',
 ] as const;
 
+/**
+ * The /list-your-stay landing page offers hosts a "continue your draft"
+ * door beside every call to action; this is the one query behind it.
+ */
+export async function getResumeDraftId(user: SessionUser): Promise<string | null> {
+  const res = await dbQuery<{ id: string }>(
+    `SELECT id FROM stays
+      WHERE host_id = $1 AND status = 'draft'
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [user.id]
+  );
+  return res.rows[0]?.id ?? null;
+}
+
 export async function duplicateHostStay(user: SessionUser, stayId: string) {
   if (!isValidUuid(stayId)) throw new AppError('VALIDATION_ERROR', 'Invalid stay ID.');
   return dbTransaction(async (tx) => {
