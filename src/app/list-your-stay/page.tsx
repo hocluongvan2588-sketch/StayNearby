@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getCurrentUser } from '@/lib/auth/session';
 import { getServerPreferences } from '@/lib/preferences';
@@ -5,6 +6,19 @@ import { getResumeDraftId } from '@/modules/host';
 import { ListYourStayClient } from '@/components/ListYourStayClient';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { locale } = await getServerPreferences();
+  const isVi = locale === 'vi';
+  return {
+    title: isVi
+      ? 'Đăng chỗ ở trên Stayora — khách tuần và khách tháng'
+      : 'List your stay on Stayora — weekly & monthly guests',
+    description: isVi
+      ? 'Đăng chỗ ở miễn phí trên Stayora: tự đặt giá theo tuần và theo tháng, nhận tiền thuê trực tiếp từ khách và giữ nguyên các kênh đặt phòng bạn đang dùng.'
+      : 'List for free on Stayora: set weekly and monthly rates yourself, collect the rent directly from guests, and keep the booking channels you already use.',
+  };
+}
 
 export default async function ListYourStayPage() {
   const user = await getCurrentUser();
@@ -15,18 +29,18 @@ export default async function ListYourStayPage() {
   return (
     <div>
       {isHost && (
-        <div className="border-b border-[#E5DFD3] bg-[#E7F1EC] px-4 py-3">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 text-xs">
-            <span className="font-medium text-[#164E3F]">
+        <div className="border-b border-[#E5DFD3]">
+          <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-x-6 gap-y-1 px-5 py-3 text-[13px] sm:px-8 lg:px-10">
+            <span className="text-[#53635D]">
               {isVi
-                ? 'Bạn đã có tài khoản Host — tạo chỗ ở mới trong editor với lưu nháp tự động.'
-                : 'You already have a Host account — create a listing in the editor with autosave.'}
+                ? 'Bạn đã có tài khoản chủ nhà Stayora?'
+                : 'Already have a Stayora host account?'}
             </span>
             <Link
               href="/host/listings/create"
-              className="rounded-lg bg-[#164E3F] px-3.5 py-1.5 font-semibold text-white hover:bg-[#0F392E]"
+              className="font-semibold text-[#164E3F] underline underline-offset-4 hover:no-underline"
             >
-              {isVi ? 'Mở editor đăng chỗ ở →' : 'Open the listing editor →'}
+              {isVi ? 'Vào trình đăng chỗ ở' : 'Go to the listing editor'}
             </Link>
           </div>
         </div>

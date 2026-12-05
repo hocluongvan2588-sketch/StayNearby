@@ -1,22 +1,23 @@
 // @vitest-environment jsdom
 /**
- * The /list-your-stay landing page follows Booking's conversion skeleton with
- * our own truths: one goal (start a draft in the host console), a CTA after
- * every benefit block, a return door for hosts with a draft in progress,
- * market numbers that carry their sources on the card, and a FAQ that closes
- * into the same CTA. The old seven-field application form — the second,
- * parallel intake flow — is gone: the page renders no <form> at all.
+ * The redesigned /list-your-stay: an editorial host landing page. Calls to
+ * action live only in the hero and the closing band, the draft return door
+ * follows the signed-in host, every money claim is platform truth read from
+ * preferences, and the page carries the Stayora brand name alone. The old
+ * card strips, rotating headline, market-stat band and application form are
+ * gone — asserted here so they stay gone.
  */
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SessionUser } from '@/lib/auth/session';
 
 let mockLocale: 'vi' | 'en' = 'vi';
+let mockCommission = 0;
 
 vi.mock('@/components/PreferencesProvider', () => ({
   usePreferences: () => ({
     locale: mockLocale,
-    hostCommissionPct: 0,
+    hostCommissionPct: mockCommission,
     formatMoney: (vnd: number) => `${vnd.toLocaleString('vi-VN')} ₫`,
   }),
 }));
@@ -33,23 +34,27 @@ afterEach(() => {
   cleanup();
 });
 
-describe('ListYourStayClient · Booking-style skeleton, our truths', () => {
-  it('sends signed-out visitors through auth and renders no application form', () => {
+describe('ListYourStayClient · editorial host landing', () => {
+  it('keeps the CTA in the hero and the closing band, and sends signed-out visitors through auth', () => {
     mockLocale = 'vi';
+    mockCommission = 0;
     const { container, getAllByTestId, queryByTestId } = render(
       <ListYourStayClient user={null} draftStayId={null} />
     );
     const ctas = getAllByTestId('primary-cta');
-    expect(ctas.length).toBeGreaterThanOrEqual(4);
+    expect(ctas).toHaveLength(2);
     for (const cta of ctas) {
       expect(cta.getAttribute('href')).toBe('/login?next=/host/listings/create');
     }
     expect(queryByTestId('resume-draft-cta')).toBeNull();
-    // The parallel intake form is gone for good.
+    // The parallel intake form never comes back.
     expect(container.querySelector('form')).toBeNull();
+    // The conversion-era furniture is gone for good.
+    expect(queryByTestId('market-stat')).toBeNull();
+    expect(queryByTestId('rotating-type')).toBeNull();
   });
 
-  it('points signed-in hosts at the editor and opens the draft return door', () => {
+  it('points signed-in hosts at the editor and opens the draft return door in both CTA zones', () => {
     mockLocale = 'vi';
     const { getAllByTestId } = render(
       <ListYourStayClient user={HOST} draftStayId="stay-draft-42" />
@@ -58,40 +63,61 @@ describe('ListYourStayClient · Booking-style skeleton, our truths', () => {
       expect(cta.getAttribute('href')).toBe('/host/listings/create');
     }
     const resumes = getAllByTestId('resume-draft-cta');
-    expect(resumes.length).toBeGreaterThanOrEqual(2);
+    expect(resumes).toHaveLength(2);
     for (const cta of resumes) {
       expect(cta.getAttribute('href')).toBe('/host/listings/create?stay=stay-draft-42');
     }
   });
 
-  it('shows three market stats, each carrying its source', () => {
+  it('speaks Vietnamese like a host platform, under the Stayora name alone', () => {
     mockLocale = 'vi';
-    const { getAllByTestId } = render(
+    mockCommission = 0;
+    const { container, getByText, getAllByTestId } = render(
       <ListYourStayClient user={null} draftStayId={null} />
     );
-    const stats = getAllByTestId('market-stat');
-    expect(stats).toHaveLength(3);
-    const text = stats.map((s) => s.textContent).join(' | ');
-    expect(text).toContain('Tổng cục Thống kê Việt Nam');
-    expect(text).toContain('MBO Partners');
-    expect(text).toContain('Airbnb');
+    expect(getByText('Đón khách lưu trú dài ngày cùng Stayora')).toBeTruthy();
+    expect(getByText('Vì sao chủ nhà chọn Stayora?')).toBeTruthy();
+    expect(getByText('Vẫn bán phòng trên các kênh bạn đang dùng')).toBeTruthy();
+    expect(getAllByTestId('faq-item')).toHaveLength(7);
+    expect(getByText('Stayora thu bao nhiêu hoa hồng từ chủ nhà?')).toBeTruthy();
+    // Commission truth reads from preferences: zero means zero, in words.
+    expect(container.textContent).toContain('không thu hoa hồng chủ nhà');
+    expect(container.textContent).not.toContain('VietNomad');
   });
 
-  it('answers the four host questions and closes into the same CTA', () => {
+  it('reads English naturally and keeps the seven host questions', () => {
     mockLocale = 'en';
-    const { getAllByTestId, getByText } = render(
+    mockCommission = 0;
+    const { container, getByText, getAllByTestId } = render(
       <ListYourStayClient user={null} draftStayId={null} />
     );
-    expect(getAllByTestId('faq-item')).toHaveLength(4);
-    expect(getByText('What does it cost to list?')).toBeTruthy();
-    expect(getByText('Ready for your first weekly guest?')).toBeTruthy();
+    expect(getByText('Host longer stays with Stayora')).toBeTruthy();
+    expect(getByText('Keep your existing booking channels')).toBeTruthy();
+    expect(getByText('How to get started')).toBeTruthy();
+    expect(getByText('List your stay on Stayora')).toBeTruthy();
+    expect(getAllByTestId('faq-item')).toHaveLength(7);
+    expect(getByText('How much commission does Stayora take from hosts?')).toBeTruthy();
+    expect(container.textContent).toContain('charges hosts no commission');
+    expect(container.textContent).not.toContain('VietNomad');
   });
 
-  it('rotates the property type in the headline', () => {
+  it('states the commission as configured when it is not zero', () => {
     mockLocale = 'en';
-    const { getByTestId } = render(
-      <ListYourStayClient user={null} draftStayId={null} />
-    );
-    expect(getByTestId('rotating-type').textContent).toBe('apartment');
+    mockCommission = 8;
+    const { container } = render(<ListYourStayClient user={null} draftStayId={null} />);
+    expect(container.textContent).toContain('8% host commission');
+    expect(container.textContent).toContain('takes 8% commission on each completed booking');
+    expect(container.textContent).not.toContain('no commission');
+  });
+
+  it('promises calendar sync without promising perfection', () => {
+    mockLocale = 'vi';
+    mockCommission = 0;
+    const { container } = render(<ListYourStayClient user={null} draftStayId={null} />);
+    const text = container.textContent ?? '';
+    expect(text).toContain('hạn chế trùng lịch');
+    expect(text).not.toContain('loại bỏ mọi');
+    expect(text).not.toContain('Listing ID');
+    expect(text).not.toContain('autosave');
   });
 });
