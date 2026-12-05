@@ -147,12 +147,15 @@ describe('the two real facts surface on the detail page, not the card', () => {
     // means a new claim that has to be measured first — the two that this audit
     // found wrong (19rem for the badge spelling, 23rem for the monthly total)
     // were both guesses that sat above or below the surfaces they were for.
-    expect([...used].sort((a, b) => a - b)).toEqual([16, 17, 19, 23, 24]);
+    // The deal badge's own 16rem/19rem steps retired with the 2026-12-05 move
+    // into the top-left stack: its label no longer negotiates with the dots,
+    // so the body rows are the only thresholds left.
+    expect([...used].sort((a, b) => a - b)).toEqual([17, 23, 24]);
     const docs = read('docs/UI_PRINCIPLES.md');
-    for (const rem of [16, 17, 19, 23, 24]) expect(docs).toContain(`${rem}rem`);
-    // The two measurements behind the badge/dots clearance and the monthly row.
-    expect(docs).toContain('251.7px');
-    expect(docs).toContain('270.9px');
+    for (const rem of [17, 23, 24]) expect(docs).toContain(`${rem}rem`);
+    // The stacking decision and its retirement note are both on the record.
+    expect(docs).toContain('Owner decision 2026-12-05');
+    expect(docs).toContain('compact `−39%` form');
   });
 });
 

@@ -98,25 +98,22 @@ number.
 - Image: square, generous radius, no outer card/border/shadow around the whole
   component; 3-column desktop grid on home; existing gallery behavior kept.
 - On-image component positions (check every breakpoint for overlap):
-  - top-left — **Wi-Fi speed badge** alone (Wifi icon + download Mbps, brand
-    green, solid, no gradient/glow), verify shield only when independently
-    verified. Only for real declared/measured speeds >0. Never "0 Mbps", never
-    defaults, never "host reported" copy. Capped at `calc(100%-4.25rem)` and
-    `pointer-events-none` so the heart stays the only control over the photo.
+  - top-left — **the badge stack**, one `flex-col` column (`gap-1.5`): the
+    Wi-Fi speed badge first (Wifi icon + download Mbps, brand green, solid, no
+    gradient/glow; verify shield only when independently verified; only real
+    declared/measured speeds >0 — never "0 Mbps", never defaults, never "host
+    reported" copy), and the deal badge directly beneath it (clay, only with a
+    real discount vs a valid reference). Owner decision 2026-12-05 moved the
+    deal chip up from bottom-left: it reads as one trust cluster with the
+    speed, and the whole bottom edge is left to the dots. Both chips share one
+    metric (11px semibold, `px-2.5 py-1`) so the stack reads as one family;
+    the column is capped at `calc(100%-4.25rem)` and `pointer-events-none` so
+    the heart stays the only control over the photo. With the dot collision
+    gone the deal label is always worded (`Giảm 39%` / `Save 39%`) — the
+    compact `−39%` form and its `16rem`/`19rem` steps are retired.
   - top-right — favorite button (the only interactive overlay).
-  - bottom-left — deal badge, only with a real discount vs a valid reference.
-    It stays bottom-left: when the bottom-centre dots collide at rail width the
-    fix is to **shorten the label** (`−39%` narrow → `Giảm 39%` from `16rem`),
-    never to relocate the badge or stack it under the Wi-Fi one. Both numbers are
-    measured against the widest face a guest can have (the app ships no webfont,
-    so DejaVu Sans Bold is the bound): the small badge — 11px semibold + `px-2`
-    — ends 87.8px from the card's left edge, six dots (the widest live gallery)
-    start at `W/2 − 38px`, so the two clear each other from 251.7px and `16rem`
-    (256px) is the first step above it. The badge then grows to 12px + `px-2.5`
-    at `19rem` only, because that bigger box ends at 97.5px and needs
-    `W ≥ 270.9px`. The narrowest surface that actually reaches `16rem` is the
-    286-287px desktop rail, which leaves ~17px of air.
-  - bottom-center — gallery navigation dots (when the card has a gallery).
+  - bottom-center — gallery navigation dots (when the card has a gallery);
+    nothing else lives on the bottom edge.
 - Body, four rows — nothing else, no hairline rules, no furniture:
   1. **title** (host's own title, prominent, one clamped line);
   2. **area** via `formatCardLocation()` (city or the broadest allowlisted area,
@@ -163,11 +160,11 @@ number.
   the readiness chip, sleeping configuration, work icons, review count, the wide
   basis and the 16px price (287px holds that with ~50px spare; 231px does not —
   that is why the line sits at `17rem` and not lower). Tier C adds the work-ready
-  verdict at `23rem` and the monthly total at `24rem`. The deal badge keeps its
-  own lines (`16rem` spelling, `19rem` size) because what it has to clear is the
-  carousel dots, not the text. Re-measure these numbers whenever the rail
-  percentages or the grid columns change, or the tiers silently stop matching the
-  surfaces.
+  verdict at `23rem` and the monthly total at `24rem`. The deal badge rides in
+  the top-left stack since the 2026-12-05 decision, so its label no longer
+  negotiates with the carousel dots and the old `16rem`/`19rem` deal lines are
+  retired. Re-measure these numbers whenever the rail percentages or the grid
+  columns change, or the tiers silently stop matching the surfaces.
 
   **The card is full — the width budget of the widest surface (384px), measured
   on both faces:** row 2 `288px / 311px`, row 3 `357px / 366px`, row 4

@@ -146,11 +146,9 @@ export function StayCard({
       : null;
 
   // The deal badge over the photo: a curated promotion with a real percentage
-  // against a valid reference. It carries the compact "−39%" while the card is
-  // narrow and spells the word out once there is width, because the carousel
-  // dots own bottom-centre and a full "Giảm 39%" would sit on top of them at
-  // rail width. A deal with no percentage falls back to the word, wide cards
-  // only — an empty pill is worse than no pill.
+  // against a valid reference, stacked under the Wi-Fi chip in the top-left
+  // column (owner decision 2026-12-05). A deal with no percentage falls back to
+  // the word label — an empty pill is worse than no pill.
   const dealPct = stay.isDealFeatured && stay.dealSavingsPct > 0 ? stay.dealSavingsPct : null;
   const dealWordLabel =
     stay.isDealFeatured && dealPct === null ? (isVi ? 'Ưu đãi' : 'Deal') : '';
@@ -326,55 +324,41 @@ export function StayCard({
           </div>
         )}
 
-        {/* Bottom-left: the curated promotion, back in the doctrine's position.
-            It shares the bottom edge with the carousel dots at bottom-centre,
-            so it earns its room by shrinking to "−39%" while the card is narrow
-            and spelling out "Giảm 39%" from 16rem of CARD width. That number is
-            measured, not guessed, on the widest face a guest can have (the app
-            ships no webfont, so DejaVu Sans Bold is the bound — Plus Jakarta
-            Sans is 6-12% narrower): the small badge ends 87.8px from the card's
-            left edge and six dots (the widest live gallery) start at W/2-38px,
-            so the two clear each other from 251.7px. 16rem = 256px is the first
-            step above it; a phone rail (158-182px) and a tablet rail (231px)
-            stay on "−39%" because there is physically no room, and every desktop
-            surface (286-287px rail, 286-392px grids) gets the words with ~17px
-            of air. The badge only grows to 12px + px-2.5 from 19rem, because
-            that bigger box ends at 97.5px and would need W >= 270.9px — moving
-            the size step down to 16rem would put it on the dots. Only a real
-            discount against a valid reference ever gets here — never the
-            ordinary week-vs-month price step posed as a markdown. */}
-        {(dealPct !== null || dealWordLabel) && (
-          <span
-            className={`pointer-events-none absolute bottom-2.5 left-2.5 inline-flex items-center rounded-full bg-[#C25E28] px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm @min-[19rem]:px-2.5 @min-[19rem]:py-1 @min-[19rem]:text-xs ${
-              dealPct === null ? 'hidden @min-[16rem]:inline-flex' : ''
-            }`}
-          >
-            {dealPct !== null && (
-              <>
-                <span className="@min-[16rem]:hidden">−{dealPct}%</span>
-                <span className="hidden @min-[16rem]:inline">
-                  {isVi ? `Giảm ${dealPct}%` : `Save ${dealPct}%`}
+        {/* Top-left stack: the Wi-Fi badge first — the signature fact — and the
+            curated promotion directly beneath it, in one pointer-transparent
+            column capped at `calc(100%-4.25rem)` so it can never reach the
+            heart. Owner decision 2026-12-05 supersedes the old bottom-left
+            doctrine: the deal chip reads as part of the same trust cluster as
+            the speed, and the bottom edge now belongs to the carousel dots
+            alone — which also retires the compact "−39%" label, since the dot
+            collision it existed for is gone. Both chips share one metric
+            (11px semibold, px-2.5 py-1) so the stack reads as one family.
+            Rules unchanged: real measured speeds only, and only a real
+            discount against a valid reference ever earns the clay chip —
+            never the ordinary week-vs-month price step posed as a markdown. */}
+        {(wifiSpeed !== null || dealPct !== null || dealWordLabel) && (
+          <div className="pointer-events-none absolute left-2.5 top-2.5 flex max-w-[calc(100%-4.25rem)] flex-col items-start gap-1.5">
+            {wifiSpeed !== null && (
+              <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#164E3F] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+                <Wifi className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{wifiSpeed} Mbps</span>
+                {stay.isWifiVerified && (
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-label="Verified" />
+                )}
+              </span>
+            )}
+            {(dealPct !== null || dealWordLabel) && (
+              <span className="inline-flex max-w-full items-center rounded-full bg-[#C25E28] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
+                <span className="truncate">
+                  {dealPct !== null
+                    ? isVi
+                      ? `Giảm ${dealPct}%`
+                      : `Save ${dealPct}%`
+                    : dealWordLabel}
                 </span>
-              </>
+              </span>
             )}
-            {dealWordLabel}
-          </span>
-        )}
-
-        {/* Top-left: the Wi-Fi badge, in the doctrine's own position
-            (docs/UI_PRINCIPLES.md) — brand green, solid, no gradient or glow,
-            real speeds only, and the shield only once the platform has verified
-            the connection. Width-capped so it can never reach the heart, and
-            pointer-transparent so the heart stays the only control over the
-            photo. */}
-        {wifiSpeed !== null && (
-          <span className="pointer-events-none absolute left-2.5 top-2.5 inline-flex max-w-[calc(100%-4.25rem)] items-center gap-1 rounded-full bg-[#164E3F] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
-            <Wifi className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{wifiSpeed} Mbps</span>
-            {stay.isWifiVerified && (
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-label="Verified" />
-            )}
-          </span>
+          </div>
         )}
 
         {/* Top-right: save (heart, app-standard) — the only CONTROL over the
