@@ -28,7 +28,6 @@ import { deleteStayUploadedMedia, getMediaStorageStatus } from '@/lib/storage';
 import { isGoogleMapsUrl, parseGoogleMapsCoords } from '@/lib/google-maps';
 import type { Locale } from '@/lib/i18n';
 import { findTitlePlaceLeaks, titlePlaceLeakMessage } from '@/lib/title-place-guard';
-import { getSponsorshipsByStay } from '@/modules/sponsorships';
 import {
   LEGACY_POLICY_NOTICE,
   isLegacyPolicySnapshot,
@@ -240,10 +239,6 @@ export async function getHostConsoleData(user: SessionUser) {
     roomsByStay.set(stayId, list);
   }
 
-  const sponsorshipsByStay = await getSponsorshipsByStay(
-    staysRes.rows.map((s) => String(s.id))
-  );
-
   return {
     mediaStorage: getMediaStorageStatus(),
     stays: staysRes.rows.map((s) => {
@@ -302,7 +297,6 @@ export async function getHostConsoleData(user: SessionUser) {
         isWorkReady: Boolean(s.is_work_ready),
         speedtestProofUrl: s.speedtest_proof_url ? String(s.speedtest_proof_url) : '',
         hostWebsiteUrl: s.host_website_url ? String(s.host_website_url) : '',
-        sponsorship: sponsorshipsByStay.get(stayId) ?? null,
         workspaceVideoUrl: s.workspace_video_url ? String(s.workspace_video_url) : '',
         workspaceSummaryEn: String(s.workspace_summary_en),
         workspaceSummaryVi: String(s.workspace_summary_vi),

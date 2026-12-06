@@ -15,7 +15,7 @@ import { dispatchBookingNotifications, queueBookingNotificationTx } from '@/modu
 import { settleExtensionPaymentTx } from '@/modules/stay-extension-settlement';
 import { runJourneyNotifications } from '@/modules/journey-notifications';
 import { getPlatformFeeConfig } from '@/modules/platform-settings';
-import { activateSponsorship } from '@/modules/sponsorships';
+import { PLACEMENTS, activateSponsorship } from '@/modules/sponsorships';
 import {
   NOMAD_PASS_PRICE_VND,
   type GatewayTransactionDTO,
@@ -481,9 +481,11 @@ export async function createGatewayCheckoutSession(
       days: number | string;
       price_vnd: string | number;
       purchased_by: string;
+      placement: string;
       title_en: string;
     }>(
-      `SELECT sp.id, sp.stay_id, sp.status, sp.days, sp.price_vnd, sp.purchased_by, s.title_en
+      `SELECT sp.id, sp.stay_id, sp.status, sp.days, sp.price_vnd, sp.purchased_by,
+              sp.placement, s.title_en
        FROM stay_sponsorships sp JOIN stays s ON s.id = sp.stay_id
        WHERE sp.id = $1`,
       [input.sponsorshipId],
@@ -500,7 +502,9 @@ export async function createGatewayCheckoutSession(
     sponsorshipStayId = String(sp.stay_id);
     amountVnd = Number(sp.price_vnd);
     referenceCode = `VNM${crypto.randomInt(100000, 999999)}`;
-    itemTitle = `Property promotion, ${Number(sp.days)} days: ${sp.title_en}`;
+    const placementLabel =
+      PLACEMENTS.find((p) => p.key === String(sp.placement))?.labelEn ?? 'Stayora';
+    itemTitle = `Property promotion on ${placementLabel}, ${Number(sp.days)} days: ${sp.title_en}`;
     itemDesc = 'Priority in the promoted positions on Stayora for the period paid. Labeled "Sponsored" to guests.';
   } else {
     const feeConfig = await getPlatformFeeConfig();
@@ -527,7 +531,7 @@ export async function createGatewayCheckoutSession(
         input.purpose === 'membership_pass'
           ? `${origin}/membership`
           : input.purpose === 'stay_sponsorship' && sponsorshipStayId
-            ? `${origin}/host/promotion`
+            ? `${origin}/host/promotion/campaigns`
             : `${origin}/dashboard`;
       const successUrl = `${returnBase}?payment=success&tx=${txId}`;
       const cancelUrl = `${returnBase}?payment=cancelled&tx=${txId}`;

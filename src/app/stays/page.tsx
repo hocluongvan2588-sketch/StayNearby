@@ -25,7 +25,8 @@ export default async function StaysPage({
     getCurrentUser(),
     getDestinations(),
     getLifestyles(),
-    searchStays(query),
+    // Advertising surface: the search results.
+    searchStays({ ...query, surface: 'search' }),
   ]);
 
   let savedIds: string[] = [];

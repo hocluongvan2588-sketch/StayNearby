@@ -355,57 +355,133 @@ export async function updatePlatformSetting(
 }
 
 // ---------------------------------------------------------------------------
-// Promotion config (owner review 2026-12-06): whether promotion sales are
-// open, and the packages on sale. Commercial terms live here, in
+// Promotion config (owner reviews 2026-12-06). Whether promotion sales are
+// open, and the commercial terms of each advertising placement: periods,
+// prices, slots, city scope and rotation. Terms live here, in
 // platform_settings key 'promotion', never in the storefront or the host
-// console. Missing row falls back to the terms already in force.
+// console. A missing or legacy row normalises to the terms already in force,
+// so an upgrade changes no price.
 // ---------------------------------------------------------------------------
+
+/** Placements the codebase really ranks today (see modules/sponsorships.ts). */
+export type PlacementKey = 'homepage' | 'search' | 'destination';
+
+export const PLACEMENT_KEYS: PlacementKey[] = ['homepage', 'search', 'destination'];
 
 export interface PromotionPackage {
   days: number;
   priceVnd: number;
 }
 
-export interface PromotionConfig {
+export interface PromotionPlacementConfig {
+  key: PlacementKey;
   enabled: boolean;
+  /** How many campaigns may run on this placement at the same time. */
+  slots: number;
+  /** How often the order of concurrent campaigns on this placement rotates. */
+  rotation: 'daily' | 'hourly';
+  /** Destination slugs the placement is sold and shown in; empty = every city. */
+  cityScope: string[];
   packages: PromotionPackage[];
 }
 
+export interface PromotionConfig {
+  enabled: boolean;
+  /** Ceiling for campaigns running across all placements at once. */
+  maxConcurrentCampaigns: number;
+  placements: PromotionPlacementConfig[];
+}
+
+export const DEFAULT_PROMOTION_PACKAGES: PromotionPackage[] = [
+  { days: 7, priceVnd: 990_000 },
+  { days: 14, priceVnd: 1_790_000 },
+  { days: 30, priceVnd: 2_990_000 },
+];
+
 export const DEFAULT_PROMOTION_CONFIG: PromotionConfig = {
   enabled: true,
-  packages: [
-    { days: 7, priceVnd: 990_000 },
-    { days: 14, priceVnd: 1_790_000 },
-    { days: 30, priceVnd: 2_990_000 },
-  ],
+  maxConcurrentCampaigns: 4,
+  placements: PLACEMENT_KEYS.map((key) => ({
+    key,
+    enabled: true,
+    slots: 2,
+    rotation: 'daily' as const,
+    cityScope: [],
+    packages: DEFAULT_PROMOTION_PACKAGES,
+  })),
 };
+
+function toPackages(raw: unknown): PromotionPackage[] {
+  if (!Array.isArray(raw)) return DEFAULT_PROMOTION_PACKAGES;
+  const packages = raw
+    .filter(
+      (pkg): pkg is PromotionPackage =>
+        !!pkg &&
+        Number.isFinite(Number((pkg as PromotionPackage).days)) &&
+        Number((pkg as PromotionPackage).days) > 0 &&
+        Number.isFinite(Number((pkg as PromotionPackage).priceVnd)) &&
+        Number((pkg as PromotionPackage).priceVnd) >= 0
+    )
+    .map((pkg) => ({ days: Number(pkg.days), priceVnd: Number(pkg.priceVnd) }));
+  return packages.length > 0 ? packages : DEFAULT_PROMOTION_PACKAGES;
+}
+
+/** Accepts the per-placement shape and the legacy flat {enabled, packages}. */
+export function normalisePromotionConfig(raw: unknown): PromotionConfig {
+  if (!raw || typeof raw !== 'object') return DEFAULT_PROMOTION_CONFIG;
+  const value = raw as Record<string, unknown>;
+  const legacyPackages = toPackages(value.packages);
+  const rawPlacements = Array.isArray(value.placements) ? value.placements : [];
+  const byKey = new Map<string, Record<string, unknown>>();
+  for (const item of rawPlacements) {
+    if (item && typeof item === 'object' && typeof (item as { key?: unknown }).key === 'string') {
+      byKey.set(String((item as { key: string }).key), item as Record<string, unknown>);
+    }
+  }
+  const placements: PromotionPlacementConfig[] = PLACEMENT_KEYS.map((key) => {
+    const fallback = DEFAULT_PROMOTION_CONFIG.placements.find((p) => p.key === key)!;
+    const item = byKey.get(key);
+    if (!item) {
+      return { ...fallback, packages: legacyPackages };
+    }
+    const cityScope = Array.isArray(item.cityScope)
+      ? item.cityScope.filter((c): c is string => typeof c === 'string' && c.length > 0)
+      : [];
+    return {
+      key,
+      enabled: item.enabled === undefined ? true : Boolean(item.enabled),
+      slots: Number.isFinite(Number(item.slots)) && Number(item.slots) > 0 ? Math.floor(Number(item.slots)) : fallback.slots,
+      rotation: item.rotation === 'hourly' ? 'hourly' : 'daily',
+      cityScope,
+      packages: toPackages(item.packages ?? value.packages),
+    };
+  });
+  return {
+    enabled: value.enabled === undefined ? true : Boolean(value.enabled),
+    maxConcurrentCampaigns:
+      Number.isFinite(Number(value.maxConcurrentCampaigns)) && Number(value.maxConcurrentCampaigns) > 0
+        ? Math.floor(Number(value.maxConcurrentCampaigns))
+        : DEFAULT_PROMOTION_CONFIG.maxConcurrentCampaigns,
+    placements,
+  };
+}
 
 export async function getPromotionConfig(): Promise<PromotionConfig> {
   try {
     const res = await dbQuery<{ value_json: unknown }>(
       `SELECT value_json FROM platform_settings WHERE key = 'promotion'`
     );
-    const raw = res.rows[0]?.value_json as Partial<PromotionConfig> | null;
-    if (!raw || typeof raw !== 'object') return DEFAULT_PROMOTION_CONFIG;
-    const packages = Array.isArray(raw.packages)
-      ? raw.packages
-          .filter(
-            (pkg): pkg is PromotionPackage =>
-              !!pkg &&
-              Number.isFinite(Number((pkg as PromotionPackage).days)) &&
-              Number.isFinite(Number((pkg as PromotionPackage).priceVnd)) &&
-              Number((pkg as PromotionPackage).days) > 0 &&
-              Number((pkg as PromotionPackage).priceVnd) >= 0
-          )
-          .map((pkg) => ({ days: Number(pkg.days), priceVnd: Number(pkg.priceVnd) }))
-      : DEFAULT_PROMOTION_CONFIG.packages;
-    return {
-      enabled: raw.enabled === undefined ? true : Boolean(raw.enabled),
-      packages: packages.length > 0 ? packages : DEFAULT_PROMOTION_CONFIG.packages,
-    };
+    return normalisePromotionConfig(res.rows[0]?.value_json ?? null);
   } catch {
     return DEFAULT_PROMOTION_CONFIG;
   }
+}
+
+export function getPlacementConfig(
+  config: PromotionConfig,
+  key: PlacementKey
+): PromotionPlacementConfig | null {
+  return config.placements.find((p) => p.key === key) ?? null;
 }
 
 export async function updatePromotionConfig(
@@ -414,6 +490,7 @@ export async function updatePromotionConfig(
   reason = ''
 ): Promise<PromotionConfig> {
   const actor = 'user' in actorOrCtx ? actorOrCtx.user : actorOrCtx;
+  const stored = normalisePromotionConfig(next);
   await dbTransaction(async (tx) => {
     await tx.query(
       `INSERT INTO platform_settings (key, value_json, updated_by)
@@ -422,7 +499,7 @@ export async function updatePromotionConfig(
          SET value_json = EXCLUDED.value_json,
              updated_by = EXCLUDED.updated_by,
              updated_at = NOW()`,
-      [JSON.stringify(next), actor.id]
+      [JSON.stringify(stored), actor.id]
     );
     await logAdminAudit(
       {
@@ -431,14 +508,14 @@ export async function updatePromotionConfig(
         action: 'update_promotion_config',
         entityType: 'platform_setting',
         entityId: 'promotion',
-        after: next,
+        after: stored,
         reason,
       },
       tx
     );
   });
   void safeRevalidateAll();
-  return next;
+  return stored;
 }
 
 export async function getAutomationRules() {

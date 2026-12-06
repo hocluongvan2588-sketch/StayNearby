@@ -35,7 +35,8 @@ export default async function HomePage() {
       getCurrentUser(),
       getDestinations(),
       getLifestyles(),
-      searchStays({ sort: 'featured' }),
+      // Advertising surface: the featured stays area of the home page.
+      searchStays({ sort: 'featured', surface: 'homepage' }),
       getPublishedCmsContents({
         contentTypes: [
           'hero_banner',

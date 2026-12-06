@@ -117,7 +117,8 @@ export default async function DestinationDetailPage({ params, searchParams }: Pa
     getCurrentUser(),
     getDestinations(),
     getLifestyles(),
-    searchStays(query),
+    // Advertising surface: the stays area of the destination page.
+    searchStays({ ...query, surface: 'destination' }),
     getDestinationLocalPlaces(slug),
     getDestinationNeighborhoods(slug),
     getDestinationLocalPartners(slug),

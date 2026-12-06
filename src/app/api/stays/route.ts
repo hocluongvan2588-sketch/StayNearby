@@ -5,6 +5,8 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const stays = await searchStays({
+      // Public stay search API: same advertising surface as the search page.
+      surface: 'search',
       destination: searchParams.get('destination') ?? undefined,
       lifestyle: searchParams.get('lifestyle') ?? undefined,
       checkIn: searchParams.get('checkIn') ?? undefined,
