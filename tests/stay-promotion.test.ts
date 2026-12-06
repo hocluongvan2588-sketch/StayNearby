@@ -88,6 +88,27 @@ async function publish(stayId: string): Promise<void> {
   );
 }
 
+/**
+ * Live, and deliberately without either quality flag: promotion must not ask
+ * for verified Wi-Fi or a work-ready workspace, because neither is mandatory
+ * for a listing to receive guests.
+ */
+async function publishWithoutQualityFlags(stayId: string): Promise<void> {
+  await dbQuery(
+    `UPDATE stays SET status = 'live', is_wifi_verified = FALSE, is_work_ready = FALSE
+     WHERE id = $1`,
+    [stayId]
+  );
+}
+
+/** Declares what a guest needs in order to book: private area + living costs. */
+async function declareForBooking(stayId: string): Promise<void> {
+  await dbQuery(
+    `UPDATE stays SET area_sqm = 45, living_costs = '{"electricity": 3500}'::jsonb WHERE id = $1`,
+    [stayId]
+  );
+}
+
 /** Release every campaign so the next test starts with free slots. */
 async function clearCampaigns(): Promise<void> {
   await dbQuery(
@@ -141,7 +162,7 @@ describe('promotion — placements that really exist', () => {
 });
 
 describe('promotion — registration gates', () => {
-  it('opens only to the owner of an approved, published, guest-ready stay', async () => {
+  it('opens only to the owner of an approved, published stay that can take bookings', async () => {
     await clearCampaigns();
     const host = await makeUser('promo-owner@vietnomad.demo', 'host');
     const other = await makeUser('promo-other@vietnomad.demo', 'host');
@@ -163,15 +184,43 @@ describe('promotion — registration gates', () => {
       createSponsorshipOrder(host, { stayId: noRoom.id, placement: 'homepage', days: 7 })
     ).rejects.toThrow(/approved, published stays that can receive guests/);
 
+    // A published listing with neither quality flag may still register: Wi-Fi
+    // verification and the work-ready workspace are signals on the card, never
+    // a condition for buying a placement.
     const plain = await createDraftStay(host, { titleEn: 'Plain Studio' });
-    await dbQuery(
-      `UPDATE stays SET status = 'live', is_wifi_verified = FALSE, is_work_ready = FALSE
-       WHERE id = $1`,
-      [plain.id]
-    );
-    await expect(
-      createSponsorshipOrder(host, { stayId: plain.id, placement: 'homepage', days: 7 })
-    ).rejects.toThrow(/verified Wi-Fi or a work-ready workspace/);
+    await publishWithoutQualityFlags(plain.id);
+    await declareForBooking(plain.id);
+    const plainOptions = await getPromotionOptions(host.id);
+    expect(plainOptions.stays.find((s) => s.stayId === plain.id)?.eligible).toBe(true);
+
+    // The one information condition is the booking policy itself: declared area
+    // and living costs, read from the same predicate bookings.ts uses, and only
+    // while the platform enforces it.
+    const bare = await createDraftStay(host, { titleEn: 'Bare Studio' });
+    await publishWithoutQualityFlags(bare.id);
+    await dbQuery(`UPDATE stays SET area_sqm = NULL, living_costs = '{}'::jsonb WHERE id = $1`, [
+      bare.id,
+    ]);
+    const enforcedBefore = process.env.LISTING_COMPLETENESS_ENFORCED;
+    process.env.LISTING_COMPLETENESS_ENFORCED = '1';
+    try {
+      await expect(
+        createSponsorshipOrder(host, { stayId: bare.id, placement: 'homepage', days: 7 })
+      ).rejects.toThrow(/declare their area and living costs/);
+      const blockedOptions = await getPromotionOptions(host.id);
+      expect(blockedOptions.stays.find((s) => s.stayId === bare.id)?.reasons).toContain(
+        'not_complete'
+      );
+      expect(blockedOptions.stays.find((s) => s.stayId === bare.id)?.eligible).toBe(false);
+
+      // Declaring them opens registration — with no Wi-Fi check anywhere.
+      await declareForBooking(bare.id);
+      const declaredOptions = await getPromotionOptions(host.id);
+      expect(declaredOptions.stays.find((s) => s.stayId === bare.id)?.eligible).toBe(true);
+    } finally {
+      if (enforcedBefore === undefined) delete process.env.LISTING_COMPLETENESS_ENFORCED;
+      else process.env.LISTING_COMPLETENESS_ENFORCED = enforcedBefore;
+    }
 
     // A placement that does not exist cannot be bought at all.
     await expect(
@@ -217,7 +266,7 @@ describe('promotion — registration gates', () => {
 
     const options = await getPromotionOptions(host.id);
     expect(options.stays.find((s) => s.stayId === stay.id)?.eligible).toBe(true);
-    expect(options.stays.find((s) => s.stayId === plain.id)?.reasons).toContain('not_quality');
+    expect(options.stays.find((s) => s.stayId === plain.id)?.eligible).toBe(true);
     expect(options.stays.find((s) => s.stayId === noRoom.id)?.reasons).toContain('no_room');
     expect(options.placements.map((p) => p.key)).toEqual(['homepage', 'search', 'destination']);
   });

@@ -7,7 +7,6 @@ import {
   isValidIsoDate,
   isValidUuid,
 } from '@/lib/dates';
-import { getConfig } from '@/lib/config';
 import { dbQuery, dbTransaction, toNum, type DbClient } from '@/lib/db';
 import {
   assertStayNightsBounds,
@@ -20,6 +19,10 @@ import { calculateCancellationOutcome, calculateStayQuote } from '@/lib/pricing'
 import { hashQuoteTerms, QUOTE_TOKEN_VERSION } from '@/lib/quote-token';
 import { buildPolicySnapshot, parseHouseRules, parsePolicySnapshot } from '@/lib/stay-policy';
 import { parseLivingCosts } from '@/lib/living-costs';
+import {
+  isListingDeclarationComplete,
+  listingCompletenessEnforced,
+} from '@/lib/listing-completeness';
 import { refundGatewayTransactionIfLive } from '@/lib/stripe-refund';
 import { advanceHostLeadMilestoneTx } from '@/modules/host-lead-sync';
 import { dispatchBookingLockedNotifications } from '@/modules/notifications';
@@ -923,21 +926,14 @@ export async function loadBookingQuoteContext(
  * as a preflight WARN.
  */
 export async function assertListingDeclarationsComplete(stayId: string): Promise<void> {
-  if (!getConfig().listingCompletenessRequired) return;
+  if (!listingCompletenessEnforced()) return;
 
   const res = await dbQuery<{ area_sqm: string | number | null; living_costs: unknown }>(
     'SELECT area_sqm, living_costs FROM stays WHERE id = $1',
     [stayId],
   );
   const row = res.rows[0];
-  const hasArea = row?.area_sqm !== null && row?.area_sqm !== undefined;
-  const costs = row?.living_costs;
-  const hasCosts =
-    costs !== null &&
-    costs !== undefined &&
-    typeof costs === 'object' &&
-    Object.keys(costs as Record<string, unknown>).length > 0;
-  if (hasArea && hasCosts) return;
+  if (row && isListingDeclarationComplete(row)) return;
 
   throw new AppError(
     'UNAVAILABLE',

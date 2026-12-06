@@ -141,36 +141,71 @@ describe('promotion placement — guest-facing label', () => {
 
 describe('promotion placement — preview instead of description', () => {
   const preview = read('src/components/host/promotion/PromotionPlacementPreview.tsx');
+  const mock = read('src/components/host/promotion/StorefrontMock.tsx');
+  const model = read('src/components/host/promotion/preview-model.ts');
 
-  it('renders the real storefront card, not an iframe of the live site', () => {
-    expect(preview).toContain("from '@/components/StayCard'");
-    expect(preview).toContain('<StayCard');
-    expect(preview).not.toContain('<iframe');
-    // The frame is marked so the slot is recognisable, and inert so nothing in
-    // the preview can be clicked by mistake.
-    expect(preview).toContain('ring-2');
-    expect(preview).toContain("pointerEvents: 'none'");
-    expect(preview).toContain('aria-hidden');
+  it('models the surface with the real storefront card, not an iframe', () => {
+    expect(mock).toContain("from '@/components/StayCard'");
+    expect(mock).toContain('<StayCard');
+    for (const source of [preview, mock, model]) {
+      expect(source).not.toContain('<iframe');
+    }
+    // The frame marks the advertising position and the whole model is inert,
+    // so nothing in the preview can be clicked by mistake.
+    expect(mock).toContain('ring-2');
+    expect(mock).toContain("pointerEvents: 'none'");
+    expect(mock).toContain('aria-hidden');
+  });
+
+  it('draws the three surfaces at the widths the storefront really uses', () => {
+    expect(model).toContain('desktop: 1280');
+    expect(model).toContain('mobile: 390');
+    // The rail and the results grid keep the storefront's own cell widths.
+    expect(mock).toContain('w-[23%]');
+    expect(mock).toContain('w-[44%]');
+    expect(mock).toContain('grid-cols-3');
+    expect(mock).toContain('grid-cols-2');
+    expect(mock).toContain('grid-cols-[260px_1fr]');
+    // Each placement gets its own surface, and each option its own wireframe.
+    expect(mock).toContain('data-testid={`surface-${model.placement}`}');
+    const thumb = read('src/components/host/promotion/PlacementThumb.tsx');
+    for (const wireframe of ['HomepageThumb', 'SearchThumb', 'DestinationThumb']) {
+      expect(thumb).toContain(wireframe);
+    }
+    expect(read('src/components/host/promotion/PromotionCreateClient.tsx')).toContain(
+      '<PlacementThumb'
+    );
+    // The wireframes are drawn, never a stock photo or a decorative icon.
+    expect(thumb).not.toContain('<img');
+    expect(thumb).not.toContain('lucide-react');
   });
 
   it('offers both viewports and labels the slot honestly', () => {
-    expect(preview).toContain("(['desktop', 'mobile'] as Viewport[])");
+    expect(preview).toContain("(['desktop', 'mobile'] as PreviewViewport[])");
     expect(preview).toContain('preview-${option}');
-    expect(preview).toContain('w-[384px]');
-    expect(preview).toContain('w-[168px]');
-    expect(preview).toContain('Vị trí quảng cáo của bạn');
-    expect(preview).toContain('Kết quả tự nhiên');
+    expect(mock).toContain('Vị trí quảng cáo của bạn');
     expect(preview).toContain('luân phiên');
+    expect(preview).toContain('their order is not fixed');
     expect(preview).not.toMatch(/vị trí số 1|đứng đầu|top 1/i);
+    // The frame exists in the preview only; the storefront card never draws it.
+    expect(read('src/components/StayCard.tsx')).not.toContain('ring-2 ring-[#164E3F]');
   });
 
-  it('previews real listings only', () => {
+  it('previews real listings only, and says so when there are not enough', () => {
     const promotionModule = read('src/modules/promotion-console.ts');
-    expect(promotionModule).toContain('sponsored: true');
-    expect(promotionModule).toContain('sponsoredRotation');
+    // Every surface is read the way the storefront reads it.
+    expect(promotionModule).toContain("surface: 'homepage'");
     expect(promotionModule).toContain("surface: 'search'");
-    // No placeholder name, price or image anywhere in the preview data.
-    expect(promotionModule).not.toMatch(/Chỗ ở mẫu|Sample Stay|placeholder/i);
+    expect(promotionModule).toContain("surface: 'destination'");
+    expect(promotionModule).toContain('parseStaySearchParams');
+    // The promoted card is marked where the ranking code puts it, in the model.
+    expect(model).toContain('sponsored: true');
+    expect(model).toContain('isReadyNow');
+    // A cell with no real listing behind it stays empty rather than invented.
+    expect(mock).toContain('preview-skeleton');
+    for (const source of [promotionModule, model, mock]) {
+      expect(source).not.toMatch(/Chỗ ở mẫu|Sample Stay|placeholder/i);
+    }
   });
 });
 
@@ -207,9 +242,9 @@ describe('promotion placement — no invented measurement', () => {
     expect(overview).toContain('does not affect review or organic ranking');
     // Rotation is stated where an order could be read as a fixed position.
     expect(preview).toContain('luân phiên');
-    expect(preview).toContain('the position is not fixed');
+    expect(preview).toContain('their order is not fixed');
     expect(read('src/components/host/promotion/PromotionCreateClient.tsx')).toContain(
-      'Chỗ ở được ưu tiên hiển thị tại các vị trí quảng bá trên Stayora.'
+      'Bản xem trước mô phỏng đúng trang khách sẽ thấy.'
     );
   });
 });

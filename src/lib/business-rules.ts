@@ -31,6 +31,13 @@ export const HOST_MAX_NIGHTS = 90;
 export const STAY_PACKAGE_TIERS = [7, 14, 21, 30] as const;
 
 /**
+ * What the home search bar opens on: two weeks. The browse page opens on the
+ * month tier and a destination page on the week tier, so these three defaults
+ * differ on purpose and each one is a real default of the storefront.
+ */
+export const HOME_SEARCH_DEFAULT_NIGHTS: number = STAY_PACKAGE_TIERS[1];
+
+/**
  * The two ends of the "stay longer, pay less" comparison. Derived from
  * STAY_PACKAGE_TIERS so a tier change cannot leave a label quoting a number the
  * pricing engine no longer uses: `weeklySavingsPct` is the per-night price of

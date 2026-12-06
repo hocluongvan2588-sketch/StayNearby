@@ -4,19 +4,24 @@
  * Create a promotion campaign (host console → Quảng bá → Tạo chiến dịch).
  *
  * Desktop is a two-column layout, about 55/45: the choices on the left, the
- * placement preview on the right. On a phone the same form stacks and the
- * preview sits below it with a jump link, so it stays one tap away.
+ * placement preview on the right, where it stays put while the form scrolls. On
+ * a phone the same form stacks and the preview sits below it with a jump link,
+ * so it stays one tap away.
  *
  * Every commercial number on this screen comes from platform settings through
  * the server props. Nothing here knows a price.
  */
 import { useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { usePreferences } from '@/components/PreferencesProvider';
+import { addDaysIso } from '@/lib/dates';
 import { PromotionPlacementPreview } from './PromotionPlacementPreview';
+import { PlacementThumb } from './PlacementThumb';
 import { PLACEMENT_BLOCK_LABEL, STAY_REASON_LABEL } from './promotion-copy';
-import type { StayCardItem } from '@/modules/catalog';
+import type { PlacementKey } from '@/modules/platform-settings';
 import type { PromotionConsoleData } from '@/modules/promotion-console';
+import type { PromotionStayOption } from '@/modules/sponsorships';
 
 interface TxState {
   id: string;
@@ -25,14 +30,8 @@ interface TxState {
   qrImageUrl: string | null;
 }
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function maxStartIso() {
-  const d = new Date(Date.now() + 90 * 86_400_000);
-  return d.toISOString().slice(0, 10);
-}
+/** How far ahead a campaign may be scheduled: the order gate allows 90 days. */
+const MAX_SCHEDULE_DAYS = 90;
 
 export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) {
   const { locale, formatMoney } = usePreferences();
@@ -43,9 +42,12 @@ export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) 
   const blockedStays = useMemo(() => data.stays.filter((s) => !s.eligible), [data.stays]);
 
   const [stayId, setStayId] = useState(eligibleStays[0]?.stayId ?? '');
-  const [placementKey, setPlacementKey] = useState(data.availability[0]?.key ?? 'homepage');
+  const [placementKey, setPlacementKey] = useState<PlacementKey>(
+    data.availability[0]?.key ?? 'homepage'
+  );
   const [days, setDays] = useState<number>(data.availability[0]?.packages[0]?.days ?? 7);
   const [startDate, setStartDate] = useState('');
+  const [showBlocked, setShowBlocked] = useState(false);
   const [tx, setTx] = useState<TxState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -57,7 +59,7 @@ export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) 
 
   /** A placement is offered only when it is on sale, in scope for this stay's
    * city, and the stay does not already have a campaign there. */
-  function placementState(key: string): { selectable: boolean; note: string } {
+  function placementState(key: PlacementKey): { selectable: boolean; note: string } {
     const row = data.availability.find((a) => a.key === key);
     if (!row) return { selectable: false, note: '' };
     if (!row.sellable && row.reason) {
@@ -98,7 +100,14 @@ export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) 
   const canContinue =
     Boolean(stay) && Boolean(pkg) && currentPlacementState.selectable && !busy && !tx;
 
-  const previewCard: StayCardItem | null = stay ? data.previewCards[stay.stayId] ?? null : null;
+  /** Reasons a listing cannot register, minus the platform-wide sales state,
+   * which the closed notice above already covers. */
+  function reasonsOf(item: PromotionStayOption): string {
+    return item.reasons
+      .filter((reason) => reason !== 'sales_closed')
+      .map((reason) => (isVi ? STAY_REASON_LABEL[reason].vi : STAY_REASON_LABEL[reason].en))
+      .join(' ');
+  }
 
   async function refresh() {
     const res = await fetch('/api/host/promotions');
@@ -194,60 +203,61 @@ export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) 
 
   return (
     <div className="space-y-6">
-      <header className="space-y-2">
+      <header className="space-y-1.5">
         <h1 className="font-serif-display text-2xl font-semibold text-[#17221E]">
           {isVi ? 'Tạo chiến dịch quảng bá' : 'Create a promotion campaign'}
         </h1>
         <p className="max-w-2xl text-sm text-[#53635D]">
           {isVi
-            ? 'Chỗ ở được ưu tiên hiển thị tại các vị trí quảng bá trên Stayora.'
-            : 'Your stay gets priority in the promoted positions on Stayora.'}{' '}
-          {isVi
-            ? 'Chỗ ở đang quảng bá gắn nhãn "Tài trợ" để khách phân biệt với kết quả tự nhiên.'
-            : 'Promoted stays carry a "Sponsored" label so guests can tell them from organic results.'}
+            ? 'Chọn chỗ ở, vị trí và thời hạn. Bản xem trước mô phỏng đúng trang khách sẽ thấy.'
+            : 'Choose the listing, the placement and the period. The preview models the page guests will see.'}
         </p>
       </header>
 
       {!data.config.enabled && (
         <p className="text-sm text-[#8A3D14]" data-testid="promotion-closed">
-          {isVi
-            ? 'Đăng ký quảng bá đang tạm đóng.'
-            : 'Promotion registration is currently closed.'}
+          {isVi ? 'Đăng ký quảng bá đang tạm đóng.' : 'Promotion registration is currently closed.'}
         </p>
       )}
 
       {eligibleStays.length === 0 ? (
-        <section className="rounded-2xl border border-[#E5DFD3] bg-white p-6" data-testid="promotion-empty">
+        <section
+          className="rounded-2xl border border-[#E5DFD3] bg-white p-6"
+          data-testid="promotion-empty"
+        >
           <h2 className="text-sm font-semibold text-[#17221E]">
             {isVi ? 'Chưa có chỗ ở đủ điều kiện' : 'No eligible stay yet'}
           </h2>
           <p className="mt-1 text-sm text-[#53635D]">
             {isVi
-              ? 'Quảng bá mở cho chỗ ở đã được duyệt, đang hiển thị và sẵn sàng đón khách.'
-              : 'Promotion is open to stays that are approved, published and ready to receive guests.'}
+              ? 'Quảng bá mở cho chỗ ở đã được duyệt, đang hiển thị và đủ thông tin để đón khách.'
+              : 'Promotion is open to stays that are approved, published and complete enough to receive guests.'}
           </p>
           {blockedStays.length > 0 && (
-            <ul className="mt-4 space-y-1 text-sm text-[#53635D]">
+            <ul className="mt-4 space-y-2 text-sm">
               {blockedStays.map((item) => (
-                <li key={item.stayId}>
-                  {isVi ? item.titleVi : item.titleEn}:{' '}
-                  {item.reasons
-                    .filter((reason) => reason !== 'sales_closed')
-                    .map((reason) =>
-                      isVi ? STAY_REASON_LABEL[reason].vi : STAY_REASON_LABEL[reason].en
-                    )
-                    .join(' ')}
+                <li key={item.stayId} className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block text-[#17221E]">{isVi ? item.titleVi : item.titleEn}</span>
+                    <span className="block text-xs text-[#53635D]">{reasonsOf(item)}</span>
+                  </span>
+                  <Link
+                    href={`/host/listings/${item.stayId}`}
+                    className="shrink-0 text-xs font-semibold text-[#164E3F] hover:underline"
+                  >
+                    {isVi ? 'Cập nhật' : 'Update'}
+                  </Link>
                 </li>
               ))}
             </ul>
           )}
         </section>
       ) : (
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)]">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] lg:items-start">
           {/* Left column: the choices. */}
-          <div className="space-y-7">
+          <div className="space-y-8">
             <section className="space-y-2">
-              <label htmlFor="promotion-stay" className="text-sm font-semibold text-[#17221E]">
+              <label htmlFor="promotion-stay" className="block text-sm font-semibold text-[#17221E]">
                 {isVi ? 'Chọn chỗ ở đã được duyệt' : 'Choose an approved stay'}
               </label>
               <select
@@ -255,33 +265,39 @@ export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) 
                 value={stay?.stayId ?? ''}
                 onChange={(event) => setStayId(event.target.value)}
                 disabled={busy || Boolean(tx)}
-                className="w-full rounded-xl border border-[#E5DFD3] bg-white px-3 py-2.5 text-sm text-[#17221E]"
+                className="w-full rounded-xl border border-[#E5DFD3] bg-white px-3 py-2.5 text-sm text-[#17221E] accent-[#164E3F]"
                 data-testid="promotion-stay-select"
               >
                 {eligibleStays.map((item) => (
                   <option key={item.stayId} value={item.stayId}>
                     {isVi ? item.titleVi : item.titleEn}
-                    {item.destinationNameEn ? ` — ${isVi ? item.destinationNameVi : item.destinationNameEn}` : ''}
+                    {item.destinationNameEn
+                      ? ` — ${isVi ? item.destinationNameVi : item.destinationNameEn}`
+                      : ''}
                   </option>
                 ))}
               </select>
             </section>
 
-            <section className="space-y-2">
+            <section className="space-y-3">
               <h2 className="text-sm font-semibold text-[#17221E]">
                 {isVi ? 'Chọn vị trí quảng bá' : 'Choose an advertising placement'}
               </h2>
-              <div className="divide-y divide-[#F0EBE1] rounded-xl border border-[#E5DFD3] bg-white">
+              <div className="space-y-2">
                 {data.placements.map((item) => {
                   const state = placementState(item.key);
                   const selected = item.key === placementKey;
                   return (
                     <label
                       key={item.key}
-                      className={`flex cursor-pointer items-start gap-3 px-4 py-3 ${
-                        selected ? 'bg-[#FAF8F3]' : ''
+                      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                        selected
+                          ? 'border-[#164E3F] bg-[#E7F1EC]'
+                          : 'border-[#E5DFD3] bg-white hover:border-[#C9C0AE]'
                       } ${state.selectable ? '' : 'opacity-60'}`}
+                      data-testid={`placement-option-${item.key}`}
                     >
+                      <PlacementThumb placement={item.key} selected={selected} />
                       <input
                         type="radio"
                         name="promotion-placement"
@@ -295,9 +311,9 @@ export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) 
                             setDays(nextPackages[0]?.days ?? 7);
                           }
                         }}
-                        className="mt-1"
+                        className="mt-1 h-4 w-4 shrink-0 accent-[#164E3F]"
                       />
-                      <span className="space-y-1">
+                      <span className="min-w-0 space-y-1">
                         <span className="block text-sm font-medium text-[#17221E]">
                           {isVi ? item.labelVi : item.labelEn}
                         </span>
@@ -312,22 +328,21 @@ export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) 
                   );
                 })}
               </div>
+              {placement && (
+                <div className="space-y-1.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-[#53635D]">
+                    {isVi ? 'Vị trí này làm gì' : 'What this placement does'}
+                  </h3>
+                  <ul className="list-disc space-y-1 pl-5 text-xs text-[#53635D]">
+                    {(isVi ? placement.benefitsVi : placement.benefitsEn).map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </section>
 
-            {placement && (
-              <section className="space-y-2">
-                <h2 className="text-sm font-semibold text-[#17221E]">
-                  {isVi ? 'Quyền lợi của vị trí này' : 'What this placement does'}
-                </h2>
-                <ul className="list-disc space-y-1 pl-5 text-sm text-[#53635D]">
-                  {(isVi ? placement.benefitsVi : placement.benefitsEn).map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            <section className="space-y-2">
+            <section className="space-y-3">
               <h2 className="text-sm font-semibold text-[#17221E]">
                 {isVi ? 'Chọn thời hạn' : 'Choose a period'}
               </h2>
@@ -335,70 +350,91 @@ export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) 
                 <thead>
                   <tr className="border-b border-[#E5DFD3] text-left text-xs text-[#53635D]">
                     <th className="py-2 pr-4 font-medium">{isVi ? 'Thời hạn' : 'Period'}</th>
-                    <th className="py-2 pr-4 font-medium">{isVi ? 'Giá' : 'Price'}</th>
-                    <th className="py-2 font-medium">
-                      {isVi ? 'Trung bình mỗi ngày' : 'Average per day'}
+                    <th className="py-2 pr-4 text-right font-medium">{isVi ? 'Giá' : 'Price'}</th>
+                    <th className="py-2 text-right font-medium">
+                      {isVi ? 'Mỗi ngày' : 'Per day'}
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {packages.map((item) => (
-                    <tr
-                      key={item.days}
-                      className={`border-b border-[#F0EBE1] ${
-                        days === item.days ? 'bg-[#FAF8F3]' : ''
-                      }`}
-                    >
-                      <td className="py-2 pr-4">
-                        <label className="flex items-center gap-2">
-                          <input
-                            type="radio"
-                            name="promotion-period"
-                            checked={days === item.days}
-                            disabled={busy || Boolean(tx)}
-                            onChange={() => setDays(item.days)}
-                          />
-                          <span className="text-[#17221E]">
-                            {isVi ? `${item.days} ngày` : `${item.days} days`}
-                          </span>
-                        </label>
-                      </td>
-                      <td className="py-2 pr-4 text-[#17221E]">{formatMoney(item.priceVnd)}</td>
-                      <td className="py-2 text-[#53635D]">
-                        {formatMoney(Math.round(item.priceVnd / item.days))}
-                      </td>
-                    </tr>
-                  ))}
+                  {packages.map((item) => {
+                    const selected = days === item.days;
+                    return (
+                      <tr
+                        key={item.days}
+                        className={`border-b border-[#F0EBE1] ${
+                          selected ? 'bg-[#E7F1EC]' : ''
+                        }`}
+                      >
+                        <td className="py-2 pr-4">
+                          <label className="flex cursor-pointer items-center gap-2">
+                            <input
+                              type="radio"
+                              name="promotion-period"
+                              checked={selected}
+                              disabled={busy || Boolean(tx)}
+                              onChange={() => setDays(item.days)}
+                              className="h-4 w-4 shrink-0 accent-[#164E3F]"
+                            />
+                            <span className="text-[#17221E]">
+                              {isVi ? `${item.days} ngày` : `${item.days} days`}
+                            </span>
+                          </label>
+                        </td>
+                        <td
+                          className={`py-2 pr-4 text-right ${
+                            selected ? 'font-semibold text-[#17221E]' : 'text-[#17221E]'
+                          }`}
+                        >
+                          {formatMoney(item.priceVnd)}
+                        </td>
+                        <td className="py-2 text-right text-[#53635D]">
+                          {formatMoney(Math.round(item.priceVnd / item.days))}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </section>
 
-            <section className="space-y-2">
-              <label htmlFor="promotion-start" className="text-sm font-semibold text-[#17221E]">
+            <section className="space-y-1.5">
+              <label htmlFor="promotion-start" className="block text-sm font-semibold text-[#17221E]">
                 {isVi ? 'Ngày bắt đầu (không bắt buộc)' : 'Start date (optional)'}
               </label>
               <input
                 id="promotion-start"
                 type="date"
                 value={startDate}
-                min={todayIso()}
-                max={maxStartIso()}
+                min={data.todayIso}
+                max={addDaysIso(data.todayIso, MAX_SCHEDULE_DAYS)}
                 disabled={busy || Boolean(tx)}
                 onChange={(event) => setStartDate(event.target.value)}
-                className="w-full max-w-xs rounded-xl border border-[#E5DFD3] bg-white px-3 py-2.5 text-sm text-[#17221E]"
+                className="w-full max-w-xs rounded-xl border border-[#E5DFD3] bg-white px-3 py-2.5 text-sm text-[#17221E] accent-[#164E3F]"
                 data-testid="promotion-start-date"
               />
               <p className="text-xs text-[#53635D]">
                 {isVi
-                  ? 'Để trống thì chiến dịch bắt đầu ngay khi thanh toán được xác nhận. Thời hạn tính từ ngày bắt đầu.'
-                  : 'Leave empty to start as soon as the payment is confirmed. The period runs from the start date.'}
+                  ? 'Để trống thì chiến dịch chạy ngay khi thanh toán được xác nhận.'
+                  : 'Leave empty to run as soon as the payment is confirmed.'}
               </p>
             </section>
 
-            <section className="space-y-3 border-t border-[#E5DFD3] pt-4">
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="text-sm text-[#53635D]">{isVi ? 'Tổng chi phí' : 'Total'}</span>
-                <span className="text-lg font-semibold text-[#17221E]" data-testid="promotion-total">
+            <section className="space-y-4 border-t border-[#E5DFD3] pt-5">
+              <div className="flex items-end justify-between gap-4">
+                <span className="text-sm text-[#53635D]">
+                  {isVi ? 'Tổng chi phí' : 'Total'}
+                  {placement && pkg ? (
+                    <span className="mt-0.5 block text-xs">
+                      {isVi ? placement.labelVi : placement.labelEn} ·{' '}
+                      {isVi ? `${pkg.days} ngày` : `${pkg.days} days`}
+                    </span>
+                  ) : null}
+                </span>
+                <span
+                  className="font-serif-display text-2xl font-semibold text-[#17221E]"
+                  data-testid="promotion-total"
+                >
                   {pkg ? formatMoney(pkg.priceVnd) : '—'}
                 </span>
               </div>
@@ -427,7 +463,7 @@ export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) 
                       type="button"
                       onClick={confirmSandbox}
                       disabled={busy}
-                      className="rounded-xl bg-[#17221E] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-black disabled:opacity-50"
+                      className="w-full rounded-xl bg-[#164E3F] px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-[#0F3A2E] disabled:opacity-50"
                       data-testid="promotion-confirm-payment"
                     >
                       {isVi ? 'Tôi đã chuyển khoản' : 'I have sent the payment'}
@@ -439,7 +475,7 @@ export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) 
                   type="button"
                   onClick={continueToPayment}
                   disabled={!canContinue || !data.config.enabled}
-                  className="w-full rounded-xl bg-[#164E3F] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#0F3A2E] disabled:opacity-50 sm:w-auto"
+                  className="w-full rounded-xl bg-[#164E3F] px-4 py-3.5 text-base font-semibold text-white transition hover:bg-[#0F3A2E] disabled:opacity-50"
                   data-testid="promotion-continue"
                 >
                   {isVi ? 'Tiếp tục' : 'Continue'}
@@ -453,23 +489,43 @@ export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) 
             </section>
 
             {blockedStays.length > 0 && (
-              <section className="space-y-1" data-testid="promotion-ineligible">
-                <h2 className="text-sm font-semibold text-[#17221E]">
-                  {isVi ? 'Chỗ ở chưa đủ điều kiện' : 'Stays not eligible yet'}
-                </h2>
-                <ul className="space-y-1 text-sm text-[#53635D]">
-                  {blockedStays.map((item) => (
-                    <li key={item.stayId}>
-                      {isVi ? item.titleVi : item.titleEn}:{' '}
-                      {item.reasons
-                        .filter((reason) => reason !== 'sales_closed')
-                        .map((reason) =>
-                          isVi ? STAY_REASON_LABEL[reason].vi : STAY_REASON_LABEL[reason].en
-                        )
-                        .join(' ')}
-                    </li>
-                  ))}
-                </ul>
+              <section className="border-t border-[#E5DFD3] pt-4" data-testid="promotion-ineligible">
+                <button
+                  type="button"
+                  onClick={() => setShowBlocked((value) => !value)}
+                  aria-expanded={showBlocked}
+                  className="flex w-full items-center justify-between gap-3 text-left text-sm font-medium text-[#53635D] hover:text-[#17221E]"
+                  data-testid="promotion-ineligible-toggle"
+                >
+                  <span>
+                    {isVi
+                      ? `${blockedStays.length} chỗ ở chưa đủ điều kiện quảng bá`
+                      : `${blockedStays.length} ${blockedStays.length === 1 ? 'listing is' : 'listings are'} not eligible yet`}
+                  </span>
+                  <span className="shrink-0 text-xs font-semibold text-[#164E3F]">
+                    {showBlocked ? (isVi ? 'Ẩn' : 'Hide') : isVi ? 'Xem' : 'Show'}
+                  </span>
+                </button>
+                {showBlocked && (
+                  <ul className="mt-3 space-y-2" data-testid="promotion-ineligible-list">
+                    {blockedStays.map((item) => (
+                      <li key={item.stayId} className="flex items-start justify-between gap-3 text-sm">
+                        <span className="min-w-0">
+                          <span className="block text-[#17221E]">
+                            {isVi ? item.titleVi : item.titleEn}
+                          </span>
+                          <span className="block text-xs text-[#53635D]">{reasonsOf(item)}</span>
+                        </span>
+                        <Link
+                          href={`/host/listings/${item.stayId}`}
+                          className="shrink-0 text-xs font-semibold text-[#164E3F] hover:underline"
+                        >
+                          {isVi ? 'Cập nhật' : 'Update'}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </section>
             )}
           </div>
@@ -478,8 +534,8 @@ export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) 
           <div className="lg:sticky lg:top-24 lg:self-start" id="promotion-preview-column">
             <PromotionPlacementPreview
               placement={placement}
-              card={previewCard}
-              context={data.previewContext}
+              stay={stay}
+              preview={data.preview}
             />
           </div>
         </div>

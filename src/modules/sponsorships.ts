@@ -38,6 +38,7 @@ import type { SessionUser } from '@/lib/auth/session';
 import { isValidUuid } from '@/lib/dates';
 import { dbQuery } from '@/lib/db';
 import { AppError } from '@/lib/errors';
+import { listingDeclarationsSatisfied } from '@/lib/listing-completeness';
 import {
   getPlacementConfig,
   getPromotionConfig,
@@ -164,7 +165,7 @@ export interface StaySponsorshipInfo {
 export type IneligibilityReason =
   | 'not_live'
   | 'no_room'
-  | 'not_quality'
+  | 'not_complete'
   | 'sales_closed';
 
 export interface PromotionStayOption {
@@ -298,14 +299,14 @@ export async function getPromotionOptions(hostId: string): Promise<PromotionOpti
       title_en: string;
       title_vi: string;
       status: string;
-      is_wifi_verified: boolean;
-      is_work_ready: boolean;
+      area_sqm: string | number | null;
+      living_costs: unknown;
       rooms: string | number;
       destination_slug: string;
       destination_name_en: string;
       destination_name_vi: string;
     }>(
-      `SELECT s.id, s.slug, s.title_en, s.title_vi, s.status, s.is_wifi_verified, s.is_work_ready,
+      `SELECT s.id, s.slug, s.title_en, s.title_vi, s.status, s.area_sqm, s.living_costs,
               (SELECT count(*) FROM stay_rooms sr WHERE sr.stay_id = s.id) AS rooms,
               d.slug AS destination_slug, d.name_en AS destination_name_en, d.name_vi AS destination_name_vi
        FROM stays s JOIN destinations d ON d.id = s.destination_id
@@ -359,7 +360,10 @@ export async function getPromotionOptions(hostId: string): Promise<PromotionOpti
     if (!config.enabled) reasons.push('sales_closed');
     if (row.status !== 'live') reasons.push('not_live');
     if (Number(row.rooms) === 0) reasons.push('no_room');
-    if (!(row.is_wifi_verified || row.is_work_ready)) reasons.push('not_quality');
+    // The only information condition is the one guests already need to book:
+    // declared area and living costs. Verified Wi-Fi and a work-ready
+    // workspace are quality signals on the card, never a toll on promotion.
+    if (!listingDeclarationsSatisfied(row)) reasons.push('not_complete');
     return {
       stayId: String(row.id),
       slug: String(row.slug),
@@ -431,12 +435,12 @@ export async function createSponsorshipOrder(
     id: string;
     host_id: string;
     status: string;
-    is_wifi_verified: boolean;
-    is_work_ready: boolean;
+    area_sqm: string | number | null;
+    living_costs: unknown;
     rooms: string | number;
     destination_slug: string;
   }>(
-    `SELECT s.id, s.host_id, s.status, s.is_wifi_verified, s.is_work_ready,
+    `SELECT s.id, s.host_id, s.status, s.area_sqm, s.living_costs,
             (SELECT count(*) FROM stay_rooms sr WHERE sr.stay_id = s.id) AS rooms,
             d.slug AS destination_slug
      FROM stays s JOIN destinations d ON d.id = s.destination_id
@@ -454,10 +458,10 @@ export async function createSponsorshipOrder(
       'Promotion is open to approved, published stays that can receive guests.'
     );
   }
-  if (!(stay.is_wifi_verified || stay.is_work_ready)) {
+  if (!listingDeclarationsSatisfied(stay)) {
     throw new AppError(
       'CONFLICT',
-      'Promotion is open to listings with verified Wi-Fi or a work-ready workspace.'
+      'Promotion is open to listings that declare their area and living costs, the same information a guest needs to book.'
     );
   }
   if (

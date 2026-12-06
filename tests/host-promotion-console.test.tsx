@@ -21,7 +21,10 @@ import type {
   PromotionStayOption,
   StaySponsorshipInfo,
 } from '@/modules/sponsorships';
-import type { PromotionConsoleData } from '@/modules/promotion-console';
+import type {
+  PromotionConsoleData,
+  PromotionPreviewData,
+} from '@/modules/promotion-console';
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: unknown; children: React.ReactNode }) => (
@@ -53,9 +56,14 @@ vi.mock('@/components/PreferencesProvider', () => ({
 // card item and its own provider tree; the reuse itself is pinned by
 // tests/promotion-placement.test.ts, which reads the preview source.
 vi.mock('@/components/StayCard', () => ({
-  StayCard: ({ stay }: { stay: { id: string; nameVi: string; nameEn: string; sponsored: boolean } }) => (
-    <div data-testid="stay-card" data-stay={stay.id}>
-      {mockLocale === 'vi' ? stay.nameVi : stay.nameEn}
+  StayCard: ({ stay }: { stay: StayCardItem }) => (
+    <div
+      data-testid="stay-card"
+      data-stay={stay.id}
+      data-ready={stay.isReadyNow ? '1' : '0'}
+      data-sponsored={stay.sponsored ? '1' : '0'}
+    >
+      {mockLocale === 'vi' ? stay.titleVi : stay.titleEn}
       {stay.sponsored ? <span data-testid="card-sponsored">Tài trợ</span> : null}
     </div>
   ),
@@ -151,7 +159,7 @@ const BLOCKED_STAY: PromotionStayOption = {
   destinationNameEn: 'Hanoi',
   destinationNameVi: 'Hà Nội',
   eligible: false,
-  reasons: ['not_live', 'not_quality'],
+  reasons: ['not_live', 'not_complete'],
 };
 
 function campaign(overrides: Partial<StaySponsorshipInfo> = {}): StaySponsorshipInfo {
@@ -175,13 +183,53 @@ function campaign(overrides: Partial<StaySponsorshipInfo> = {}): StaySponsorship
   };
 }
 
-function cardItem(id: string, name: string): StayCardItem {
+function cardItem(id: string, title: string, overrides: Partial<StayCardItem> = {}): StayCardItem {
   return {
     id,
-    nameEn: name,
-    nameVi: name,
+    slug: id,
+    titleEn: title,
+    titleVi: title,
+    isReadyNow: false,
     sponsored: false,
+    ...overrides,
   } as unknown as StayCardItem;
+}
+
+/** A surface snapshot as the storefront really returns it: real listings, in
+ * the surface's own order, with the count line it prints. */
+function previewData(overrides: Partial<PromotionPreviewData> = {}): PromotionPreviewData {
+  const own = cardItem(STAY.stayId, 'Test Stay');
+  // One listing that can host tonight ranks above the sponsored tier; one that
+  // cannot ranks below it.
+  const neighbours = [
+    cardItem('ctx-1', 'Neighbour One', { isReadyNow: true }),
+    cardItem('ctx-2', 'Neighbour Two'),
+  ];
+  const list = [...neighbours, own];
+  return {
+    cards: { [STAY.stayId]: own },
+    home: { list, total: list.length },
+    hero: { checkInLabelVi: '13 thg 12', checkInLabelEn: '13 Dec', nights: 14 },
+    search: {
+      list,
+      total: list.length,
+      checkIn: '2026-12-13',
+      checkInLabelVi: '13 thg 12',
+      checkInLabelEn: '13 Dec 2026',
+      nights: 30,
+    },
+    destinations: {
+      'da-nang': {
+        list,
+        total: list.length,
+        checkIn: '2026-12-13',
+        checkInLabelVi: '13 thg 12',
+        checkInLabelEn: '13 Dec 2026',
+        nights: 7,
+      },
+    },
+    ...overrides,
+  };
 }
 
 function consoleData(overrides: Partial<PromotionConsoleData> = {}): PromotionConsoleData {
@@ -203,8 +251,7 @@ function consoleData(overrides: Partial<PromotionConsoleData> = {}): PromotionCo
     doctrineCeiling: 2,
     todayIso: new Date().toISOString().slice(0, 10),
     metrics: {},
-    previewCards: { [STAY.stayId]: cardItem(STAY.stayId, 'Test Stay') },
-    previewContext: [cardItem('ctx-1', 'Neighbour One'), cardItem('ctx-2', 'Neighbour Two')],
+    preview: previewData(),
     ...overrides,
   } as PromotionConsoleData;
 }
@@ -232,7 +279,7 @@ describe('create campaign view', () => {
     const { container, getByTestId } = render(<PromotionCreateClient data={consoleData()} />);
     const text = container.textContent ?? '';
     expect(text).toContain('Tạo chiến dịch quảng bá');
-    expect(text).toContain('Chỗ ở được ưu tiên hiển thị tại các vị trí quảng bá trên Stayora.');
+    expect(text).toContain('Chọn chỗ ở, vị trí và thời hạn.');
     expect(text).toContain('Trang chủ');
     expect(text).toContain('Kết quả tìm kiếm');
     expect(text).toContain('Trang điểm đến');
@@ -368,49 +415,180 @@ describe('create campaign view', () => {
 });
 
 describe('placement preview', () => {
-  it('renders the storefront card with the sponsored label and a viewport switch', () => {
+  it('models the home surface with the promoted listing where it really ranks', () => {
     const { getByTestId, container } = render(
-      <PromotionPlacementPreview
-        placement={PLACEMENTS[0]}
-        card={{ ...cardItem(STAY.stayId, 'Test Stay'), sponsored: true }}
-        context={[cardItem('ctx-1', 'Neighbour One')]}
-      />
+      <PromotionPlacementPreview placement={PLACEMENTS[0]} stay={STAY} preview={previewData()} />
     );
     expect(getByTestId('promotion-preview').textContent).toContain(
       'Khu vực chỗ ở nổi bật trên trang chủ.'
     );
+    expect(getByTestId('surface-homepage')).toBeTruthy();
+    // The card guests see, with the label a running campaign carries.
     expect(getByTestId('card-sponsored').textContent).toBe('Tài trợ');
-    // The advertised card is framed; the organic neighbour is not.
-    expect(container.querySelector('.ring-2')).toBeTruthy();
-    expect(getByTestId('preview-desktop')).toBeTruthy();
-    expect(getByTestId('preview-mobile')).toBeTruthy();
+    // Ready-to-host listings keep their tier; the sponsored card heads its own.
+    const order = [...container.querySelectorAll('[data-testid="stay-card"]')].map((node) =>
+      node.getAttribute('data-stay')
+    );
+    expect(order).toEqual(['ctx-1', STAY.stayId, 'ctx-2']);
+    // The frame marks one card only, and it lives in the model, not the card.
+    expect(container.querySelectorAll('.ring-2')).toHaveLength(1);
     expect(container.textContent).toContain('Vị trí quảng cáo của bạn');
-    expect(container.textContent).toContain('Kết quả tự nhiên');
     // Rotation is stated, so nobody reads the frame as a fixed position.
     expect(container.textContent).toContain('luân phiên');
+    // The model is a picture: nothing inside it is clickable.
+    expect((getByTestId('surface-homepage').firstElementChild as HTMLElement).style.pointerEvents)
+      .toBe('none');
   });
 
-  it('switches the frame to the phone width', () => {
+  it('draws the model at the real page width and switches to the phone width', () => {
+    const { getByTestId } = render(
+      <PromotionPlacementPreview placement={PLACEMENTS[0]} stay={STAY} preview={previewData()} />
+    );
+    const inner = () => getByTestId('surface-homepage').firstElementChild as HTMLElement;
+    expect(inner().style.width).toBe('1280px');
+    fireEvent.click(getByTestId('preview-mobile'));
+    expect(inner().style.width).toBe('390px');
+  });
+
+  it('opens on the phone model when the preview column is a phone width', () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(max-width: 1023px)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const { getByTestId } = render(
+        <PromotionPlacementPreview placement={PLACEMENTS[0]} stay={STAY} preview={previewData()} />
+      );
+      const inner = () => getByTestId('surface-homepage').firstElementChild as HTMLElement;
+      expect(inner().style.width).toBe('390px');
+      // A deliberate choice wins over the automatic default.
+      fireEvent.click(getByTestId('preview-desktop'));
+      expect(inner().style.width).toBe('1280px');
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it('models the search results surface with its own count line', () => {
     const { getByTestId, container } = render(
+      <PromotionPlacementPreview placement={PLACEMENTS[1]} stay={STAY} preview={previewData()} />
+    );
+    expect(getByTestId('surface-search')).toBeTruthy();
+    expect(container.textContent).toContain('3 chỗ ở sẵn sàng cho 30 đêm');
+    // The desktop results grid keeps the filter sidebar of the real page.
+    expect(container.textContent).toContain('Bộ lọc chỗ ở');
+  });
+
+  it('models the destination page of the chosen listing’s city', () => {
+    const { getByTestId, container } = render(
+      <PromotionPlacementPreview placement={PLACEMENTS[2]} stay={STAY} preview={previewData()} />
+    );
+    expect(getByTestId('surface-destination')).toBeTruthy();
+    expect(container.textContent).toContain('Chỗ ở tại Đà Nẵng');
+    // A destination page browses the week tier, not the month tier.
+    expect(container.textContent).toContain('3 chỗ ở sẵn sàng cho 7 đêm');
+  });
+
+  it('fills the cells the catalogue cannot fill with neutral skeletons', () => {
+    const own = cardItem(STAY.stayId, 'Test Stay');
+    const { container } = render(
       <PromotionPlacementPreview
-        placement={PLACEMENTS[1]}
-        card={{ ...cardItem(STAY.stayId, 'Test Stay'), sponsored: true }}
-        context={[cardItem('ctx-1', 'Neighbour One')]}
+        placement={PLACEMENTS[0]}
+        stay={STAY}
+        preview={previewData({ home: { list: [own], total: 1 } })}
       />
     );
-    expect(container.querySelector('.w-\\[384px\\]')).toBeTruthy();
-    fireEvent.click(getByTestId('preview-mobile'));
-    expect(container.querySelector('.w-\\[168px\\]')).toBeTruthy();
-    expect(container.querySelector('.w-\\[384px\\]')).toBeNull();
+    // One real listing, so the other rail cells stay empty rather than invented.
+    expect(container.querySelectorAll('[data-testid="stay-card"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-testid="preview-skeleton"]')).toHaveLength(3);
+  });
+
+  it('scrolls the model to the position and says how many results rank ahead', () => {
+    const own = cardItem(STAY.stayId, 'Test Stay');
+    const ahead = ['a', 'b', 'c', 'd'].map((id) =>
+      cardItem(id, `Ready ${id}`, { isReadyNow: true })
+    );
+    const { container } = render(
+      <PromotionPlacementPreview
+        placement={PLACEMENTS[0]}
+        stay={STAY}
+        preview={previewData({ home: { list: [...ahead, own], total: 5 } })}
+      />
+    );
+    const shown = [...container.querySelectorAll('[data-testid="stay-card"]')].map((node) =>
+      node.getAttribute('data-stay')
+    );
+    // The desktop rail shows four cells, so the model scrolls to the last one.
+    expect(shown).toEqual(['b', 'c', 'd', STAY.stayId]);
+    expect(container.textContent).toContain('4 kết quả tự nhiên xếp trước đó');
   });
 
   it('asks for a stay when there is nothing to preview', () => {
-    const { getByTestId } = render(
-      <PromotionPlacementPreview placement={PLACEMENTS[0]} card={null} context={[]} />
+    const { getByTestId, queryByTestId } = render(
+      <PromotionPlacementPreview placement={PLACEMENTS[0]} stay={null} preview={previewData()} />
     );
     expect(getByTestId('promotion-preview').textContent).toContain(
       'Chọn một chỗ ở đã được duyệt để xem trước.'
     );
+    expect(queryByTestId('surface-homepage')).toBeNull();
+  });
+});
+
+describe('create flow layout', () => {
+  it('gives every placement a wireframe of its own layout next to the radio', () => {
+    const { getByTestId, container } = render(<PromotionCreateClient data={consoleData()} />);
+    for (const key of ['homepage', 'search', 'destination']) {
+      const option = getByTestId(`placement-option-${key}`);
+      expect(option.querySelector('input[name="promotion-placement"]')).toBeTruthy();
+      // The thumbnail is a drawn layout, not a stock image or a decorative icon.
+      expect(option.querySelector('img')).toBeNull();
+      expect(option.querySelector('svg[aria-hidden="true"], svg')).toBeNull();
+      expect(option.querySelectorAll('span span').length).toBeGreaterThan(2);
+    }
+    // The chosen option carries the brand colour, the others do not.
+    expect(getByTestId('placement-option-homepage').className).toContain('border-[#164E3F]');
+    expect(getByTestId('placement-option-search').className).not.toContain('border-[#164E3F]');
+    expect(container.querySelectorAll('input.accent-\\[\\#164E3F\\]').length).toBeGreaterThan(3);
+  });
+
+  it('bounds the start date with the server date, not the browser clock', () => {
+    const { getByTestId } = render(
+      <PromotionCreateClient data={consoleData({ todayIso: '2026-12-06' })} />
+    );
+    const input = getByTestId('promotion-start-date');
+    expect(input.getAttribute('min')).toBe('2026-12-06');
+    expect(input.getAttribute('max')).toBe('2027-03-06');
+  });
+
+  it('collapses the listings that cannot register into one count line', () => {
+    const { getByTestId, queryByTestId } = render(<PromotionCreateClient data={consoleData()} />);
+    expect(getByTestId('promotion-ineligible-toggle').textContent).toContain(
+      '1 chỗ ở chưa đủ điều kiện quảng bá'
+    );
+    // The reasons stay out of the form until the host asks for them.
+    expect(queryByTestId('promotion-ineligible-list')).toBeNull();
+    expect(getByTestId('promotion-ineligible').textContent).not.toContain(
+      'Chưa khai báo diện tích'
+    );
+
+    fireEvent.click(getByTestId('promotion-ineligible-toggle'));
+    const list = getByTestId('promotion-ineligible-list');
+    expect(list.textContent).toContain('Chỗ ở bản nháp');
+    expect(list.textContent).toContain('Chưa được duyệt hiển thị.');
+    expect(list.textContent).toContain('Chưa khai báo diện tích và chi phí sinh hoạt.');
+    expect(list.querySelector('a')?.getAttribute('href')).toBe(`/host/listings/${BLOCKED_STAY.stayId}`);
+  });
+
+  it('names the period it is charging for next to the total', () => {
+    const { getByTestId } = render(<PromotionCreateClient data={consoleData()} />);
+    expect(getByTestId('promotion-total').textContent).toContain(
+      formatMoneyFromVnd(1_400_000, 'VND')
+    );
+    expect(getByTestId('promotion-total').parentElement?.textContent).toContain('Trang chủ');
+    expect(getByTestId('promotion-total').parentElement?.textContent).toContain('7 ngày');
   });
 });
 

@@ -67,8 +67,11 @@ Two groups, and they must not be sold at the same time.
 2. **Paid placement is always labeled and capped.** A paid boost ("Tài trợ" /
    "Sponsored") must be visibly distinct from organic
    results, must occupy a capped share of any list (proposal: at most one paid
-   slot in four), and never replaces the organic quality gates — Wi-Fi
-   verification and work-ready checks still decide who enters the pool.
+   slot in four), and never replaces the conditions for receiving guests: the
+   pool is the set of listings a guest could already book. Quality signals
+   such as Wi-Fi verification and the work-ready workspace stay on the card as
+   information — they are never a toll on a purchase, because neither is
+   mandatory for a listing (decision 2026-12-06).
 3. **One disclosure grammar for every paid surface.** The same voice as the
    transparency link: one plain line, no badge theatre. "Nội dung tài trợ" /
    "Sponsored content", "Quảng cáo" / "Advertisement", "Đối tác trả phí" /
@@ -93,10 +96,19 @@ noted:
   overview (`/host/promotion`), create (`/new`), active campaigns
   (`/campaigns`) and history (`/history`) — behind one nav item, so later
   promotion services join as siblings rather than as listing-editor steps.
-- Eligibility: the stay must be approved and published (`status = 'live'`),
-  have at least one room, and carry verified Wi-Fi or a work-ready workspace.
-  The console lists every stay the host owns with the reason each one cannot
-  register yet, so a refusal is explained instead of reported.
+- Eligibility (audited 2026-12-06): the stay must be approved and published
+  (`status = 'live'`), have at least one room, and carry the declarations a
+  guest needs in order to book — private area and living costs. That last
+  condition is the booking policy itself, read from one shared predicate
+  (`src/lib/listing-completeness.ts`, the same one
+  `assertListingDeclarationsComplete` in `src/modules/bookings.ts` uses) and
+  gated by `listingCompletenessRequired`, so promotion can never be stricter
+  or looser than booking. The first shape of this module required verified
+  Wi-Fi or a work-ready workspace; that requirement was removed, because
+  neither flag is mandatory for a listing to receive guests and a purchase may
+  not carry a condition a booking does not. The console states how many of the
+  host's stays cannot register yet and, on request, each one with its reason
+  and a link to update it.
 - Advertising placements (0036). Three exist, because three surfaces rank
   sponsored stays in code: `homepage` (featured-stays area of the home page),
   `search` (the stays list) and `destination` (the stays area of a destination
@@ -132,6 +144,18 @@ noted:
   surface); platform-wide, at most one **paid** slot per four live listings
   (`PAID_SLOT_DENOMINATOR = 4`) and at most `maxConcurrentCampaigns`. Granted
   campaigns consume slots but no paid capacity, since nothing was sold.
+- Create screen (`/host/promotion/new`): two columns, choices on the left and
+  a preview on the right that stays put while the form scrolls. Each placement
+  is offered with a wireframe of the surface it buys (no stock image standing
+  in for the layout), and the preview models that surface — home page, search
+  results or destination page — at the width the storefront really lays out
+  at, scaled down to the column, built from the storefront's own components
+  and from the real result set of that surface in its real order, with the
+  host's own listing placed where the sponsored tier really puts it. When the
+  catalogue has fewer listings than the section shows, the empty cells are
+  neutral skeletons; nothing is invented. The frame around the host's listing
+  exists only in the preview — the storefront never draws it — and the preview
+  says so, along with the fact that concurrent campaigns rotate.
 - Guest surfaces: a running campaign ranks inside the sponsored tier of the
   recommended ordering — after the guest's own filters, dates, availability and
   any explicit sort — and `StayCard` prints a plain label, `Tài trợ` /
