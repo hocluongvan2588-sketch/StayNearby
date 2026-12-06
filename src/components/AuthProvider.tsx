@@ -18,23 +18,19 @@ import { AuthModal } from './AuthModal';
 /**
  * The quick demo login is available on every route, and the modal is mounted
  * once here — but the flag that gates it (`NEXT_PUBLIC_ENABLE_DEMO`) is only
- * trustworthy on the server, so the modal asks `GET /api/auth/demo` the first
- * time a signed-out visitor opens it. One request per page load, and none at
- * all for somebody who never opens the popup or is already signed in.
+ * trustworthy on the server, so the modal asks `GET /api/auth/demo` when a
+ * signed-out visitor opens it. A few hundred bytes, only on an open, and never
+ * for somebody who is already signed in.
  */
-let demoAccountsCache: Promise<DemoAccount[]> | null = null;
-
-function loadDemoAccounts(): Promise<DemoAccount[]> {
-  if (!demoAccountsCache) {
-    demoAccountsCache = fetch('/api/auth/demo', { cache: 'no-store' })
-      .then((res) => (res.ok ? (res.json() as Promise<{ accounts?: DemoAccount[] }>) : null))
-      .then((json) => json?.accounts ?? [])
-      .catch(() => {
-        demoAccountsCache = null;
-        return [];
-      });
+async function loadDemoAccounts(): Promise<DemoAccount[]> {
+  try {
+    const res = await fetch('/api/auth/demo', { cache: 'no-store' });
+    if (!res.ok) return [];
+    const json = (await res.json()) as { accounts?: DemoAccount[] };
+    return json.accounts ?? [];
+  } catch {
+    return [];
   }
-  return demoAccountsCache;
 }
 
 function useDemoAccounts(active: boolean): DemoAccount[] {

@@ -20,6 +20,11 @@ import type { SessionUser } from '@/lib/auth/session';
 
 let mockLocale: 'vi' | 'en' = 'vi';
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
+  usePathname: () => '/stays/demo',
+}));
+
 vi.mock('@/components/PreferencesProvider', () => ({
   usePreferences: () => ({
     locale: mockLocale,
@@ -28,6 +33,7 @@ vi.mock('@/components/PreferencesProvider', () => ({
 }));
 
 import { AuthModal } from '@/components/AuthModal';
+import { AuthProvider, useAuth } from '@/components/AuthProvider';
 import { LoginClient, RegisterClient } from '@/components/AuthForms';
 import { DEMO_ACCOUNTS } from '@/lib/demo-accounts';
 
@@ -415,6 +421,60 @@ describe('quick demo login', () => {
     // become a way around MFA.
     await waitFor(() => expect(getByTestId('auth-mfa-form')).toBeTruthy());
     expect(assignSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('the popup gets its demo accounts from the gate, on any route', () => {
+  it('shows the panel once a signed-out visitor opens the popup, and only what the API allows', async () => {
+    const served = DEMO_ACCOUNTS.filter((account) => account.role !== 'admin');
+    stubFetch([NO_OAUTH, { url: '/api/auth/demo', body: { ok: true, enabled: true, accounts: served } }]);
+
+    function OpenButton() {
+      const { openAuth } = useAuth();
+      return (
+        <button type="button" onClick={() => openAuth()} data-testid="open-auth">
+          Đăng nhập
+        </button>
+      );
+    }
+
+    const { getByTestId, queryByTestId } = render(
+      <AuthProvider initialUser={null}>
+        <OpenButton />
+      </AuthProvider>,
+    );
+
+    // Nothing is fetched, and nothing renders, before the popup is asked for.
+    expect(queryByTestId('demo-accounts')).toBeNull();
+    fireEvent.click(getByTestId('open-auth'));
+
+    await waitFor(() => expect(getByTestId('demo-accounts')).toBeTruthy());
+    expect(getByTestId(`demo-account-${served[0].key}`)).toBeTruthy();
+    expect(queryByTestId('demo-account-admin')).toBeNull();
+  });
+
+  it('renders no panel at all when the deployment has the gate closed', async () => {
+    stubFetch([NO_OAUTH, { url: '/api/auth/demo', body: { ok: true, enabled: false, accounts: [] } }]);
+
+    function OpenButton() {
+      const { openAuth } = useAuth();
+      return (
+        <button type="button" onClick={() => openAuth()} data-testid="open-auth">
+          Log in
+        </button>
+      );
+    }
+
+    const { getByTestId, queryByTestId } = render(
+      <AuthProvider initialUser={null}>
+        <OpenButton />
+      </AuthProvider>,
+    );
+    fireEvent.click(getByTestId('open-auth'));
+
+    // The popup itself must still open — closing the demo gate is not closing sign-in.
+    await waitFor(() => expect(getByTestId('auth-email')).toBeTruthy());
+    expect(queryByTestId('demo-accounts')).toBeNull();
   });
 });
 
