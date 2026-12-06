@@ -150,6 +150,17 @@ const RULES: ErrorCopyRule[] = [
   },
   { test: /^Missing transaction reference\.$/, vi: () => 'Thiếu mã giao dịch.' },
   { test: /^Payment transaction not found\.$/, vi: () => 'Không tìm thấy giao dịch thanh toán.' },
+  // A provider the platform has not configured is refused rather than quietly
+  // turned into a demo payment (src/modules/payments.ts).
+  {
+    test: /^(Stripe|VietQR) is not available on this platform\. Pay with (Stripe|VietQR) instead\.$/,
+    vi: (m) => `${m[1]} chưa được bật trên Stayora. Vui lòng thanh toán bằng ${m[2]}.`,
+  },
+  {
+    test: /^Sandbox payments are disabled now that a live payment gateway is configured\. Please pay with the live provider\.$/,
+    vi: () =>
+      'Chế độ thanh toán thử nghiệm đã tắt vì Stayora đã bật cổng thanh toán thật. Vui lòng thanh toán bằng cổng thật.',
+  },
   {
     test: /^Received transfer \((\d+)\) is below required amount \((\d+)\)\.$/,
     vi: (m) => `Số tiền chuyển khoản (${m[1]}) chưa đủ số tiền yêu cầu (${m[2]}).`,

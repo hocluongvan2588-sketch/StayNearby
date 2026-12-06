@@ -316,6 +316,11 @@ Jitter ≠ Ping; missing parameters stay missing (never defaulted, never
   prices, distances, hours.
 - No default/fake numbers (schema-level defaults like `google_rating = 4.8`
   are a known data issue — do not compound it in UI; label sources instead).
+- No promised feature that the code does not implement (2026-12-06): a paid
+  benefit row must point at a rule that runs. `/membership` published "early
+  access to monthly price drops" while `/deals` showed every deal to every
+  guest; the row was removed rather than the feature faked. Build it, then
+  advertise it — see `docs/MEMBERSHIP.md`.
 - Localize dates, money, decimals, and units through `src/lib/i18n.ts`
   helpers; no per-component hardcoded bilingual strings when the dictionary
   exists.

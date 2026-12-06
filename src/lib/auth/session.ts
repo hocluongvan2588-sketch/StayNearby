@@ -5,6 +5,7 @@ import { dbQuery, toNum } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import type { CurrencyCode, Locale } from '@/lib/i18n';
 import { parseCurrency, parseLocale } from '@/lib/i18n';
+import { effectiveMembershipTier, membershipState } from '@/lib/membership';
 
 export const SESSION_COOKIE_NAME = 'vietnomad_session';
 
@@ -18,8 +19,19 @@ export interface SessionUser {
   nationality: string;
   preferredLocale: Locale;
   preferredCurrency: CurrencyCode;
+  /**
+   * The tier this session may act on. A Nomad Pass that has run out reads as
+   * `free` here, so no screen offers a benefit the guest no longer has; see
+   * `membershipLapsed` for telling the two apart.
+   */
   membershipTier: 'free' | 'premium';
   membershipExpiresAt: string | null;
+  /**
+   * True when the account holds a pass whose twelve months have run out. The
+   * guest is told and offered renewal instead of being shown the copy written
+   * for someone who never bought one.
+   */
+  membershipLapsed?: boolean;
   rewardCreditVnd: number;
   vatTaxId: string | null;
   phone: string | null;
@@ -142,7 +154,13 @@ export async function loadUserById(userId: string): Promise<SessionUser | null> 
     nationality: row.nationality,
     preferredLocale: parseLocale(row.preferred_locale),
     preferredCurrency: parseCurrency(row.preferred_currency),
-    membershipTier: row.membership_tier,
+    // A membership is a period, not a flag: read the stored tier through its
+    // expiry so an expired pass cannot keep earning reward credit or VAT-free
+    // invoices. The money path enforces the same rule where it prices a booking
+    // (src/modules/bookings.ts), so the two can never disagree.
+    membershipTier: effectiveMembershipTier(row.membership_tier, row.membership_expires_at),
+    membershipLapsed:
+      membershipState(row.membership_tier, row.membership_expires_at) === 'lapsed',
     membershipExpiresAt: row.membership_expires_at
       ? new Date(row.membership_expires_at).toISOString()
       : null,

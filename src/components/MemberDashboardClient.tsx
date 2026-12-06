@@ -1599,9 +1599,14 @@ export function MemberDashboardClient({
                 href="/membership"
                 className="rounded-full border border-[#A67C2E]/40 px-3 py-1 text-xs font-semibold text-[#A67C2E] hover:bg-[#FAF8F3]"
               >
-                {isVi
-                  ? `Nâng cấp thẻ hội viên (Hoàn ${premiumRewardPct}%)`
-                  : `Upgrade to Nomad Pass (${premiumRewardPct}% back)`}
+                {user.membershipLapsed
+                  ? // Same pill, honest verb: this account had a pass and it ran out.
+                    isVi
+                    ? `Gia hạn thẻ hội viên (Hoàn ${premiumRewardPct}%)`
+                    : `Renew Nomad Pass (${premiumRewardPct}% back)`
+                  : isVi
+                    ? `Nâng cấp thẻ hội viên (Hoàn ${premiumRewardPct}%)`
+                    : `Upgrade to Nomad Pass (${premiumRewardPct}% back)`}
               </Link>
             )}
           </div>
@@ -1812,28 +1817,48 @@ export function MemberDashboardClient({
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#A67C2E]/35 bg-[#FAF8F3] px-4 py-3 text-xs sm:px-5">
         <span className="flex items-center gap-2 font-semibold text-[#8E651A]">
           <Sparkles className="h-4 w-4" />
-          {user.membershipTier === 'premium'
-            ? isVi
-              ? `Nomad Pass đang hoạt động — hoàn ${premiumRewardPct}% mỗi đơn đã ở${
+          {user.membershipLapsed
+            ? // An expired pass is named as expired, with the date it ran out and
+              // what survived it, instead of reading as never bought.
+              isVi
+              ? `Nomad Pass đã hết hạn${
                   user.membershipExpiresAt
-                    ? `, đến ${String(user.membershipExpiresAt).slice(0, 10)}`
+                    ? ` ngày ${String(user.membershipExpiresAt).slice(0, 10)}`
                     : ''
-                }.`
-              : `Nomad Pass active — ${premiumRewardPct}% back on every completed stay${
+                } — tiền thưởng đã tích vẫn dùng được, nhưng không tích thêm cho tới khi gia hạn.`
+              : `Your Nomad Pass expired${
                   user.membershipExpiresAt
-                    ? `, until ${String(user.membershipExpiresAt).slice(0, 10)}`
+                    ? ` on ${String(user.membershipExpiresAt).slice(0, 10)}`
                     : ''
-                }.`
-            : isVi
-              ? `Nomad Pass hoàn ${premiumRewardPct}% mỗi đơn đã ở — tài khoản này chưa bật.`
-              : `Nomad Pass returns ${premiumRewardPct}% of every completed stay — not active on this account yet.`}
+                } — credit you already earned still works, but nothing new accrues until you renew.`
+            : user.membershipTier === 'premium'
+              ? isVi
+                ? `Nomad Pass đang hoạt động — hoàn ${premiumRewardPct}% mỗi đơn đã ở${
+                    user.membershipExpiresAt
+                      ? `, đến ${String(user.membershipExpiresAt).slice(0, 10)}`
+                      : ''
+                  }.`
+                : `Nomad Pass active — ${premiumRewardPct}% back on every completed stay${
+                    user.membershipExpiresAt
+                      ? `, until ${String(user.membershipExpiresAt).slice(0, 10)}`
+                      : ''
+                  }.`
+              : isVi
+                ? `Nomad Pass hoàn ${premiumRewardPct}% mỗi đơn đã ở — tài khoản này chưa bật.`
+                : `Nomad Pass returns ${premiumRewardPct}% of every completed stay — not active on this account yet.`}
         </span>
         {user.membershipTier !== 'premium' && (
           <Link
             href="/membership"
             className="inline-flex min-h-[40px] items-center rounded-xl border border-[#A67C2E]/50 px-3 py-2 font-semibold text-[#8E651A] hover:bg-white"
           >
-            {isVi ? 'Xem quyền lợi' : 'See benefits'}
+            {user.membershipLapsed
+              ? isVi
+                ? 'Gia hạn thẻ'
+                : 'Renew pass'
+              : isVi
+                ? 'Xem quyền lợi'
+                : 'See benefits'}
           </Link>
         )}
       </section>

@@ -521,9 +521,24 @@ export function GuestCrmView({
                     {g.email} · {g.nationality}
                   </td>
                   <td className="px-4 py-2.5">
+                    {/* The tier the guest actually holds, and — when a pass ran
+                        out — that it ran out. 'nomad_plus' was never a value the
+                        database could return. */}
                     <StatusBadge
-                      label={g.membershipTier}
-                      tone={g.membershipTier === 'nomad_plus' ? 'terracotta' : 'neutral'}
+                      label={
+                        g.membershipTier === 'premium'
+                          ? 'premium'
+                          : g.membershipExpiresAt
+                            ? 'pass expired'
+                            : 'free'
+                      }
+                      tone={
+                        g.membershipTier === 'premium'
+                          ? 'terracotta'
+                          : g.membershipExpiresAt
+                            ? 'amber'
+                            : 'neutral'
+                      }
                     />
                   </td>
                   <td className="px-4 py-2.5">

@@ -178,6 +178,21 @@ Giai đoạn trước launch: **để trống cả hai nhóm** ⇒ toàn bộ lu
 (quote → booking → payment → xác nhận → success), chỉ khác là không có tiền thật
 đi đâu. UI đã hiện nhãn `SANDBOX` / `Xác nhận thanh toán (Sandbox)`.
 
+**Sandbox chỉ là sandbox khi nền tảng chưa có cách nào thu tiền thật**
+(quyết định 2026-12-06). Trước đó mode được quyết định *theo từng provider*, nên
+chỉ cần bật VietQR mà chưa bật Stripe là khách chọn Stripe vẫn nhận được một giao
+dịch `sandbox` và tự bấm xác nhận — đặt phòng, hoặc mua thẻ hội viên, mà không
+mất đồng nào, ngay bên cạnh luồng đang thu tiền thật. Hai chốt chặn:
+
+- `createGatewayCheckoutSession` **từ chối** provider chưa được cấu hình khi đã có
+  ít nhất một gateway live (lỗi `CONFLICT`, bản dịch tiếng Việt trong
+  `src/lib/error-copy.ts`). Không có đường lùi âm thầm xuống sandbox.
+- `confirmSandboxTransaction` **từ chối** mọi giao dịch sandbox ngay khi có một
+  gateway live, kể cả giao dịch được tạo từ trước lúc bật.
+
+Hệ quả vận hành: bật `VIETQR_*` (hoặc `STRIPE_SECRET_KEY`) là **tắt luôn chế độ
+demo** của toàn bộ luồng tiền. Muốn demo tiếp thì xoá biến — xem §Xử lý sự cố.
+
 Đừng dùng `sk_live_…` ở URL tạm: webhook và return URL sẽ trỏ về domain tạm.
 
 ---

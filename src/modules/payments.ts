@@ -189,6 +189,23 @@ export async function createGatewayCheckoutSession(
   const origin = normalizeOrigin(input.origin);
   const txId = crypto.randomUUID();
 
+  // A sandbox session is a demo obligation the guest confirms themselves, and
+  // it is only honest while the platform really has no way to take money. The
+  // moment one gateway is live, a provider without credentials must be refused
+  // instead of quietly falling back to sandbox: choosing the unconfigured
+  // gateway would otherwise be a way to book a stay, or buy a membership, for
+  // nothing while real money is being taken elsewhere.
+  const gateway = getPaymentGatewayStatus();
+  const anyGatewayLive = gateway.stripeLive || gateway.vietqrLive;
+  const chosenIsLive = input.provider === 'stripe' ? gateway.stripeLive : gateway.vietqrLive;
+  if (anyGatewayLive && !chosenIsLive) {
+    const available = gateway.stripeLive ? 'Stripe' : 'VietQR';
+    throw new AppError(
+      'CONFLICT',
+      `${input.provider === 'stripe' ? 'Stripe' : 'VietQR'} is not available on this platform. Pay with ${available} instead.`
+    );
+  }
+
   let amountVnd = 0;
   let referenceCode = '';
   let bookingId: string | null = null;
@@ -1275,6 +1292,17 @@ export async function confirmSandboxTransaction(user: SessionUser, transactionId
     throw new AppError(
       'FORBIDDEN',
       'Live payment transactions must be confirmed automatically by payment gateway webhook.'
+    );
+  }
+  // The mirror of the guard at creation time: a sandbox obligation may only be
+  // confirmed by the guest while the platform has no live gateway at all. Once
+  // real money can be taken, "I confirm I paid" stops being a way to settle an
+  // obligation — including one created before the gateway was switched on.
+  const gatewayNow = getPaymentGatewayStatus();
+  if (gatewayNow.stripeLive || gatewayNow.vietqrLive) {
+    throw new AppError(
+      'FORBIDDEN',
+      'Sandbox payments are disabled now that a live payment gateway is configured. Please pay with the live provider.'
     );
   }
 

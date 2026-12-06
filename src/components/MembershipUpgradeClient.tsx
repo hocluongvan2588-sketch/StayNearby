@@ -17,6 +17,11 @@ export function MembershipUpgradeClient({ user }: { user: SessionUser | null }) 
 
   const [vatTaxId, setVatTaxId] = useState(user?.vatTaxId ?? '');
   const [done, setDone] = useState(user?.membershipTier === 'premium');
+  // A pass that ran out is not the same as never having bought one: the guest
+  // already knows what the 4% is worth, so the page says the pass expired and
+  // offers renewal instead of pitching from scratch.
+  const lapsed = Boolean(user?.membershipLapsed) && !done;
+  const lapsedOn = user?.membershipExpiresAt ? String(user.membershipExpiresAt).slice(0, 10) : '';
 
   return (
     <div className="mx-auto max-w-6xl space-y-12 px-4 py-12 sm:px-6 lg:px-8">
@@ -59,6 +64,16 @@ export function MembershipUpgradeClient({ user }: { user: SessionUser | null }) 
             </div>
           ) : (
             <div className="space-y-4">
+              {lapsed && (
+                <p
+                  className="rounded-xl bg-[#FAEDE5] px-3 py-2 text-xs font-semibold text-[#C25E28]"
+                  data-testid="membership-lapsed"
+                >
+                  {isVi
+                    ? `Thẻ hội viên đã hết hạn${lapsedOn ? ` ngày ${lapsedOn}` : ''}. Tiền thưởng đã tích vẫn dùng được; gia hạn để tiếp tục tích thêm.`
+                    : `Your Nomad Pass expired${lapsedOn ? ` on ${lapsedOn}` : ''}. Credit you already earned still works; renew to keep earning.`}
+                </p>
+              )}
               <div className="flex items-baseline justify-between">
                 <span className="text-2xl font-bold text-[#164E3F]">€99 / {isVi ? 'năm' : 'year'}</span>
                 <span className="rounded-full bg-[#E7F1EC] px-2.5 py-0.5 text-xs font-semibold text-[#164E3F]">
@@ -120,7 +135,7 @@ export function MembershipUpgradeClient({ user }: { user: SessionUser | null }) 
               [isVi ? 'Đặt phòng trực tuyến' : 'Book stays online', true, true],
               [isVi ? `Hoàn ${premiumRewardPct}% tiền thưởng cho mỗi đặt phòng` : `Earn ${premiumRewardPct}% reward credit on Stayora stays`, false, true],
               [isVi ? 'Xuất hóa đơn miễn VAT khi có mã số thuế' : 'VAT-free business invoicing with Tax ID', false, true],
-              [isVi ? 'Nhận thông báo sớm chỗ ở giảm giá theo tháng' : 'Early access to monthly price drops', false, true],
+              [isVi ? 'Dùng tiền thưởng đã tích trả phí dịch vụ trực tuyến' : 'Spend earned credit on the online service fee', false, true],
               [isVi ? 'Lưu chỗ ở và so sánh tốc độ Wi-Fi' : 'Save stays and compare Wi-Fi speeds', true, true],
               [isVi ? 'Xem hướng dẫn Visa Việt Nam 90 ngày' : 'Vietnam 90-day e-Visa guide', true, true],
             ].map(([label, free, prem]) => (
@@ -136,6 +151,14 @@ export function MembershipUpgradeClient({ user }: { user: SessionUser | null }) 
             ))}
           </tbody>
         </table>
+        {/* Every row above is a thing the code does. This line states the one
+            condition a guest would otherwise have to discover by losing it:
+            credit already earned survives the pass, earning stops with it. */}
+        <p className="border-t border-[#E5DFD3] bg-[#FAF8F3] px-6 py-3 text-xs text-[#53635D]" data-testid="membership-benefit-note">
+          {isVi
+            ? 'Tiền thưởng đã tích vẫn dùng được sau khi thẻ hết hạn; chỉ việc tích thêm là dừng. Mỗi quyền lợi ở trên đều đang chạy trong sản phẩm.'
+            : 'Credit you have already earned keeps working after the pass ends; only earning stops. Every benefit above is live in the product.'}
+        </p>
       </div>
     </div>
   );

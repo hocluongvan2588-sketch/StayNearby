@@ -40,6 +40,11 @@ export function GatewayCheckoutPanel({
   const isVi = locale === 'vi';
 
   const [provider, setProvider] = useState<PaymentProvider>('vietqr');
+  // Which gateways this deployment can really charge. null until known, and it
+  // stays null if the lookup fails, which keeps both options offered — the
+  // server refuses an unpayable provider either way (src/modules/payments.ts),
+  // this only stops the guest walking into that refusal by hand.
+  const [gateway, setGateway] = useState<{ stripeLive: boolean; vietqrLive: boolean } | null>(null);
   const [creating, setCreating] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -48,6 +53,26 @@ export function GatewayCheckoutPanel({
   // instead of opening a second one for the same obligation.
   const [reusedSession, setReusedSession] = useState(false);
   const [tx, setTx] = useState<GatewayTransactionDTO | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch('/api/payments/config');
+        const json = await res.json();
+        if (cancelled || !json?.ok || !json.gateway) return;
+        setGateway({
+          stripeLive: Boolean(json.gateway.stripeLive),
+          vietqrLive: Boolean(json.gateway.vietqrLive),
+        });
+      } catch {
+        // Offline or blocked: fall back to offering both providers.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!tx || tx.mode !== 'live' || tx.status === 'paid') return;
@@ -70,6 +95,17 @@ export function GatewayCheckoutPanel({
     return () => window.clearInterval(timer);
   }, [onPaid, tx]);
 
+  const anyGatewayLive = Boolean(gateway && (gateway.stripeLive || gateway.vietqrLive));
+  const isProviderAvailable = (candidate: PaymentProvider) =>
+    !anyGatewayLive || (candidate === 'stripe' ? Boolean(gateway?.stripeLive) : Boolean(gateway?.vietqrLive));
+  // Once one gateway is live, the other is not a payment method any more, so
+  // the selection moves to the one that can actually take the money.
+  const chosenProvider: PaymentProvider = isProviderAvailable(provider)
+    ? provider
+    : anyGatewayLive && gateway?.stripeLive
+      ? 'stripe'
+      : 'vietqr';
+
   async function handleStartSession() {
     setCreating(true);
     setError('');
@@ -79,7 +115,7 @@ export function GatewayCheckoutPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           purpose,
-          provider,
+          provider: chosenProvider,
           bookingId,
           extensionRequestId,
           vatTaxId,
@@ -168,8 +204,10 @@ export function GatewayCheckoutPanel({
             <button
               type="button"
               onClick={() => setProvider('vietqr')}
-              className={`flex flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition ${
-                provider === 'vietqr'
+              disabled={!isProviderAvailable('vietqr')}
+              data-testid="pay-provider-vietqr"
+              className={`flex flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                chosenProvider === 'vietqr'
                   ? 'border-[#164E3F] bg-[#E7F1EC] text-[#164E3F]'
                   : 'border-[#E5DFD3] bg-white text-[#17221E] hover:border-[#164E3F]/40'
               }`}
@@ -179,15 +217,23 @@ export function GatewayCheckoutPanel({
                 VietQR
               </span>
               <span className="text-[10px] text-[#53635D]">
-                {isVi ? 'Chuyển khoản QR 24/7' : 'Bank QR transfer'}
+                {isProviderAvailable('vietqr')
+                  ? isVi
+                    ? 'Chuyển khoản QR 24/7'
+                    : 'Bank QR transfer'
+                  : isVi
+                    ? 'Chưa bật trên nền tảng này'
+                    : 'Not enabled on this platform'}
               </span>
             </button>
 
             <button
               type="button"
               onClick={() => setProvider('stripe')}
-              className={`flex flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition ${
-                provider === 'stripe'
+              disabled={!isProviderAvailable('stripe')}
+              data-testid="pay-provider-stripe"
+              className={`flex flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                chosenProvider === 'stripe'
                   ? 'border-[#164E3F] bg-[#E7F1EC] text-[#164E3F]'
                   : 'border-[#E5DFD3] bg-white text-[#17221E] hover:border-[#164E3F]/40'
               }`}
@@ -197,7 +243,13 @@ export function GatewayCheckoutPanel({
                 Stripe
               </span>
               <span className="text-[10px] text-[#53635D]">
-                {isVi ? 'Visa, Mastercard, Apple Pay' : 'Card & Apple Pay'}
+                {isProviderAvailable('stripe')
+                  ? isVi
+                    ? 'Visa, Mastercard, Apple Pay'
+                    : 'Card & Apple Pay'
+                  : isVi
+                    ? 'Chưa bật trên nền tảng này'
+                    : 'Not enabled on this platform'}
               </span>
             </button>
           </div>
@@ -209,7 +261,7 @@ export function GatewayCheckoutPanel({
             className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#C25E28] px-4 py-2.5 text-xs font-bold text-white shadow hover:bg-[#ad5020] disabled:opacity-60"
           >
             {creating && <Loader2 className="h-4 w-4 animate-spin" />}
-            {provider === 'vietqr'
+            {chosenProvider === 'vietqr'
               ? isVi
                 ? `Tạo mã VietQR (${formatVndExact(amountVnd)})`
                 : `Generate VietQR (${formatMoney(amountVnd)})`

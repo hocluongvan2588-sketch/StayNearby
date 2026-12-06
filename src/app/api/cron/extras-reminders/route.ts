@@ -5,6 +5,7 @@ import { runJourneyNotifications } from '@/modules/journey-notifications';
 import { runServiceRequestReminders } from '@/modules/stay-extras';
 import { expireStaleStayExtensions } from '@/modules/stay-extensions';
 import { expireAbandonedBookingHolds } from '@/modules/bookings';
+import { downgradeExpiredMemberships } from '@/modules/membership-lifecycle';
 import { pruneRateLimitBuckets } from '@/lib/rate-limit-store';
 
 async function handleCron(req: Request) {
@@ -21,6 +22,10 @@ async function handleCron(req: Request) {
     // P9A: payment windows that lapsed release their room nights and close the
     // abandoned booking, so nothing is held beyond the checkout session.
     const lapsedBookings = await expireAbandonedBookingHolds();
+    // Memberships whose twelve months ran out: entitlement already stops at
+    // read time, this keeps the stored tier honest for every report that counts
+    // members. Earned reward credit is left alone.
+    const memberships = await downgradeExpiredMemberships();
     // P9B: old login/registration counters must not accumulate forever.
     const prunedRateLimits = await pruneRateLimitBuckets().catch(() => 0);
     // Retry queued notifications (journey + action) that failed at send time.
@@ -32,6 +37,7 @@ async function handleCron(req: Request) {
       journey,
       extensions,
       lapsedBookings,
+      memberships,
       prunedRateLimits,
       notifications,
     });
