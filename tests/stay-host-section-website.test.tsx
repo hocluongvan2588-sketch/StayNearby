@@ -17,6 +17,7 @@ vi.mock('@/components/AuthProvider', () => ({
 }));
 
 const BASE = {
+  stayId: '40000000-0000-4000-8000-000000000001',
   staySlug: 'canal-side-studio',
   stayTitle: 'Canal Side Studio',
   hostId: '30000000-0000-4000-8000-000000000001',

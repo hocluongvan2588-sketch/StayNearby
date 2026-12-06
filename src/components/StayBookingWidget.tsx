@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronUp, MessageCircle, X } from 'lucide-react';
 import { captureClientAttribution, trackClientEvent } from '@/lib/attribution';
+import { readAdTouch } from '@/lib/ad-attribution';
 import type { SessionUser } from '@/lib/auth/session';
 import { buildCheckoutHref } from '@/lib/checkout-selection';
 import { MONTHLY_TIER_NIGHTS, WEEKLY_TIER_NIGHTS } from '@/lib/business-rules';
@@ -74,10 +75,17 @@ export function StayBookingWidget({
 
   useEffect(() => {
     const attr = captureClientAttribution();
+    // Which sponsored card brought this guest here, when one did. Without that
+    // touch the view stays organic: a detail view inside a campaign window is
+    // not an advertising result on its own, and the API verifies the claim
+    // again before it stores it.
+    const adTouch = readAdTouch(stay.id);
     void trackClientEvent({
       eventName: 'stay_view',
       stayId: stay.id,
       landingPath: `/stays/${stay.slug}`,
+      placement: adTouch?.placement,
+      sponsorshipId: adTouch?.sponsorshipId,
       dedupeKey: `sv:${attr.sessionKey}:${stay.id}`,
     });
   }, [stay.id, stay.slug]);

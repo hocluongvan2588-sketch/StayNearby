@@ -14,6 +14,7 @@ import { SectionHeader } from '@/components/SectionHeader';
 import { HomeGuidesSection } from '@/components/HomeGuidesSection';
 import { Rail } from '@/components/Rail';
 import { StayRow } from '@/components/StayRow';
+import { AdvertisingSurface } from '@/components/AdvertisingSurface';
 
 export const dynamic = 'force-dynamic';
 
@@ -236,11 +237,15 @@ export default async function HomePage() {
           linkHref="/stays"
           linkLabel={isVi ? 'Xem tất cả chỗ ở' : 'Browse all stays'}
         />
-        <StayRow
-          stays={featuredStays}
-          savedIds={Array.from(savedIds)}
-          isAuthenticated={Boolean(user)}
-        />
+        {/* This is the home page advertising placement: the cards inside are
+            the ones a host paid to show here, so they report their exposure. */}
+        <AdvertisingSurface surface="homepage">
+          <StayRow
+            stays={featuredStays}
+            savedIds={Array.from(savedIds)}
+            isAuthenticated={Boolean(user)}
+          />
+        </AdvertisingSurface>
       </section>
 
       {/* Stays by style */}

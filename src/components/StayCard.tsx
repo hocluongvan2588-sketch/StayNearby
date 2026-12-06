@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
+import { useAdExposure } from './AdvertisingSurface';
 import {
   Armchair,
   Briefcase,
@@ -18,6 +19,8 @@ import { formatCardLocation } from '@/lib/card-location';
 import type { StayCardItem } from '@/modules/catalog';
 import { usePreferences } from './PreferencesProvider';
 import { useAuthedAction } from './AuthProvider';
+import { useAdvertisingSurface } from './AdvertisingSurface';
+import { trackAdClick } from '@/lib/ad-attribution';
 
 /**
  * Stayora stay card: what a remote worker needs to shortlist a place in one
@@ -112,6 +115,23 @@ export function StayCard({
   // clamp guards the rare same-instance prop swap instead of an effect.
   const [photoIdx, setPhotoIdx] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Advertising exposure. This card is a sold advertising slot only when the
+  // server put a campaign on it AND the surface rendering it is one of the
+  // placements on sale; anywhere else (a preview in the host console, a saved
+  // list, an unrail) it is just a card and reports nothing. Impressions are
+  // measured on the element the guest actually sees, never per API result.
+  const surface = useAdvertisingSurface();
+  const adSlot =
+    stay.sponsored && stay.sponsoredId && surface
+      ? { placement: surface, sponsorshipId: stay.sponsoredId }
+      : null;
+  const exposureRef = useAdExposure({ stayId: stay.id, slot: adSlot });
+
+  const reportAdClick = () => {
+    if (!adSlot) return;
+    void trackAdClick({ stayId: stay.id, ...adSlot });
+  };
   const photos = useMemo(() => {
     const seen = new Set<string>();
     const out: string[] = [];
@@ -261,10 +281,11 @@ export function StayCard({
   }
 
   return (
-    <article className="group @container flex flex-col">
+    <article ref={exposureRef} className="group @container flex flex-col">
       <div className="relative aspect-square overflow-hidden rounded-[1.25rem] bg-[#F2EDE3]">
         <Link
           href={`/stays/${stay.slug}`}
+          onClick={reportAdClick}
           className="relative block h-full w-full"
         >
           {/* Swipe strip (app-standard): native horizontal scroll-snap, so
@@ -391,6 +412,7 @@ export function StayCard({
 
       <Link
         href={`/stays/${stay.slug}`}
+        onClick={reportAdClick}
         className="mt-2.5 flex flex-1 flex-col gap-1"
       >
         {/* Row 1 — the host's own title, exactly one line, so a stray word no

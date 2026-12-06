@@ -129,8 +129,18 @@ export async function trackClientEvent(params: {
     | 'checkout_start'
     | 'place_detail_view'
     | 'place_map_click'
-    | 'place_website_click';
+    | 'place_website_click'
+    | 'ad_impression'
+    | 'ad_click'
+    | 'host_website_click';
   stayId?: string;
+  /**
+   * Advertising surface and campaign, when this event happened on a sold
+   * placement. Left empty for organic traffic — the difference between an
+   * advertising number and an organic one is exactly whether these are set.
+   */
+  placement?: string;
+  sponsorshipId?: string;
   contentId?: string;
   placeId?: string;
   destinationSlug?: string;
@@ -151,6 +161,8 @@ export async function trackClientEvent(params: {
     contentId: params.contentId ?? null,
     placeId: params.placeId ?? null,
     destinationSlug: params.destinationSlug ?? '',
+    placement: params.placement ?? '',
+    sponsorshipId: params.sponsorshipId ?? null,
     utmSource: ctx.utmSource,
     utmMedium: ctx.utmMedium,
     utmCampaign: ctx.utmCampaign,

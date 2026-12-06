@@ -46,6 +46,9 @@ export default async function StaysPage({
       filters={filters}
       savedIds={savedIds}
       isAuthenticated={Boolean(user)}
+      // This grid is the search advertising placement: the same surface the
+      // campaigns were sold on, so its sponsored cards report their exposure.
+      advertisingSurface="search"
     />
   );
 }

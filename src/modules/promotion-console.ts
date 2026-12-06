@@ -3,10 +3,11 @@
  *
  * One call feeds the four views (overview, create, active, history) so the
  * numbers on screen always come from the same read. Metrics are only what the
- * platform actually records: stay detail views and bookings inside a campaign
- * window. Ad impressions, click-through and clicks to the host's own website
- * are not recorded anywhere in this codebase, so they are reported as
- * unavailable instead of estimated.
+ * platform actually recorded: the advertising events the storefront sent for
+ * this campaign, detail views split into ad-driven and organic, and bookings
+ * inside the campaign window (which are never presented as caused by the ad).
+ * A campaign whose window closed before advertising measurement began reports
+ * those figures as unmeasured rather than as a zero nobody observed.
  *
  * The create screen also gets a snapshot of the guest surfaces: the real
  * listings each surface returns, in the real order, with the real result count
@@ -25,6 +26,13 @@ import {
   type CampaignMetrics,
   type PromotionOptions,
 } from '@/modules/sponsorships';
+import {
+  advertisingByPlacement,
+  REPORT_RANGES,
+  type PlacementAdvertising,
+  type ReportRange,
+} from '@/modules/ad-events';
+import { listOpenDeliveryAlerts, type DeliveryAlert } from '@/modules/promotion-integrity';
 
 /** What one guest surface really returns, plus the numbers it prints. */
 export interface SurfaceSnapshot {
@@ -58,6 +66,18 @@ export interface PromotionConsoleData extends PromotionOptions {
   todayIso: string;
   /** Metrics per campaign id, measured inside that campaign's own window. */
   metrics: Record<string, CampaignMetrics>;
+  /**
+   * Advertising totals per placement for each period the console offers,
+   * measured from the events really recorded for this host's campaigns. The
+   * period is chosen on the client, so every period arrives with the page.
+   */
+  advertising: Record<ReportRange, PlacementAdvertising[]>;
+  /**
+   * Campaigns of this host that are paid for and running but cannot currently
+   * be shown on the placement that was bought, with the observed cause. Empty
+   * means every running campaign is being delivered.
+   */
+  deliveryAlerts: DeliveryAlert[];
   /** Null unless the caller asked for preview data (the create screen). */
   preview: PromotionPreviewData | null;
 }
@@ -69,19 +89,31 @@ export async function getPromotionConsoleData(
   const options = await getPromotionOptions(hostId);
 
   const metrics: Record<string, CampaignMetrics> = {};
-  await Promise.all(
-    options.campaigns.map(async (campaign) => {
+  const advertising = {} as Record<ReportRange, PlacementAdvertising[]>;
+  const [deliveryAlerts] = await Promise.all([
+    listOpenDeliveryAlerts({ hostId }),
+    ...options.campaigns.map(async (campaign) => {
       metrics[campaign.id] = await campaignMetrics(campaign.id);
-    })
-  );
+    }),
+    ...REPORT_RANGES.map(async (range) => {
+      advertising[range] = await advertisingByPlacement({ range, hostId });
+    }),
+  ]);
 
   const todayIso = getTodayIsoVietnam();
 
   if (!opts.withPreview) {
-    return { ...options, metrics, todayIso, preview: null };
+    return { ...options, metrics, advertising, deliveryAlerts, todayIso, preview: null };
   }
 
-  return { ...options, metrics, todayIso, preview: await loadPreview(options.stays) };
+  return {
+    ...options,
+    metrics,
+    advertising,
+    deliveryAlerts,
+    todayIso,
+    preview: await loadPreview(options.stays),
+  };
 }
 
 function snapshot(list: StayCardItem[], checkIn: string, nights: number): SurfaceSnapshot {

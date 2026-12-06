@@ -209,28 +209,73 @@ describe('promotion placement — preview instead of description', () => {
   });
 });
 
-describe('promotion placement — no invented measurement', () => {
-  it('declares the metrics the platform does not record', () => {
+describe('promotion placement — measurement is real or it is absent', () => {
+  /**
+   * The platform now measures advertising, so the contract is no longer "no
+   * numbers exist" but the stronger one: every advertising number comes from an
+   * event the storefront really sent, for a campaign the server really served,
+   * from a surface that is really on sale — and a period that could not have
+   * been measured is reported as unmeasured instead of as a zero.
+   */
+  it('measures an impression only where a guest really saw the card', () => {
+    const surface = read('src/components/AdvertisingSurface.tsx');
+    // Viewport measurement, on the card element, never per API result set.
+    expect(surface).toContain('IntersectionObserver');
+    expect(surface).toContain('IMPRESSION_VISIBLE_RATIO');
+    expect(surface).toContain('IMPRESSION_DWELL_MS');
+    // Only a sold surface reports: no surface, no beacon.
+    expect(surface).toContain('AdvertisingSurfaceContext');
+    expect(surface).not.toMatch(/searchStays|api\/stays/);
+
+    const card = read('src/components/StayCard.tsx');
+    expect(card).toContain('useAdvertisingSurface');
+    expect(card).toContain('useAdExposure');
+    expect(card).toContain('trackAdClick');
+    // A card with no campaign on it is not an advertising slot.
+    expect(card).toContain('stay.sponsored && stay.sponsoredId && surface');
+
+    // The campaign id travels with the card the server served, so the browser
+    // reports a campaign the platform chose, not one it made up.
+    expect(read('src/modules/catalog.ts')).toContain('sponsored_id');
+  });
+
+  it('verifies the claim server-side and keeps internal traffic out', () => {
+    const adEvents = read('src/modules/ad-events.ts');
+    expect(adEvents).toContain('resolveAdvertisingClaim');
+    expect(adEvents).toContain("status IN ('active', 'ended')");
+    expect(adEvents).toContain('is_internal = FALSE');
+    // A claim that fails verification is stored as the organic event it is.
+    const route = read('src/app/api/track/route.ts');
+    expect(route).toContain('resolveAdvertisingClaim');
+    expect(route).toContain("adClaim?.placement ?? ''");
+    expect(route).toContain('adClaim?.sponsorshipId ?? null');
+    // The tracker never reports from the host console or the admin area.
+    expect(read('src/lib/attribution.ts')).toContain("pathname.startsWith('/host')");
+  });
+
+  it('reports an unmeasured window as unmeasured, and never attributes a booking', () => {
+    const adEvents = read('src/modules/ad-events.ts');
+    expect(adEvents).toContain('ADVERTISING_MEASUREMENT_SINCE');
+    expect(adEvents).toContain('measured');
+    expect(adEvents).toMatch(/impressions: measured \? impressions : null/);
+
+    const sponsorships = read('src/modules/sponsorships.ts');
+    expect(sponsorships).toContain('campaignAdvertising');
+    expect(sponsorships).toContain('organicStayViews');
+    // A booking inside the window stays a booking inside the window.
+    expect(sponsorships).toContain('it cannot prove the campaign caused it');
+    expect(sponsorships).not.toMatch(/attributedBookings|adBookings/);
+
     const copy = read('src/components/host/promotion/promotion-copy.ts');
-    expect(copy).toContain('UNMEASURED_METRICS');
     expect(copy).toContain('Lượt hiển thị quảng cáo');
     expect(copy).toContain('Tỷ lệ nhấp (CTR)');
-    expect(copy).toContain('Hệ thống chưa ghi nhận chỉ số này.');
+    expect(copy).toContain('Không có số liệu nào được ước lượng.');
+    expect(copy).toContain('không phải đơn do quảng cáo tạo ra');
+
     const overview = read('src/components/host/promotion/PromotionOverviewClient.tsx');
-    expect(overview).toContain('unmeasured-${metric.key}');
-    expect(overview).toContain('UNMEASURED_METRICS');
-    expect(overview).toContain('UNMEASURED_NOTE');
-    // Recorded measurements only: the numbers come from attribution events and
-    // bookings, and no impression or click-through figure is computed anywhere.
-    const sponsorshipsModule = read('src/modules/sponsorships.ts');
-    const promotionModule = read('src/modules/promotion-console.ts');
-    expect(sponsorshipsModule).toContain('attribution_events');
-    expect(sponsorshipsModule).toContain('stay_view');
-    for (const source of [sponsorshipsModule, promotionModule]) {
-      expect(source).not.toMatch(/impressions?\s*[:=]/i);
-      expect(source).not.toMatch(/\bctr\s*[:=]/i);
-      expect(source).not.toMatch(/websiteClicks\s*[:=]\s*\d/i);
-    }
+    expect(overview).toContain('Chưa ghi nhận');
+    expect(overview).toContain('Not recorded');
+    expect(overview).toContain('placement-breakdown');
   });
 
   it('keeps the honest sentences about ranking and the service itself', () => {

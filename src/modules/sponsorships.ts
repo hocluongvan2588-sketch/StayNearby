@@ -36,9 +36,10 @@
 import crypto from 'node:crypto';
 import type { SessionUser } from '@/lib/auth/session';
 import { isValidUuid } from '@/lib/dates';
-import { dbQuery } from '@/lib/db';
+import { dbQuery, dbTransaction } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { listingDeclarationsSatisfied } from '@/lib/listing-completeness';
+import { campaignAdvertising } from '@/modules/ad-events';
 import {
   getPlacementConfig,
   getPromotionConfig,
@@ -184,9 +185,18 @@ export interface PlacementAvailability {
   key: PlacementKey;
   sellable: boolean;
   /** Why the placement itself cannot be bought right now. */
-  reason: 'placement_closed' | 'slots_full' | 'concurrency_full' | null;
+  reason:
+    | 'placement_closed'
+    | 'slots_full'
+    | 'concurrency_full'
+    | 'host_limit_full'
+    | null;
   slots: number;
   running: number;
+  /** How many of those slots one host may hold, as the admin configured it. */
+  maxPerHost: number;
+  /** How many this host already holds here (running, scheduled or unpaid). */
+  hostRunning: number;
   cityScope: string[];
   packages: PromotionPackage[];
   rotation: 'daily' | 'hourly';
@@ -261,6 +271,37 @@ function toInfo(row: SponsorshipRow, now = new Date()): StaySponsorshipInfo {
 /** Campaigns that will count: running now or scheduled to start. */
 const LIVE_SQL = `sp.status = 'active' AND sp.ends_at > NOW()`;
 
+/**
+ * How long an unpaid order holds the advertising slot it asked for.
+ *
+ * An order waiting for payment is a claim on a slot. Without it, two hosts can
+ * each be told the last slot is theirs, both go on to pay, and the placement
+ * sells something it does not have. The hold is bounded because an abandoned
+ * order must not lock a slot away from everybody else: once it lapses the order
+ * stops counting, is cancelled, and the host can start it again in one click.
+ */
+export const PENDING_ORDER_HOLD_MINUTES = 60;
+
+/** Live campaigns plus the unpaid orders still inside their hold. */
+const OCCUPIES_SLOT_SQL = `((${LIVE_SQL})
+  OR (sp.status = 'pending_payment'
+      AND sp.created_at > NOW() - make_interval(mins => ${PENDING_ORDER_HOLD_MINUTES})))`;
+
+/** Cancels unpaid orders whose hold lapsed, releasing the slot they reserved. */
+async function releaseLapsedOrders(
+  tx: { query: (sql: string, params?: unknown[]) => Promise<unknown> },
+  placement?: string
+): Promise<void> {
+  await tx.query(
+    `UPDATE stay_sponsorships
+     SET status = 'cancelled', cancelled_at = NOW()
+     WHERE status = 'pending_payment'
+       AND created_at <= NOW() - make_interval(mins => $1)
+       AND ($2::text IS NULL OR placement = $2::text)`,
+    [PENDING_ORDER_HOLD_MINUTES, placement ?? null]
+  );
+}
+
 export async function listHostCampaigns(hostId: string): Promise<StaySponsorshipInfo[]> {
   const res = await dbQuery<SponsorshipRow>(
     `${CAMPAIGN_SELECT}
@@ -291,7 +332,7 @@ export interface PromotionOptions {
  * placements are on sale and have a free slot, and the host's own campaigns.
  */
 export async function getPromotionOptions(hostId: string): Promise<PromotionOptions> {
-  const [config, staysRes, counts, liveRows, campaigns] = await Promise.all([
+  const [config, staysRes, counts, liveRows, hostCounts, campaigns] = await Promise.all([
     getPromotionConfig(),
     dbQuery<{
       id: string;
@@ -319,10 +360,20 @@ export async function getPromotionOptions(hostId: string): Promise<PromotionOpti
               count(*) AS n,
               count(*) FILTER (WHERE sp.source = 'paid') AS paid
        FROM stay_sponsorships sp
-       WHERE ${LIVE_SQL}
+       WHERE ${OCCUPIES_SLOT_SQL}
        GROUP BY sp.placement`
     ),
     dbQuery<{ live: string | number }>(`SELECT count(*) AS live FROM stays WHERE status = 'live'`),
+    // What this host already holds per placement, so the limit is stated on the
+    // screen before the host picks a placement that is closed to them. Unpaid
+    // orders count: they are the same slot, waiting for the payment.
+    dbQuery<{ placement: string; n: string | number }>(
+      `SELECT sp.placement, count(*) AS n
+       FROM stay_sponsorships sp JOIN stays s ON s.id = sp.stay_id
+       WHERE s.host_id = $1 AND ${OCCUPIES_SLOT_SQL}
+       GROUP BY sp.placement`,
+      [hostId]
+    ),
     listHostCampaigns(hostId),
   ]);
 
@@ -333,13 +384,21 @@ export async function getPromotionOptions(hostId: string): Promise<PromotionOpti
   const runningByPlacement = new Map<string, number>();
   for (const row of counts.rows) runningByPlacement.set(String(row.placement), Number(row.n ?? 0));
 
+  const hostByPlacement = new Map<string, number>();
+  for (const row of hostCounts.rows) {
+    hostByPlacement.set(String(row.placement), Number(row.n ?? 0));
+  }
+
   const availability: PlacementAvailability[] = PLACEMENTS.map((definition) => {
     const placement = getPlacementConfig(config, definition.key);
     const running = runningByPlacement.get(definition.key) ?? 0;
     const slots = placement?.slots ?? 0;
+    const maxPerHost = placement?.maxPerHost ?? 0;
+    const hostRunning = hostByPlacement.get(definition.key) ?? 0;
     let reason: PlacementAvailability['reason'] = null;
     if (!config.enabled || !placement?.enabled) reason = 'placement_closed';
     else if (running >= slots) reason = 'slots_full';
+    else if (hostRunning >= maxPerHost) reason = 'host_limit_full';
     else if (paidRunning >= Math.min(config.maxConcurrentCampaigns, doctrineCeiling)) {
       reason = 'concurrency_full';
     }
@@ -349,6 +408,8 @@ export async function getPromotionOptions(hostId: string): Promise<PromotionOpti
       reason,
       slots,
       running,
+      maxPerHost,
+      hostRunning,
       cityScope: placement?.cityScope ?? [],
       packages: placement?.packages ?? [],
       rotation: placement?.rotation ?? 'daily',
@@ -378,6 +439,24 @@ export async function getPromotionOptions(hostId: string): Promise<PromotionOpti
   });
 
   return { config, placements: PLACEMENTS, availability, stays, campaigns, doctrineCeiling };
+}
+
+/**
+ * One lock per advertising placement, held for the transaction that decides
+ * whether a slot is still free.
+ *
+ * The capacity rules are counts, and a count cannot be made unique by an
+ * index: two hosts clicking "buy" at the same instant both read the same free
+ * slot and both insert. Taking this lock first makes the second of them wait,
+ * re-read the count after the first committed, and be refused. The unique
+ * pending-order index in migration 0038 covers the other race — the same host
+ * submitting one listing twice — at the storage level, so neither race depends
+ * on an application check alone.
+ */
+const PLACEMENT_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtext($1))`;
+
+function placementLockKey(placement: string): string {
+  return `stay_sponsorships:placement:${placement}`;
 }
 
 export interface CreateOrderInput {
@@ -474,81 +553,110 @@ export async function createSponsorshipOrder(
     );
   }
 
-  const overlapping = await dbQuery<{ id: string }>(
-    `SELECT sp.id FROM stay_sponsorships sp
-     WHERE sp.stay_id = $1 AND sp.placement = $2 AND ${LIVE_SQL}`,
-    [stayId, placement]
-  );
-  if (overlapping.rows[0]) {
-    throw new AppError('CONFLICT', 'This listing already has a campaign on this placement.');
-  }
+  const hostId = String(stay.host_id);
 
-  // A repeated click reuses the unpaid order instead of stacking new ones.
-  const pending = await dbQuery<SponsorshipRow>(
-    `${CAMPAIGN_SELECT}
-     WHERE sp.stay_id = $1 AND sp.placement = $2 AND sp.status = 'pending_payment'
-     ORDER BY sp.created_at DESC LIMIT 1`,
-    [stayId, placement]
-  );
-  if (pending.rows[0]) return toInfo(pending.rows[0]);
+  // Everything below is one decision about one shared resource, so it happens
+  // in one transaction behind the placement lock: read the counts, refuse or
+  // insert, commit. Nobody can slip a second campaign into the same slot while
+  // this is being decided.
+  const inserted = await dbTransaction(async (tx) => {
+    await tx.query(PLACEMENT_LOCK_SQL, [placementLockKey(placement)]);
+    // An order whose hold lapsed stops reserving its slot before anything here
+    // is counted, so an abandoned cart cannot lock a placement shut.
+    await releaseLapsedOrders(tx, placement);
 
-  const slotsRes = await dbQuery<{ placement: string; n: string | number }>(
-    `SELECT sp.placement, count(*) AS n FROM stay_sponsorships sp
-     WHERE ${LIVE_SQL} GROUP BY sp.placement`
-  );
-  const runningHere = Number(
-    slotsRes.rows.find((r) => String(r.placement) === placement)?.n ?? 0
-  );
-  if (runningHere >= placementConfig.slots) {
-    throw new AppError(
-      'CONFLICT',
-      'Every advertising slot on this placement is taken. Try another period start or placement.'
+    const overlapping = await tx.query<{ id: string }>(
+      `SELECT sp.id FROM stay_sponsorships sp
+       WHERE sp.stay_id = $1 AND sp.placement = $2 AND ${LIVE_SQL}`,
+      [stayId, placement]
     );
-  }
-  // The doctrine ceiling limits what is SOLD: a campaign the platform granted
-  // for free occupies a slot but no paid capacity.
-  const [paidRes, liveRes] = await Promise.all([
-    dbQuery<{ n: string | number }>(
+    if (overlapping.rows[0]) {
+      throw new AppError('CONFLICT', 'This listing already has a campaign on this placement.');
+    }
+
+    // A repeated click reuses the unpaid order instead of stacking new ones.
+    const pending = await tx.query<SponsorshipRow>(
+      `${CAMPAIGN_SELECT}
+       WHERE sp.stay_id = $1 AND sp.placement = $2 AND sp.status = 'pending_payment'
+       ORDER BY sp.created_at DESC LIMIT 1`,
+      [stayId, placement]
+    );
+    if (pending.rows[0]) return pending.rows[0];
+
+    // A slot held by an unpaid order is not free. Counting only running
+    // campaigns would sell the same slot twice, to two hosts who both pay.
+    const heldRes = await tx.query<{ n: string | number }>(
       `SELECT count(*) AS n FROM stay_sponsorships sp
-       WHERE sp.source = 'paid' AND ${LIVE_SQL}`
-    ),
-    dbQuery<{ live: string | number }>(
-      `SELECT count(*) AS live FROM stays WHERE status = 'live'`
-    ),
-  ]);
-  const paidRunning = Number(paidRes.rows[0]?.n ?? 0);
-  const liveStays = Number(liveRes.rows[0]?.live ?? 0);
-  const ceiling = Math.min(
-    config.maxConcurrentCampaigns,
-    Math.max(0, Math.floor(liveStays / PAID_SLOT_DENOMINATOR))
-  );
-  if (paidRunning >= ceiling) {
-    throw new AppError(
-      'CONFLICT',
-      'Paid placements are capped at one per four live listings. No slot is free right now.'
+       WHERE sp.placement = $1 AND ${OCCUPIES_SLOT_SQL}`,
+      [placement]
     );
-  }
+    if (Number(heldRes.rows[0]?.n ?? 0) >= placementConfig.slots) {
+      throw new AppError(
+        'CONFLICT',
+        'Every advertising slot on this placement is taken. Try another period start or placement.'
+      );
+    }
 
-  const id = crypto.randomUUID();
-  const inserted = await dbQuery<SponsorshipRow>(
-    `INSERT INTO stay_sponsorships
-       (id, stay_id, kind, status, source, placement, days, price_vnd, purchased_by,
-        scheduled_start, city_scope)
-     VALUES ($1, $2, 'featured', 'pending_payment', 'paid', $3, $4, $5, $6, $7, $8)
-     RETURNING id, stay_id, '' AS title_en, '' AS title_vi, '' AS slug, status, source,
-               placement, days, price_vnd, scheduled_start, starts_at, ends_at, created_at`,
-    [
-      id,
-      stayId,
-      placement,
-      pkg.days,
-      pkg.priceVnd,
-      user.id,
-      scheduledStart,
-      placementConfig.cityScope,
-    ]
-  );
-  const info = toInfo(inserted.rows[0]);
+    // One host may not hold the whole placement. The limit is the admin's to
+    // set per placement; an unpaid order counts, because it is the same slot
+    // waiting for its payment.
+    const hostRes = await tx.query<{ n: string | number }>(
+      `SELECT count(*) AS n FROM stay_sponsorships sp JOIN stays s ON s.id = sp.stay_id
+       WHERE s.host_id = $1 AND sp.placement = $2
+         AND (sp.status = 'pending_payment' OR (${LIVE_SQL}))`,
+      [hostId, placement]
+    );
+    if (Number(hostRes.rows[0]?.n ?? 0) >= placementConfig.maxPerHost) {
+      throw new AppError(
+        'CONFLICT',
+        `One host may hold at most ${placementConfig.maxPerHost} campaign(s) on this placement. Ask the platform if you need more.`
+      );
+    }
+
+    // The doctrine ceiling limits what is SOLD: a campaign the platform granted
+    // for free occupies a slot but no paid capacity.
+    const paidRes = await tx.query<{ n: string | number }>(
+      `SELECT count(*) AS n FROM stay_sponsorships sp
+       WHERE sp.source = 'paid' AND ${OCCUPIES_SLOT_SQL}`
+    );
+    const liveRes = await tx.query<{ live: string | number }>(
+      `SELECT count(*) AS live FROM stays WHERE status = 'live'`
+    );
+    const paidRunning = Number(paidRes.rows[0]?.n ?? 0);
+    const liveStays = Number(liveRes.rows[0]?.live ?? 0);
+    const ceiling = Math.min(
+      config.maxConcurrentCampaigns,
+      Math.max(0, Math.floor(liveStays / PAID_SLOT_DENOMINATOR))
+    );
+    if (paidRunning >= ceiling) {
+      throw new AppError(
+        'CONFLICT',
+        'Paid placements are capped at one per four live listings. No slot is free right now.'
+      );
+    }
+
+    const created = await tx.query<SponsorshipRow>(
+      `INSERT INTO stay_sponsorships
+         (id, stay_id, kind, status, source, placement, days, price_vnd, purchased_by,
+          scheduled_start, city_scope)
+       VALUES ($1, $2, 'featured', 'pending_payment', 'paid', $3, $4, $5, $6, $7, $8)
+       RETURNING id, stay_id, '' AS title_en, '' AS title_vi, '' AS slug, status, source,
+                 placement, days, price_vnd, scheduled_start, starts_at, ends_at, created_at`,
+      [
+        crypto.randomUUID(),
+        stayId,
+        placement,
+        pkg.days,
+        pkg.priceVnd,
+        user.id,
+        scheduledStart,
+        placementConfig.cityScope,
+      ]
+    );
+    return created.rows[0];
+  });
+  if (!inserted) throw new AppError('CONFLICT', 'This advertising slot is no longer free.');
+  const info = toInfo(inserted);
   const titled = await dbQuery<{ title_en: string; title_vi: string; slug: string }>(
     'SELECT title_en, title_vi, slug FROM stays WHERE id = $1',
     [stayId]
@@ -597,40 +705,50 @@ export async function grantSponsorship(
       'This placement is scoped to other cities, so the campaign would never show.'
     );
   }
-  const overlapping = await dbQuery<{ id: string }>(
-    `SELECT sp.id FROM stay_sponsorships sp
-     WHERE sp.stay_id = $1 AND sp.placement = $2 AND ${LIVE_SQL}`,
-    [stayId, placement]
-  );
-  if (overlapping.rows[0]) {
-    throw new AppError('CONFLICT', 'This listing already has a campaign on this placement.');
-  }
-  // A granted campaign takes a real advertising slot, so it may not push a
-  // paid one off the placement.
-  const slotsRes = await dbQuery<{ n: string | number }>(
-    `SELECT count(*) AS n FROM stay_sponsorships sp
-     WHERE sp.placement = $1 AND ${LIVE_SQL}`,
-    [placement]
-  );
-  if (Number(slotsRes.rows[0]?.n ?? 0) >= placementConfig.slots) {
-    throw new AppError(
-      'CONFLICT',
-      'Every advertising slot on this placement is taken. Cancel one or raise the slot count.'
+  // A grant takes a real slot, so it goes through the same locked gate as a
+  // sale: read the counts, refuse or insert, commit. An admin grant is the one
+  // path allowed to give a host more campaigns on a placement than a host may
+  // buy, and it says so in the audit trail rather than doing it silently.
+  const inserted = await dbTransaction(async (tx) => {
+    await tx.query(PLACEMENT_LOCK_SQL, [placementLockKey(placement)]);
+    await releaseLapsedOrders(tx, placement);
+
+    const overlapping = await tx.query<{ id: string }>(
+      `SELECT sp.id FROM stay_sponsorships sp
+       WHERE sp.stay_id = $1 AND sp.placement = $2 AND ${LIVE_SQL}`,
+      [stayId, placement]
     );
-  }
-  const id = crypto.randomUUID();
-  const inserted = await dbQuery<SponsorshipRow>(
-    `INSERT INTO stay_sponsorships
-       (id, stay_id, kind, status, source, placement, days, price_vnd, purchased_by, granted_by,
-        scheduled_start, starts_at, ends_at)
-     VALUES ($1, $2, 'featured', 'active', 'granted', $3, $4, 0, $5, $5, $6,
-             GREATEST(NOW(), COALESCE($6::date::timestamptz, NOW())),
-             GREATEST(NOW(), COALESCE($6::date::timestamptz, NOW())) + make_interval(days => $4))
-     RETURNING id, stay_id, '' AS title_en, '' AS title_vi, '' AS slug, status, source,
-               placement, days, price_vnd, scheduled_start, starts_at, ends_at, created_at`,
-    [id, stayId, placement, pkg.days, admin.id, scheduledStart]
-  );
-  const info = toInfo(inserted.rows[0]);
+    if (overlapping.rows[0]) {
+      throw new AppError('CONFLICT', 'This listing already has a campaign on this placement.');
+    }
+    // A granted campaign takes a real advertising slot, so it may not push a
+    // paid one — or a host's unpaid order — off the placement.
+    const slotsRes = await tx.query<{ n: string | number }>(
+      `SELECT count(*) AS n FROM stay_sponsorships sp
+       WHERE sp.placement = $1 AND ${OCCUPIES_SLOT_SQL}`,
+      [placement]
+    );
+    if (Number(slotsRes.rows[0]?.n ?? 0) >= placementConfig.slots) {
+      throw new AppError(
+        'CONFLICT',
+        'Every advertising slot on this placement is taken. Cancel one or raise the slot count.'
+      );
+    }
+    const created = await tx.query<SponsorshipRow>(
+      `INSERT INTO stay_sponsorships
+         (id, stay_id, kind, status, source, placement, days, price_vnd, purchased_by, granted_by,
+          scheduled_start, starts_at, ends_at)
+       VALUES ($1, $2, 'featured', 'active', 'granted', $3, $4, 0, $5, $5, $6,
+               GREATEST(NOW(), COALESCE($6::date::timestamptz, NOW())),
+               GREATEST(NOW(), COALESCE($6::date::timestamptz, NOW())) + make_interval(days => $4))
+       RETURNING id, stay_id, '' AS title_en, '' AS title_vi, '' AS slug, status, source,
+                 placement, days, price_vnd, scheduled_start, starts_at, ends_at, created_at`,
+      [crypto.randomUUID(), stayId, placement, pkg.days, admin.id, scheduledStart]
+    );
+    return created.rows[0];
+  });
+  if (!inserted) throw new AppError('CONFLICT', 'This advertising slot is no longer free.');
+  const info = toInfo(inserted);
   const titled = await dbQuery<{ title_en: string; title_vi: string; slug: string }>(
     'SELECT title_en, title_vi, slug FROM stays WHERE id = $1',
     [stayId]
@@ -669,13 +787,47 @@ export interface CampaignMetrics {
   /** Bookings created for the stay while the campaign ran. Not attributed: */
   /** the platform records the booking, it cannot prove the campaign caused it. */
   bookings: number;
+  /**
+   * Advertising effect, measured from the events the storefront really sent.
+   * Null (never zero) for a campaign whose window closed before advertising
+   * measurement existed — that period was not observed, so it is reported as
+   * unmeasured instead of as a result.
+   */
+  impressions: number | null;
+  adClicks: number | null;
+  /** Clicks through to the host's own website from an ad-driven visit. */
+  websiteClicks: number | null;
+  /** Detail views reached by clicking this campaign's card. */
+  attributedStayViews: number | null;
+  /** Detail views of the same listing in the same window with no ad behind them. */
+  organicStayViews: number;
+  /** Clicks ÷ impressions in percent; null when nothing was seen or measured. */
+  ctrPct: number | null;
+  /** False when the window predates advertising measurement. */
+  measured: boolean;
 }
 
+const UNMEASURED_CAMPAIGN: CampaignMetrics = {
+  stayViews: 0,
+  bookings: 0,
+  impressions: null,
+  adClicks: null,
+  websiteClicks: null,
+  attributedStayViews: null,
+  organicStayViews: 0,
+  ctrPct: null,
+  measured: false,
+};
+
 /**
- * Campaign effect, measured only from events the platform already records
- * inside the campaign window. Ad impressions, click-through and clicks to the
- * host's own website are NOT recorded anywhere in this codebase, so they are
- * not reported here rather than estimated.
+ * Campaign effect, measured only from events the platform actually recorded
+ * inside the campaign window, and split into what the advertisement did and
+ * what the listing would have had anyway.
+ *
+ * A booking inside the window is still reported as a booking inside the window:
+ * nothing here calls it an advertising result, because the platform cannot prove
+ * the campaign caused it. Only a detail view the guest reached by clicking the
+ * sponsored card carries the campaign's id, and only that counts as attributed.
  */
 export async function campaignMetrics(sponsorshipId: string): Promise<CampaignMetrics> {
   const res = await dbQuery<{ stay_id: string; starts_at: string; ends_at: string | null }>(
@@ -683,11 +835,11 @@ export async function campaignMetrics(sponsorshipId: string): Promise<CampaignMe
     [sponsorshipId]
   );
   const row = res.rows[0];
-  if (!row || !row.starts_at) return { stayViews: 0, bookings: 0 };
-  const [views, bookings] = await Promise.all([
+  if (!row || !row.starts_at) return UNMEASURED_CAMPAIGN;
+  const [views, bookings, advertising] = await Promise.all([
     dbQuery<{ n: string | number }>(
       `SELECT count(*) AS n FROM attribution_events
-       WHERE event_name = 'stay_view' AND stay_id = $1
+       WHERE event_name = 'stay_view' AND stay_id = $1 AND is_internal = FALSE
          AND created_at >= $2 AND created_at <= COALESCE($3, NOW())`,
       [row.stay_id, row.starts_at, row.ends_at]
     ),
@@ -696,10 +848,23 @@ export async function campaignMetrics(sponsorshipId: string): Promise<CampaignMe
        WHERE stay_id = $1 AND created_at >= $2 AND created_at <= COALESCE($3, NOW())`,
       [row.stay_id, row.starts_at, row.ends_at]
     ),
+    campaignAdvertising({
+      sponsorshipId,
+      stayId: row.stay_id,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+    }),
   ]);
   return {
     stayViews: Number(views.rows[0]?.n ?? 0),
     bookings: Number(bookings.rows[0]?.n ?? 0),
+    impressions: advertising.impressions,
+    adClicks: advertising.adClicks,
+    websiteClicks: advertising.websiteClicks,
+    attributedStayViews: advertising.attributedStayViews,
+    organicStayViews: advertising.organicStayViews,
+    ctrPct: advertising.ctrPct,
+    measured: advertising.measured,
   };
 }
 

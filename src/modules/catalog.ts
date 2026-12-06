@@ -159,6 +159,12 @@ export interface StayCardItem {
    * campaigns on one placement. Null when the stay is not promoted here.
    */
   sponsoredRotation?: string | null;
+  /**
+   * The campaign being shown, when this card is an advertising slot on the
+   * surface being rendered. Advertising events report it so a host's numbers
+   * are attributed to a real campaign; null for organic cards.
+   */
+  sponsoredId?: string | null;
 }
 
 export interface DestinationSummary {
@@ -548,6 +554,7 @@ function mapStayRowToCard(
     featuredRank: toNum(row.featured_rank, 100),
     sponsored: Boolean(row.sponsored_rotation ?? row.sponsored_active),
     sponsoredRotation: row.sponsored_rotation ? String(row.sponsored_rotation) : null,
+    sponsoredId: row.sponsored_id ? String(row.sponsored_id) : null,
   };
 }
 
@@ -699,17 +706,8 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
   const [res, feeConfig] = await Promise.all([
     dbQuery(
       `SELECT s.*,
-              (
-                SELECT md5(ss.id::text || $2)
-                FROM stay_sponsorships ss
-                WHERE ss.stay_id = s.id
-                  AND ss.status = 'active'
-                  AND ss.starts_at <= NOW() AND ss.ends_at > NOW()
-                  AND ss.placement = $1
-                  AND (cardinality(ss.city_scope) = 0 OR d.slug = ANY(ss.city_scope))
-                ORDER BY md5(ss.id::text || $2) ASC
-                LIMIT 1
-              ) AS sponsored_rotation,
+              ad.rotation_key AS sponsored_rotation,
+              ad.sponsorship_id AS sponsored_id,
               d.slug AS destination_slug, d.name_en AS destination_name_en, d.name_vi AS destination_name_vi,
               p.room_id AS default_room_id, p.beds_count, p.max_guests, p.units_total,
               p.room_bedrooms, p.room_bathrooms, p.room_area_sqm, p.ical_sync_status,
@@ -719,6 +717,22 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
               rv.avg_rating AS guest_reviews_avg, rv.review_count AS guest_reviews_count
        FROM stays s
        JOIN destinations d ON d.id = s.destination_id
+       -- The advertising slot of this surface, if this listing holds one right
+       -- now: same rule as before (active, inside its window, this placement,
+       -- city scope), and the rotation key still decides the order between
+       -- concurrent campaigns. The campaign id travels with it so an impression
+       -- or a click can be attributed to the campaign that was really shown.
+       LEFT JOIN LATERAL (
+         SELECT ss.id AS sponsorship_id, md5(ss.id::text || $2) AS rotation_key
+         FROM stay_sponsorships ss
+         WHERE ss.stay_id = s.id
+           AND ss.status = 'active'
+           AND ss.starts_at <= NOW() AND ss.ends_at > NOW()
+           AND ss.placement = $1
+           AND (cardinality(ss.city_scope) = 0 OR d.slug = ANY(ss.city_scope))
+         ORDER BY md5(ss.id::text || $2) ASC
+         LIMIT 1
+       ) ad ON TRUE
        -- The package picks the room, never the other way round: stay_packages.room_id
        -- is NOT NULL, so a card can no longer show the cheapest package next to a
        -- different room's capacity and floor area.

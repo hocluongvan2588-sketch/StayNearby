@@ -259,6 +259,8 @@ export default async function DestinationDetailPage({ params, searchParams }: Pa
             isAuthenticated={Boolean(user)}
             basePath={`/destinations/${dest.slug}`}
             embedded
+            // The destination advertising placement, sold per city.
+            advertisingSurface="destination"
           />
         </section>
       )}

@@ -25,6 +25,9 @@ import type {
   PromotionConsoleData,
   PromotionPreviewData,
 } from '@/modules/promotion-console';
+import type { CampaignMetrics } from '@/modules/sponsorships';
+import type { PlacementAdvertising, ReportRange } from '@/modules/ad-events';
+import type { DeliveryAlert } from '@/modules/promotion-integrity';
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: unknown; children: React.ReactNode }) => (
@@ -79,6 +82,7 @@ const CONFIG = {
       key: 'homepage' as const,
       enabled: true,
       slots: 2,
+      maxPerHost: 1,
       rotation: 'daily' as const,
       cityScope: [] as string[],
       packages: [
@@ -90,6 +94,7 @@ const CONFIG = {
       key: 'search' as const,
       enabled: true,
       slots: 2,
+      maxPerHost: 1,
       rotation: 'daily' as const,
       cityScope: ['da-nang'] as string[],
       packages: [{ days: 14, priceVnd: 2_800_000 }],
@@ -98,6 +103,7 @@ const CONFIG = {
       key: 'destination' as const,
       enabled: true,
       slots: 0,
+      maxPerHost: 1,
       rotation: 'daily' as const,
       cityScope: [] as string[],
       packages: [{ days: 30, priceVnd: 5_000_000 }],
@@ -232,6 +238,50 @@ function previewData(overrides: Partial<PromotionPreviewData> = {}): PromotionPr
   };
 }
 
+/** A measured campaign, with the advertising numbers the tracker recorded. */
+function metrics(overrides: Partial<CampaignMetrics> = {}): CampaignMetrics {
+  return {
+    stayViews: 0,
+    bookings: 0,
+    impressions: 0,
+    adClicks: 0,
+    websiteClicks: 0,
+    attributedStayViews: 0,
+    organicStayViews: 0,
+    ctrPct: null,
+    measured: true,
+    ...overrides,
+  };
+}
+
+/** Advertising totals per placement, as the server reports them for a period. */
+function advertising(
+  overrides: Partial<Record<'homepage' | 'search' | 'destination', Partial<PlacementAdvertising>>> = {}
+): Record<ReportRange, PlacementAdvertising[]> {
+  const row = (
+    placement: 'homepage' | 'search' | 'destination',
+    patch: Partial<PlacementAdvertising> = {}
+  ): PlacementAdvertising => ({
+    placement,
+    impressions: 0,
+    adClicks: 0,
+    websiteClicks: 0,
+    attributedStayViews: 0,
+    ctrPct: null,
+    measuredFromIso: new Date().toISOString(),
+    fullyMeasured: true,
+    campaigns: 0,
+    spendVnd: 0,
+    ...patch,
+  });
+  const build = (): PlacementAdvertising[] => [
+    row('homepage', overrides.homepage),
+    row('search', overrides.search),
+    row('destination', overrides.destination),
+  ];
+  return { '7d': build(), '30d': build(), '90d': build(), all: build() };
+}
+
 function consoleData(overrides: Partial<PromotionConsoleData> = {}): PromotionConsoleData {
   return {
     config: CONFIG,
@@ -242,6 +292,8 @@ function consoleData(overrides: Partial<PromotionConsoleData> = {}): PromotionCo
       reason: p.slots > 0 ? null : ('slots_full' as const),
       slots: p.slots,
       running: 0,
+      maxPerHost: p.maxPerHost,
+      hostRunning: 0,
       cityScope: p.cityScope,
       packages: p.packages,
       rotation: p.rotation,
@@ -251,6 +303,8 @@ function consoleData(overrides: Partial<PromotionConsoleData> = {}): PromotionCo
     doctrineCeiling: 2,
     todayIso: new Date().toISOString().slice(0, 10),
     metrics: {},
+    advertising: advertising(),
+    deliveryAlerts: [],
     preview: previewData(),
     ...overrides,
   } as PromotionConsoleData;
@@ -593,23 +647,94 @@ describe('create flow layout', () => {
 });
 
 describe('overview view', () => {
-  it('shows only recorded measurements and declares the rest', () => {
+  it('reports the advertising it really measured, per placement and period', () => {
     const { getByTestId, container } = render(
       <PromotionOverviewClient
         data={consoleData({
           campaigns: [campaign()],
-          metrics: { 'cccccccc-3333-4333-8333-cccccccccccc': { stayViews: 12, bookings: 2 } },
+          metrics: {
+            'cccccccc-3333-4333-8333-cccccccccccc': metrics({
+              stayViews: 12,
+              bookings: 2,
+              organicStayViews: 9,
+              attributedStayViews: 3,
+            }),
+          },
+          advertising: advertising({
+            homepage: {
+              impressions: 400,
+              adClicks: 12,
+              ctrPct: 3,
+              websiteClicks: 4,
+              attributedStayViews: 3,
+              campaigns: 1,
+              spendVnd: 1_400_000,
+            },
+          }),
         })}
       />
     );
     expect(container.textContent).toContain('Quảng bá chỗ ở');
-    expect(getByTestId('promotion-kpis').textContent).toContain('12');
-    expect(getByTestId('promotion-kpis').textContent).toContain('Lượt xem trang chi tiết');
-    expect(getByTestId('unmeasured-impressions').textContent).toBe('Chưa ghi nhận');
-    expect(getByTestId('unmeasured-ctr').textContent).toBe('Chưa ghi nhận');
-    expect(getByTestId('unmeasured-websiteClicks').textContent).toBe('Chưa ghi nhận');
-    expect(container.textContent).toContain('Không có số liệu nào được ước lượng.');
+    const kpis = getByTestId('promotion-kpis');
+    expect(kpis.textContent).toContain('400');
+    expect(kpis.textContent).toContain('12');
+    expect(kpis.textContent).toContain('Tỷ lệ nhấp 3%');
+    expect(kpis.textContent).toContain('Lượt xem trang chi tiết');
+    // The impression rule is stated next to the number it explains.
+    expect(kpis.textContent).toContain('thực sự hiện ra trên màn hình của khách');
+    // A booking in the window is still not called an advertising result.
+    expect(kpis.textContent).toContain('không phải đơn do quảng cáo tạo ra');
+    // Internal traffic, the host's own preview included, is declared out.
+    expect(getByTestId('measurement-basis').textContent).toContain('bản xem trước');
+    // Per-placement numbers, and the organic pair that keeps them honest.
+    expect(getByTestId('placement-row-homepage').textContent).toContain('400');
+    expect(getByTestId('placement-row-search').textContent).toContain('0');
     expect(getByTestId('promotion-active-summary').textContent).toContain('Chỗ ở thử nghiệm');
+  });
+
+  it('says a period it could not measure instead of printing zero', () => {
+    // A period that reaches back before measurement began: the counts cover
+    // the measured part only, and the screen says where they start.
+    const partial = advertising();
+    for (const range of Object.keys(partial) as ReportRange[]) {
+      partial[range] = partial[range].map((row) => ({
+        ...row,
+        fullyMeasured: false,
+        measuredFromIso: '2026-12-06T00:00:00.000Z',
+      }));
+    }
+    const { getByTestId, queryByTestId, container } = render(
+      <PromotionOverviewClient
+        data={consoleData({
+          campaigns: [campaign()],
+          metrics: {
+            'cccccccc-3333-4333-8333-cccccccccccc': metrics({
+              stayViews: 12,
+              bookings: 2,
+              impressions: null,
+              adClicks: null,
+              websiteClicks: null,
+              attributedStayViews: null,
+              ctrPct: null,
+              measured: false,
+            }),
+          },
+          advertising: partial,
+        })}
+      />
+    );
+    // The totals are still real counts; what changes is that the period is
+    // declared partial instead of reading as a quiet one.
+    expect(getByTestId('metric-impressions').textContent).toContain('0');
+    expect(getByTestId('measurement-partial').textContent).toContain(
+      'trước thời điểm hệ thống đo quảng cáo'
+    );
+    // CTR with no impression behind it is not a percentage anybody measured.
+    expect(getByTestId('metric-clicks').textContent).toContain(
+      'Chưa có lượt hiển thị nào được ghi nhận'
+    );
+    expect(queryByTestId('measurement-partial')).toBeTruthy();
+    expect(container.textContent).not.toContain('undefined');
   });
 
   it('filters campaigns by the chosen period', () => {
@@ -626,8 +751,8 @@ describe('overview view', () => {
         data={consoleData({
           campaigns: [campaign(), old],
           metrics: {
-            'cccccccc-3333-4333-8333-cccccccccccc': { stayViews: 12, bookings: 2 },
-            'old-1': { stayViews: 100, bookings: 9 },
+            'cccccccc-3333-4333-8333-cccccccccccc': metrics({ stayViews: 12, bookings: 2 }),
+            'old-1': metrics({ stayViews: 100, bookings: 9, measured: false, impressions: null }),
           },
         })}
       />
@@ -644,6 +769,44 @@ describe('overview view', () => {
     expect(getByTestId('promotion-active-summary').textContent).toContain(
       'Bạn chưa có chiến dịch nào đang chạy.'
     );
+  });
+
+  it('tells the host a campaign cannot be delivered, and that nothing changed by itself', () => {
+    const alert: DeliveryAlert = {
+      id: 'alert-1',
+      sponsorshipId: 'cccccccc-3333-4333-8333-cccccccccccc',
+      cause: 'host_stopped_showing',
+      detailEn: 'Listing status "paused".',
+      detailVi: 'Trạng thái chỗ ở "paused".',
+      stayStatus: 'paused',
+      placement: 'search',
+      rooms: 1,
+      listedPackages: 2,
+      occurrences: 3,
+      firstSeenAt: '2026-12-01T02:40:00.000Z',
+      lastSeenAt: '2026-12-03T02:40:00.000Z',
+      hostNotifiedAt: '2026-12-01T02:41:00.000Z',
+      adminNotifiedAt: '2026-12-01T02:41:00.000Z',
+    };
+    const { getByTestId } = render(
+      <PromotionOverviewClient data={consoleData({ deliveryAlerts: [alert] })} />
+    );
+    const panel = getByTestId('delivery-alerts');
+    expect(panel.textContent).toContain('đang không hiển thị');
+    // The cause is said in the host's own words, with the fact observed.
+    expect(getByTestId('delivery-alert-host_stopped_showing').textContent).toContain(
+      'không còn được đăng'
+    );
+    expect(panel.textContent).toContain('paused');
+    expect(panel.textContent).toContain('Ghi nhận 3 lần');
+    // The part a host worries about most: the platform did not act on its own.
+    expect(panel.textContent).toContain('không tự động tạm dừng');
+    expect(panel.textContent).toContain('không tự hoàn tiền');
+
+    // No alert, no panel: a host who is being delivered to sees nothing alarming.
+    cleanup();
+    const quiet = render(<PromotionOverviewClient data={consoleData()} />);
+    expect(quiet.queryByTestId('delivery-alerts')).toBeNull();
   });
 });
 
@@ -664,8 +827,17 @@ describe('campaign management views', () => {
         data={consoleData({
           campaigns: [campaign(), scheduled],
           metrics: {
-            'cccccccc-3333-4333-8333-cccccccccccc': { stayViews: 12, bookings: 2 },
-            'sched-1': { stayViews: 0, bookings: 0 },
+            'cccccccc-3333-4333-8333-cccccccccccc': metrics({
+              stayViews: 12,
+              bookings: 2,
+              impressions: 400,
+              adClicks: 12,
+              ctrPct: 3,
+              websiteClicks: 4,
+              attributedStayViews: 3,
+              organicStayViews: 9,
+            }),
+            'sched-1': metrics({}),
           },
         })}
         mode="active"
@@ -679,6 +851,14 @@ describe('campaign management views', () => {
     expect(table.textContent).toContain('Đã lên lịch');
     expect(table.textContent).toContain(formatMoneyFromVnd(2_800_000, 'VND'));
     expect(table.textContent).toContain('12');
+    // The measured effect of the running campaign, column by column.
+    expect(table.textContent).toContain('400');
+    expect(table.textContent).toContain('3%');
+    expect(table.textContent).toContain('Hiển thị');
+    expect(table.textContent).toContain('Xem tự nhiên');
+    // A campaign that has not started has no measurement yet, and says so.
+    expect(container.textContent).toContain('Chưa ghi nhận');
+    expect(container.textContent).toContain('thẻ tài trợ thực sự hiện ra');
   });
 
   it('lists ended and cancelled campaigns in the history view', () => {
