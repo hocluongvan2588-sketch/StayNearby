@@ -25,6 +25,7 @@ export function StayHostSection({
   hostBio,
   hostAvatarUrl,
   hostVerified,
+  hostWebsiteUrl,
   user,
   locale,
 }: {
@@ -36,6 +37,8 @@ export function StayHostSection({
   hostBio: string;
   hostAvatarUrl: string;
   hostVerified: boolean;
+  /** The host's own website, published for guest cross-checking. */
+  hostWebsiteUrl?: string;
   user: SessionUser | null;
   locale: Locale;
 }) {
@@ -153,6 +156,28 @@ export function StayHostSection({
                 {hostBio}
               </p>
             )}
+
+            {/* Transparency link (owner decision 2026-12): the host's own
+                website, so a guest weighing a weekly or monthly commitment can
+                cross-check the host before booking. Plain link plus one line
+                of disclosure — no badge, no icon, and never on the checkout. */}
+            {hostWebsiteUrl ? (
+              <div className="pt-3" data-testid="host-website-link">
+                <a
+                  href={hostWebsiteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[14px] font-semibold text-[#164E3F] underline underline-offset-4 hover:no-underline"
+                >
+                  {isVi ? 'Website riêng của chủ nhà' : "Host's own website"}
+                </a>
+                <p className="mt-1 text-[12px] text-[#53635D]">
+                  {isVi
+                    ? 'Stayora không vận hành trang này.'
+                    : 'Stayora does not operate this site.'}
+                </p>
+              </div>
+            ) : null}
           </div>
         </div>
 

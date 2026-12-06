@@ -139,6 +139,18 @@ export const listingPatchSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD')
     .optional(),
   speedtestProofUrl: z.string().max(500).nullable().optional(),
+  // The host's own website, published on the listing for guest cross-checking
+  // (transparency link, owner decision 2026-12). Empty string clears; only
+  // http(s) URLs are accepted at the edge.
+  hostWebsiteUrl: z
+    .string()
+    .max(300)
+    .refine(
+      (v) => v.trim() === '' || /^https?:\/\/[^\s]+$/i.test(v.trim()),
+      'Expected an http(s) URL'
+    )
+    .nullable()
+    .optional(),
   isEntirePlace: z.boolean().optional(),
   bedrooms: z.number().int().min(1).max(30).nullable().optional(),
   bathrooms: z.number().int().min(1).max(30).nullable().optional(),

@@ -331,6 +331,7 @@ export default async function StayDetailPage({
               hostBio={hostBio}
               hostAvatarUrl={stay.hostAvatarUrl}
               hostVerified={stay.hostVerified}
+              hostWebsiteUrl={stay.hostWebsiteUrl}
               user={user}
               locale={prefs.locale}
             />

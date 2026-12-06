@@ -296,6 +296,7 @@ export async function getHostConsoleData(user: SessionUser) {
         isWifiVerified: Boolean(s.is_wifi_verified),
         isWorkReady: Boolean(s.is_work_ready),
         speedtestProofUrl: s.speedtest_proof_url ? String(s.speedtest_proof_url) : '',
+        hostWebsiteUrl: s.host_website_url ? String(s.host_website_url) : '',
         workspaceVideoUrl: s.workspace_video_url ? String(s.workspace_video_url) : '',
         workspaceSummaryEn: String(s.workspace_summary_en),
         workspaceSummaryVi: String(s.workspace_summary_vi),
@@ -897,6 +898,10 @@ export interface UpdateHostStayFullInput {
   wifiTestedAt?: string;
   /** Optional speed-test result link / image URL. Empty string clears. */
   speedtestProofUrl?: string | null;
+  /** The host's own website, published on the listing so guests can
+   *  cross-check before booking (transparency link). Empty string clears,
+   *  undefined keeps. Applied directly — never revision-staged. */
+  hostWebsiteUrl?: string | null;
   isEntirePlace?: boolean;
   bedrooms?: number | null;
   bathrooms?: number | null;
@@ -1416,6 +1421,26 @@ export async function updateHostStayConfiguration(
         JSON.stringify(serializeLivingCosts(nextLivingCosts)),
       ]
     );
+
+    // Transparency link (owner decision 2026-12): the host's own website,
+    // published on the listing so guests can cross-check the host before a
+    // weekly or monthly commitment. Kept out of the wide SET statement above
+    // so its sixty-parameter map stays untouched, and applied directly —
+    // it is contact truth, not price or policy, so it never stages as a
+    // revision even on a live listing.
+    if (input.hostWebsiteUrl !== undefined) {
+      const nextWebsite = input.hostWebsiteUrl?.trim() || null;
+      const currentWebsite =
+        current.host_website_url === null || current.host_website_url === undefined
+          ? null
+          : String(current.host_website_url);
+      if (nextWebsite !== currentWebsite) {
+        await tx.query('UPDATE stays SET host_website_url = $2 WHERE id = $1', [
+          stayId,
+          nextWebsite,
+        ]);
+      }
+    }
 
     // Append-only Wi-Fi history for manual declarations (Phase A). Platform
     // measurements (Phase B) append with source = 'platform_measured'.
@@ -2133,6 +2158,10 @@ export const DUPLICATE_STAY_COLUMNS = [
   'has_call_booth', 'kitchen_type', 'laundry_type', 'pet_friendly',
   'wheelchair_friendly', 'map_x', 'map_y', 'hero_image', 'gallery_images',
   'amenities', 'nearby_coworking', 'host_whatsapp', 'has_workspace',
+  // The host's own website is host-level public channel info (same host),
+  // like host_whatsapp and host_bio_*: a duplicate inherits it, saving the
+  // host retyping what is true of them, not of the unit.
+  'host_website_url',
   'house_rules', 'checkin_from', 'checkout_before', 'default_min_nights',
   'is_entire_place', 'bedrooms', 'bathrooms', 'area_sqm', 'shared_area_sqm',
   'host_bio_en', 'host_bio_vi', 'host_avatar_url', 'host_verified',

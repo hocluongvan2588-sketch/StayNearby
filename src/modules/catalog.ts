@@ -296,6 +296,9 @@ export interface StayDetail extends StayCardItem {
   hostBioEn: string;
   hostBioVi: string;
   hostAvatarUrl: string;
+  /** The host's own website, published for guest cross-checking; '' when the
+   *  host keeps it private. */
+  hostWebsiteUrl: string;
   hostVerified: boolean;
   descriptionEn: string;
   descriptionVi: string;
@@ -1425,6 +1428,7 @@ export async function getStayDetailBySlug(slug: string): Promise<StayDetail | nu
     hostBioEn: String(row.host_bio_en || row.user_bio_en || ''),
     hostBioVi: String(row.host_bio_vi || row.user_bio_vi || ''),
     hostAvatarUrl: String(row.host_avatar_url || row.user_avatar_url || ''),
+    hostWebsiteUrl: String(row.host_website_url || ''),
     hostVerified: Boolean(row.host_verified) || Boolean(row.user_identity_verified),
     descriptionEn: String(row.description_en),
     descriptionVi: String(row.description_vi),

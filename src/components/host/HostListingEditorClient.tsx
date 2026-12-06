@@ -158,6 +158,8 @@ export function HostListingEditorClient({
     stay.checkinInstructionsVi
   );
   const [googleMapsUrl, setGoogleMapsUrl] = useState(stay.googleMapsUrl ?? '');
+  // Transparency link: the host's own website, published on the listing.
+  const [hostWebsiteUrl, setHostWebsiteUrl] = useState(stay.hostWebsiteUrl ?? '');
 
   // 6. Rooms & Pricing
   const [rooms, setRooms] = useState<HostStayRoomItem[]>(stay.rooms);
@@ -286,6 +288,7 @@ export function HostListingEditorClient({
           neighborhoodVi,
           exactAddress,
           googleMapsUrl,
+          hostWebsiteUrl,
           checkinInstructionsEn,
           checkinInstructionsVi,
           ...(destinationId !== stay.destinationId ? { destinationId } : {}),
@@ -1052,6 +1055,22 @@ export function HostListingEditorClient({
                     isVi
                       ? 'Dán link chia sẻ từ Google Maps; tọa độ được đọc tự động, không gọi API trả phí.'
                       : 'Paste a Google Maps share link; coordinates are read automatically (no paid API).'
+                  }
+                />
+                <ListingInput
+                  className="sm:col-span-2"
+                  label={
+                    isVi
+                      ? 'Website riêng của bạn (tùy chọn)'
+                      : 'Your own website (optional)'
+                  }
+                  placeholder="https://"
+                  value={hostWebsiteUrl}
+                  onChange={setHostWebsiteUrl}
+                  hint={
+                    isVi
+                      ? 'Hiện công khai trên trang chỗ ở để khách có thể đối chiếu trước khi đặt — đặt chỗ qua nền tảng hay qua bạn đều công bằng.'
+                      : 'Published on your listing so guests can cross-check before booking — booking through the platform or through you are both fine.'
                   }
                 />
                 <ListingTextarea

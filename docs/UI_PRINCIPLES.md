@@ -48,6 +48,19 @@ marketplace (Airbnb / Booking.com), never an AI-generated SaaS landing page:
   display is amount-only. Admin config screens may show the raw rate because
   they ARE the rate editor.
 
+## Host transparency link (decision 2026-12-06)
+
+- A host may publish their own website on the listing (`stays.host_website_url`,
+  optional, http(s) only, validated at the API edge; empty clears). It renders
+  in the host section of the stay detail as a plain underlined link with one
+  line of disclosure ("Stayora does not operate this site"), new tab,
+  `rel="noopener noreferrer"`. No badge, no icon, no card around it.
+- It never appears on checkout or inside any booking step: the link is proof
+  for the research phase, not an exit door at the moment of payment.
+- The platform booking rail stays beside it. Both channels are described
+  honestly; if the direct-booking share moves, the answer is to make platform
+  booking more valuable - never to hide the link, which is the trust asset.
+
 ## Community & events (2026-11-28)
 
 - `/community` is an event discovery page, not a promo page: title
