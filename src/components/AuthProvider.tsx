@@ -12,7 +12,45 @@ import {
 } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SessionUser } from '@/lib/auth/session';
+import type { DemoAccount } from '@/lib/demo-accounts';
 import { AuthModal } from './AuthModal';
+
+/**
+ * The quick demo login is available on every route, and the modal is mounted
+ * once here — but the flag that gates it (`NEXT_PUBLIC_ENABLE_DEMO`) is only
+ * trustworthy on the server, so the modal asks `GET /api/auth/demo` the first
+ * time a signed-out visitor opens it. One request per page load, and none at
+ * all for somebody who never opens the popup or is already signed in.
+ */
+let demoAccountsCache: Promise<DemoAccount[]> | null = null;
+
+function loadDemoAccounts(): Promise<DemoAccount[]> {
+  if (!demoAccountsCache) {
+    demoAccountsCache = fetch('/api/auth/demo', { cache: 'no-store' })
+      .then((res) => (res.ok ? (res.json() as Promise<{ accounts?: DemoAccount[] }>) : null))
+      .then((json) => json?.accounts ?? [])
+      .catch(() => {
+        demoAccountsCache = null;
+        return [];
+      });
+  }
+  return demoAccountsCache;
+}
+
+function useDemoAccounts(active: boolean): DemoAccount[] {
+  const [accounts, setAccounts] = useState<DemoAccount[]>([]);
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    void loadDemoAccounts().then((list) => {
+      if (live) setAccounts(list);
+    });
+    return () => {
+      live = false;
+    };
+  }, [active]);
+  return accounts;
+}
 
 interface OpenAuthOptions {
   mode?: 'login' | 'register';
@@ -38,6 +76,7 @@ export function AuthProvider({
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const pendingRef = useRef<(() => void | Promise<void>) | null>(null);
+  const demoAccounts = useDemoAccounts(open && !user);
 
   const fetchUser = useCallback(async (): Promise<SessionUser | null> => {
     try {
@@ -108,6 +147,7 @@ export function AuthProvider({
             pendingRef.current = null;
           }}
           onAuthed={handleAuthed}
+          demoAccounts={demoAccounts}
         />
       )}
     </AuthContext.Provider>

@@ -3,6 +3,8 @@ import crypto from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { resolveDemoAccess } from '@/lib/demo-accounts';
+
 export interface AppConfig {
   brandName: string;
   appBaseUrl: string;
@@ -23,6 +25,13 @@ export interface AppConfig {
   siteEnv: 'preview' | 'live';
   /** Shorthand for `siteEnv === 'live'`; false keeps robots + X-Robots-Tag off. */
   siteIndexable: boolean;
+  /**
+   * One-click demo login (`NEXT_PUBLIC_ENABLE_DEMO`). Off by default: a real
+   * guest must never be handed credentials. `demoAdminLoginEnabled` is a second,
+   * separate switch because the admin demo account is the sensitive one.
+   */
+  demoLoginEnabled: boolean;
+  demoAdminLoginEnabled: boolean;
   /** Epoch (ms) before which every session token is rejected — secret rotation. */
   authSessionsValidFrom: number;
   /** Cookies must carry Secure outside local development. */
@@ -358,6 +367,7 @@ export function getConfig(): AppConfig {
   const resolvedAppBaseUrl = resolveAppBaseUrl(isProduction, isVercel);
   const appBaseUrl = resolvedAppBaseUrl.url;
   const siteEnv = resolveSiteEnv(appBaseUrl);
+  const demoAccess = resolveDemoAccess();
 
   const config: AppConfig = {
     brandName: 'Stayora',
@@ -365,6 +375,8 @@ export function getConfig(): AppConfig {
     appBaseUrlSource: resolvedAppBaseUrl.source,
     siteEnv,
     siteIndexable: siteEnv === 'live',
+    demoLoginEnabled: demoAccess.enabled,
+    demoAdminLoginEnabled: demoAccess.adminEnabled,
     databaseUrl,
     pgliteDataDir,
     authSecret: '',
