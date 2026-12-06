@@ -18,9 +18,9 @@ export const STAY_REASON_LABEL: Record<IneligibilityReason, { vi: string; en: st
   sales_closed: { vi: 'Đăng ký quảng bá đang đóng.', en: 'Promotion registration is closed.' },
   not_live: { vi: 'Chưa được duyệt hiển thị.', en: 'Not approved and published yet.' },
   no_room: { vi: 'Chưa có phòng nào.', en: 'No room configured yet.' },
-  not_quality: {
-    vi: 'Cần Wi-Fi đã xác minh hoặc không gian làm việc sẵn sàng.',
-    en: 'Needs verified Wi-Fi or a work-ready workspace.',
+  not_complete: {
+    vi: 'Chưa khai báo diện tích và chi phí sinh hoạt.',
+    en: 'Area and living costs are not declared yet.',
   },
 };
 

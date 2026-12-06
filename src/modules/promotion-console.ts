@@ -7,15 +7,48 @@
  * window. Ad impressions, click-through and clicks to the host's own website
  * are not recorded anywhere in this codebase, so they are reported as
  * unavailable instead of estimated.
+ *
+ * The create screen also gets a snapshot of the guest surfaces: the real
+ * listings each surface returns, in the real order, with the real result count
+ * and the real default browse dates. The preview is built from that snapshot,
+ * so it never invents a listing, a price or a number.
  */
-import { getTodayIsoVietnam } from '@/lib/dates';
+import { HOME_SEARCH_DEFAULT_NIGHTS } from '@/lib/business-rules';
+import { addDaysIso, getTodayIsoVietnam } from '@/lib/dates';
+import { formatStayDateLabel } from '@/lib/i18n';
+import { parseStaySearchParams } from '@/lib/stay-search-params';
 import { searchStays, type StayCardItem } from '@/modules/catalog';
+import { getPlatformFeeConfig } from '@/modules/platform-settings';
 import {
   campaignMetrics,
   getPromotionOptions,
   type CampaignMetrics,
   type PromotionOptions,
 } from '@/modules/sponsorships';
+
+/** What one guest surface really returns, plus the numbers it prints. */
+export interface SurfaceSnapshot {
+  list: StayCardItem[];
+  /** The count the results toolbar prints: the length of the real result set. */
+  total: number;
+  checkIn: string;
+  checkInLabelVi: string;
+  checkInLabelEn: string;
+  nights: number;
+}
+
+export interface PromotionPreviewData {
+  /** The host's own live listings as real cards. */
+  cards: Record<string, StayCardItem>;
+  /** The featured rail of the home page, which is rendered without dates. */
+  home: { list: StayCardItem[]; total: number };
+  /** The search bar above that rail, at its own defaults. */
+  hero: { checkInLabelVi: string; checkInLabelEn: string; nights: number };
+  /** The search results page. */
+  search: SurfaceSnapshot;
+  /** The stays area of each destination page the host lists in. */
+  destinations: Record<string, SurfaceSnapshot>;
+}
 
 export interface PromotionConsoleData extends PromotionOptions {
   /**
@@ -25,14 +58,8 @@ export interface PromotionConsoleData extends PromotionOptions {
   todayIso: string;
   /** Metrics per campaign id, measured inside that campaign's own window. */
   metrics: Record<string, CampaignMetrics>;
-  /**
-   * Real storefront card data for the host's own live stays, so the preview in
-   * the create flow renders the actual listing (photo, title, price) through
-   * the same component guests see.
-   */
-  previewCards: Record<string, StayCardItem>;
-  /** Other real listings, used as the organic context around the preview. */
-  previewContext: StayCardItem[];
+  /** Null unless the caller asked for preview data (the create screen). */
+  preview: PromotionPreviewData | null;
 }
 
 export async function getPromotionConsoleData(
@@ -51,20 +78,88 @@ export async function getPromotionConsoleData(
   const todayIso = getTodayIsoVietnam();
 
   if (!opts.withPreview) {
-    return { ...options, metrics, todayIso, previewCards: {}, previewContext: [] };
+    return { ...options, metrics, todayIso, preview: null };
   }
 
-  // The search surface returns the same card data every list surface renders.
-  const cards = await searchStays({ sort: 'featured', surface: 'search' });
-  const ownIds = new Set(options.stays.map((s) => s.stayId));
-  const previewCards: Record<string, StayCardItem> = {};
-  for (const card of cards) {
-    if (ownIds.has(card.id)) {
-      // Preview shows the promoted state: the sponsored label guests would see.
-      previewCards[card.id] = { ...card, sponsored: true, sponsoredRotation: 'preview' };
-    }
-  }
-  const previewContext = cards.filter((card) => !ownIds.has(card.id)).slice(0, 4);
+  return { ...options, metrics, todayIso, preview: await loadPreview(options.stays) };
+}
 
-  return { ...options, metrics, todayIso, previewCards, previewContext };
+function snapshot(list: StayCardItem[], checkIn: string, nights: number): SurfaceSnapshot {
+  return {
+    list,
+    total: list.length,
+    checkIn,
+    checkInLabelVi: formatStayDateLabel(checkIn, 'vi'),
+    checkInLabelEn: formatStayDateLabel(checkIn, 'en'),
+    nights,
+  };
+}
+
+/**
+ * Reads the three advertising surfaces exactly as the storefront reads them:
+ * the home rail with its own query, the results page on the month tier, and
+ * each destination page on the week tier.
+ */
+async function loadPreview(stays: PromotionOptions['stays']): Promise<PromotionPreviewData> {
+  const platformConfig = await getPlatformFeeConfig();
+  const todayIso = getTodayIsoVietnam();
+
+  const searchParams = parseStaySearchParams(
+    {},
+    { defaultMinNights: platformConfig.defaultMinNights, defaultNights: 30 }
+  );
+
+  // Only destinations the host actually lists in need a destination surface.
+  const slugs = Array.from(
+    new Set(stays.map((s) => s.destinationSlug).filter((slug) => slug.length > 0))
+  );
+  const destinationQueries = slugs.map((slug) =>
+    parseStaySearchParams(
+      {},
+      {
+        defaultMinNights: platformConfig.defaultMinNights,
+        defaultNights: 7,
+        destination: slug,
+      }
+    )
+  );
+
+  const [homeList, searchList, ...destinationLists] = await Promise.all([
+    searchStays({ sort: 'featured', surface: 'homepage' }),
+    searchStays({ ...searchParams.query, surface: 'search' }),
+    ...destinationQueries.map((parsed) =>
+      searchStays({ ...parsed.query, surface: 'destination' })
+    ),
+  ]);
+
+  const cards: Record<string, StayCardItem> = {};
+  for (const card of searchList) {
+    if (stays.some((s) => s.stayId === card.id)) cards[card.id] = card;
+  }
+
+  const destinations: Record<string, SurfaceSnapshot> = {};
+  slugs.forEach((slug, index) => {
+    const parsed = destinationQueries[index];
+    destinations[slug] = snapshot(
+      destinationLists[index] ?? [],
+      parsed.filters.checkIn,
+      parsed.filters.nights
+    );
+  });
+
+  // The home search bar opens on a week from today for two weeks; those are
+  // its own defaults, independent of what the rail below returns.
+  const heroCheckIn = addDaysIso(todayIso, 7);
+
+  return {
+    cards,
+    home: { list: homeList, total: homeList.length },
+    hero: {
+      checkInLabelVi: formatStayDateLabel(heroCheckIn, 'vi'),
+      checkInLabelEn: formatStayDateLabel(heroCheckIn, 'en'),
+      nights: HOME_SEARCH_DEFAULT_NIGHTS,
+    },
+    search: snapshot(searchList, searchParams.filters.checkIn, searchParams.filters.nights),
+    destinations,
+  };
 }

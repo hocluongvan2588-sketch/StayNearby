@@ -3,51 +3,66 @@
 /**
  * Placement preview for the promotion create flow.
  *
- * It renders the real storefront component (`StayCard`) with the real listing
- * data, at the two widths the storefront actually uses, and marks the
- * advertising position with a frame. No iframe and no page copy: the preview is
- * the component guests see, nothing heavier.
+ * It models the guest surface the placement buys — home page, search results
+ * or destination page — and puts the host's real listing where the ranking
+ * code would really put it, among the real listings around it. The frame on
+ * that one card exists only here; the storefront never draws it.
  */
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { usePreferences } from '@/components/PreferencesProvider';
-import { StayCard } from '@/components/StayCard';
-import type { StayCardItem } from '@/modules/catalog';
-import type { PlacementDefinition } from '@/modules/sponsorships';
+import { StorefrontMock } from './StorefrontMock';
+import { buildSurfaceModel, type PreviewViewport } from './preview-model';
+import type { PromotionPreviewData } from '@/modules/promotion-console';
+import type { PlacementDefinition, PromotionStayOption } from '@/modules/sponsorships';
 
-type Viewport = 'desktop' | 'mobile';
+/** Below the `lg` breakpoint the form takes the whole width, so the preview
+ * column is a phone width too. */
+const NARROW_QUERY = '(max-width: 1023px)';
 
-/**
- * Widths measured on the live surfaces: a desktop grid rail renders cards at
- * about 384px, a phone rail at about 168px. StayCard answers to its own width,
- * so setting the frame width reproduces both layouts.
- */
-const CARD_WIDTH: Record<Viewport, string> = {
-  desktop: 'w-[384px]',
-  mobile: 'w-[168px]',
-};
+function subscribeToNarrow(onStoreChange: () => void) {
+  if (typeof window.matchMedia !== 'function') return () => {};
+  const query = window.matchMedia(NARROW_QUERY);
+  query.addEventListener('change', onStoreChange);
+  return () => query.removeEventListener('change', onStoreChange);
+}
+
+function isNarrow() {
+  return typeof window.matchMedia === 'function' && window.matchMedia(NARROW_QUERY).matches;
+}
+
+/** The server renders the desktop model; the client narrows it after hydration. */
+function isNarrowOnServer() {
+  return false;
+}
 
 export function PromotionPlacementPreview({
   placement,
-  card,
-  context,
+  stay,
+  preview,
 }: {
   placement: PlacementDefinition | null;
-  card: StayCardItem | null;
-  context: StayCardItem[];
+  stay: PromotionStayOption | null;
+  preview: PromotionPreviewData | null;
 }) {
   const { locale } = usePreferences();
   const isVi = locale === 'vi';
-  const [viewport, setViewport] = useState<Viewport>('desktop');
+  // The desktop model is a whole 1280px page scaled into this column, so on a
+  // phone it opens on the phone model, which fits the column almost 1:1 and
+  // stays readable. A deliberate choice always wins over that default.
+  const narrow = useSyncExternalStore(subscribeToNarrow, isNarrow, isNarrowOnServer);
+  const [chosen, setChosen] = useState<PreviewViewport | null>(null);
+  const viewport: PreviewViewport = chosen ?? (narrow ? 'mobile' : 'desktop');
 
-  const neighbours = viewport === 'desktop' ? context.slice(0, 2) : context.slice(0, 2);
+  const model =
+    placement && preview
+      ? buildSurfaceModel({ preview, stay, placement: placement.key, viewport })
+      : null;
+  const card = model?.promoted ?? null;
 
   return (
-    <section
-      className="rounded-2xl border border-[#E5DFD3] bg-white p-4"
-      data-testid="promotion-preview"
-    >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
+    <section className="rounded-2xl border border-[#E5DFD3] bg-white p-4" data-testid="promotion-preview">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
           <h2 className="text-sm font-semibold text-[#17221E]">
             {isVi ? 'Xem trước vị trí quảng bá' : 'Placement preview'}
           </h2>
@@ -55,75 +70,56 @@ export function PromotionPlacementPreview({
             {placement ? (isVi ? placement.whereVi : placement.whereEn) : ''}
           </p>
         </div>
-        <div className="flex rounded-lg border border-[#E5DFD3] p-0.5 text-xs" role="group">
-          {(['desktop', 'mobile'] as Viewport[]).map((option) => (
+        <div className="flex shrink-0 rounded-lg border border-[#E5DFD3] p-0.5 text-xs" role="group">
+          {(['desktop', 'mobile'] as PreviewViewport[]).map((option) => (
             <button
               key={option}
               type="button"
-              onClick={() => setViewport(option)}
+              onClick={() => setChosen(option)}
               className={`rounded-md px-2.5 py-1 font-medium ${
-                viewport === option
-                  ? 'bg-[#17221E] text-white'
-                  : 'text-[#53635D] hover:text-[#17221E]'
+                viewport === option ? 'bg-[#164E3F] text-white' : 'text-[#53635D] hover:text-[#17221E]'
               }`}
               data-testid={`preview-${option}`}
             >
-              {option === 'desktop'
-                ? isVi
-                  ? 'Desktop'
-                  : 'Desktop'
-                : isVi
-                  ? 'Mobile'
-                  : 'Mobile'}
+              {option === 'desktop' ? 'Desktop' : isVi ? 'Di động' : 'Mobile'}
             </button>
           ))}
         </div>
       </div>
 
-      {!card ? (
+      {!model || !card ? (
         <p className="py-10 text-center text-sm text-[#53635D]">
           {isVi
             ? 'Chọn một chỗ ở đã được duyệt để xem trước.'
             : 'Choose an approved stay to see the preview.'}
         </p>
       ) : (
-        <div
-          className={`overflow-x-auto bg-[#FAF8F3] p-4 ${
-            viewport === 'mobile' ? 'rounded-xl' : 'rounded-xl'
-          }`}
-        >
-          <div
-            className={`flex gap-3 ${viewport === 'mobile' ? 'w-max' : 'flex-wrap'}`}
-            // The preview is a picture of the storefront, not a storefront:
-            // carousel, save and link interactions are disabled inside it.
-            style={{ pointerEvents: 'none' }}
-            aria-hidden="true"
-          >
-            <div className={`${CARD_WIDTH[viewport]} shrink-0`}>
-              <div className="rounded-2xl ring-2 ring-[#164E3F] ring-offset-2 ring-offset-[#FAF8F3]">
-                <StayCard stay={card} />
-              </div>
-              <p className="mt-2 text-[11px] font-medium text-[#164E3F]">
-                {isVi ? 'Vị trí quảng cáo của bạn' : 'Your advertising position'}
-              </p>
-            </div>
-            {neighbours.map((neighbour) => (
-              <div key={neighbour.id} className={`${CARD_WIDTH[viewport]} shrink-0`}>
-                <StayCard stay={neighbour} />
-                <p className="mt-2 text-[11px] text-[#53635D]">
-                  {isVi ? 'Kết quả tự nhiên' : 'Organic result'}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
+        <StorefrontMock model={model} isVi={isVi} />
       )}
 
-      <p className="mt-3 text-xs text-[#53635D]">
-        {isVi
-          ? 'Thứ tự giữa các chiến dịch đang chạy được luân phiên, nên vị trí không cố định.'
-          : 'Concurrent campaigns rotate, so the position is not fixed.'}
-      </p>
+      {model && card ? (
+        <div className="mt-3 space-y-1">
+          {model.promotedIndex < 0 ? (
+            <p className="text-xs text-[#8A3D14]">
+              {isVi
+                ? 'Chỗ ở của bạn không nằm trong kết quả mặc định của trang này với ngày nhận phòng hiện tại.'
+                : 'Your listing is not in this page\'s default results for the current check-in date.'}
+            </p>
+          ) : null}
+          {model.scrolled ? (
+            <p className="text-xs text-[#53635D]">
+              {isVi
+                ? `Khung xem trước đã cuộn tới vị trí của bạn: ${model.promotedIndex} kết quả tự nhiên xếp trước đó.`
+                : `The preview is scrolled to your position: ${model.promotedIndex} organic results come before it.`}
+            </p>
+          ) : null}
+          <p className="text-xs text-[#53635D]">
+            {isVi
+              ? 'Các chiến dịch cùng vị trí được luân phiên, nên thứ tự giữa chúng không cố định. Khung màu chỉ có trong bản xem trước.'
+              : 'Campaigns on the same placement rotate, so their order is not fixed. The frame is only in this preview.'}
+          </p>
+        </div>
+      ) : null}
     </section>
   );
 }

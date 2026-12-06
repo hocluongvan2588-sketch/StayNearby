@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Calendar, ChevronDown, Clock, Compass, MapPin, Search, X } from 'lucide-react';
 import { destEmoji } from '@/lib/dest-emoji';
 import {
+  HOME_SEARCH_DEFAULT_NIGHTS,
   MAX_NIGHTS,
   STAY_PACKAGE_TIERS,
   clampStayNights,
@@ -28,7 +29,7 @@ export function HomeSearchBar({
   const defaultCheckIn = addDaysIso(getTodayIsoVietnam(), 7);
   const [destination, setDestination] = useState('all');
   const [checkIn, setCheckIn] = useState(defaultCheckIn);
-  const [nights, setNights] = useState('14');
+  const [nights, setNights] = useState(String(HOME_SEARCH_DEFAULT_NIGHTS));
   const [customNights, setCustomNights] = useState(() => String(minNights));
   const [lifestyle, setLifestyle] = useState('all');
   // Mobile: the capsule opens a modal sheet (Airbnb pattern); desktop keeps
