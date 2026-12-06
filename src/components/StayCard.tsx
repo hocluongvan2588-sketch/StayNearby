@@ -336,8 +336,18 @@ export function StayCard({
             Rules unchanged: real measured speeds only, and only a real
             discount against a valid reference ever earns the clay chip —
             never the ordinary week-vs-month price step posed as a markdown. */}
-        {(wifiSpeed !== null || dealPct !== null || dealWordLabel) && (
+        {(wifiSpeed !== null || dealPct !== null || dealWordLabel || stay.sponsored) && (
           <div className="pointer-events-none absolute left-2.5 top-2.5 flex max-w-[calc(100%-4.25rem)] flex-col items-start gap-1.5">
+            {stay.sponsored && (
+              <span
+                data-testid="sponsored-chip"
+                className="inline-flex max-w-full items-center rounded-full border border-[#17221E]/25 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#17221E] shadow-sm"
+              >
+                <span className="truncate">
+                  {isVi ? 'Nổi bật · tài trợ' : 'Featured · sponsored'}
+                </span>
+              </span>
+            )}
             {wifiSpeed !== null && (
               <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#164E3F] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
                 <Wifi className="h-3.5 w-3.5 shrink-0" />
