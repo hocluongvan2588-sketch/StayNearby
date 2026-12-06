@@ -374,6 +374,9 @@ describe('promotion — commercial terms come from platform settings', () => {
           p.key === 'search'
             ? {
                 ...p,
+                // This test prices two orders on one placement for one host, so
+                // the admin lever that allows it is part of the setup.
+                maxPerHost: 4,
                 packages: [
                   { days: 5, priceVnd: 123_456 },
                   { days: 20, priceVnd: 700_000 },
@@ -522,10 +525,17 @@ describe('promotion — surfaces, payment, rotation, slots', () => {
 
   it('rotates concurrent campaigns instead of holding a fixed order', async () => {
     await clearCampaigns();
+    // Two hosts, one campaign each: the default limit is one slot per host per
+    // placement, so a rotation between concurrent campaigns is a rotation
+    // between two hosts, which is the case the placement exists for.
     const host = await makeUser('promo-rotation@vietnomad.demo', 'host');
+    const otherHost = await makeUser('promo-rotation-b@vietnomad.demo', 'host');
     const ids: string[] = [];
-    for (const name of ['Rotation One', 'Rotation Two']) {
-      const stay = await createDraftStay(host, { titleEn: name });
+    for (const [owner, name] of [
+      [host, 'Rotation One'],
+      [otherHost, 'Rotation Two'],
+    ] as const) {
+      const stay = await createDraftStay(owner, { titleEn: name });
       await publish(stay.id);
       ids.push(stay.id);
     }
@@ -538,7 +548,8 @@ describe('promotion — surfaces, payment, rotation, slots', () => {
       placements: baseline.placements.map((p) => ({ ...p, slots: 4 })),
     });
     try {
-      for (const id of ids) await paidFlow(host, id, 'search', 7);
+      await paidFlow(host, ids[0], 'search', 7);
+      await paidFlow(otherHost, ids[1], 'search', 7);
       const items = await searchStays({ sort: 'featured', surface: 'search' });
       const promoted = items.filter((s) => ids.includes(s.id));
       expect(promoted).toHaveLength(2);

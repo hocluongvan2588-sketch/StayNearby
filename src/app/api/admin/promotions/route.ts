@@ -8,6 +8,13 @@ import {
   updatePromotionConfig,
 } from '@/modules/platform-settings';
 import {
+  REPORT_RANGES,
+  advertisingByPlacement,
+  type PlacementAdvertising,
+  type ReportRange,
+} from '@/modules/ad-events';
+import { listOpenDeliveryAlerts } from '@/modules/promotion-integrity';
+import {
   campaignMetrics,
   getPromotionCap,
   grantSponsorship,
@@ -34,6 +41,9 @@ const configSchema = z.object({
         key: placementEnum,
         enabled: z.boolean(),
         slots: z.number().int().min(0).max(100),
+        // How many of those slots one host may hold. The admin sets it, and it
+        // is the only way one host ever holds more than the default of one.
+        maxPerHost: z.number().int().min(0).max(100),
         rotation: z.enum(['daily', 'hourly']),
         cityScope: z.array(z.string().min(1).max(80)),
         packages: z
@@ -50,17 +60,33 @@ const configSchema = z.object({
 export async function GET() {
   try {
     await requireAdminPermission('campaigns', 'view');
-    const [config, campaigns, stays, cap, cities] = await Promise.all([
+    const [config, campaigns, stays, cap, cities, deliveryAlerts] = await Promise.all([
       getPromotionConfig(),
       listAllCampaigns(),
       listPromotableStays(),
       getPromotionCap(),
       listPlacementCities(),
+      // Campaigns that are paid for and running but cannot be shown right now.
+      listOpenDeliveryAlerts(),
     ]);
     const withMetrics = await Promise.all(
       campaigns.map(async (campaign) => ({ campaign, metrics: await campaignMetrics(campaign.id) }))
     );
-    return okJson({ config, campaigns: withMetrics, stays, cap, cities });
+    const advertising = {} as Record<ReportRange, PlacementAdvertising[]>;
+    await Promise.all(
+      REPORT_RANGES.map(async (range) => {
+        advertising[range] = await advertisingByPlacement({ range });
+      })
+    );
+    return okJson({
+      config,
+      campaigns: withMetrics,
+      stays,
+      cap,
+      cities,
+      advertising,
+      deliveryAlerts,
+    });
   } catch (err) {
     return errJson(err);
   }

@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/extras-reminders",
       "schedule": "15 2 * * *"
+    },
+    {
+      "path": "/api/cron/promotion-integrity",
+      "schedule": "40 2 * * *"
     }
   ]
 }

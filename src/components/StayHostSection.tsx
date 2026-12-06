@@ -7,6 +7,7 @@ import type { SessionUser } from '@/lib/auth/session';
 import { localizeGuestError } from '@/lib/error-copy';
 import { formatCountryLabel, formatHostDisplayName, type Locale } from '@/lib/i18n';
 import { useAuthedAction } from './AuthProvider';
+import { trackHostWebsiteClick } from '@/lib/ad-attribution';
 
 interface HostMessageItem {
   id: string;
@@ -17,6 +18,7 @@ interface HostMessageItem {
 }
 
 export function StayHostSection({
+  stayId,
   staySlug,
   stayTitle,
   hostId,
@@ -29,6 +31,8 @@ export function StayHostSection({
   user,
   locale,
 }: {
+  /** The listing, so a click on the host's own website can be measured. */
+  stayId: string;
   staySlug: string;
   stayTitle: string;
   hostId: string;
@@ -167,6 +171,7 @@ export function StayHostSection({
                   href={hostWebsiteUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => void trackHostWebsiteClick({ stayId })}
                   className="text-[14px] font-semibold text-[#164E3F] underline underline-offset-4 hover:no-underline"
                 >
                   {isVi ? 'Website riêng của chủ nhà' : "Host's own website"}

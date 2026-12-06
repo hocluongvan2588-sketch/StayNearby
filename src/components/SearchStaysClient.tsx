@@ -12,8 +12,10 @@ import {
 import { addDaysIso, getTodayIsoVietnam } from '@/lib/dates';
 import { formatCountNoun, formatNightsLabel, formatStayDateLabel } from '@/lib/i18n';
 import type { DestinationSummary, LifestyleItem, StayCardItem } from '@/modules/catalog';
+import type { PlacementKey } from '@/modules/platform-settings';
 import { usePreferences } from './PreferencesProvider';
 import { PaginatedStayGrid } from './PaginatedStayGrid';
+import { AdvertisingSurface } from './AdvertisingSurface';
 
 export interface SearchFilterState {
   destination: string;
@@ -42,6 +44,7 @@ export function SearchStaysClient({
   isAuthenticated,
   basePath = '/stays',
   embedded = false,
+  advertisingSurface,
 }: {
   stays: StayCardItem[];
   destinations: DestinationSummary[];
@@ -58,6 +61,13 @@ export function SearchStaysClient({
    * at every width.
    */
   embedded?: boolean;
+  /**
+   * The advertising placement this grid is, when it is one: `/stays` is the
+   * search placement, a destination page is the destination placement. Left
+   * unset where nothing is sold — a deals rail or a concierge suggestion is
+   * never an advertising slot, and its cards then report no impressions.
+   */
+  advertisingSurface?: PlacementKey;
 }) {
   const router = useRouter();
   const { locale, platformConfig } = usePreferences();
@@ -408,13 +418,15 @@ export function SearchStaysClient({
               </Link>
             </div>
           ) : (
-            <PaginatedStayGrid
-              stays={stays}
-              savedIds={savedIds}
-              isAuthenticated={isAuthenticated}
-              gapClass="gap-6"
-              {...gridPaging}
-            />
+            <AdvertisingSurface surface={advertisingSurface}>
+              <PaginatedStayGrid
+                stays={stays}
+                savedIds={savedIds}
+                isAuthenticated={isAuthenticated}
+                gapClass="gap-6"
+                {...gridPaging}
+              />
+            </AdvertisingSurface>
           )}
         </div>
       </div>

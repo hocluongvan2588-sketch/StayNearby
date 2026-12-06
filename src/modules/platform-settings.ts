@@ -378,6 +378,14 @@ export interface PromotionPlacementConfig {
   enabled: boolean;
   /** How many campaigns may run on this placement at the same time. */
   slots: number;
+  /**
+   * How many of those slots ONE host may hold at the same time, so a single
+   * host cannot buy the whole placement while others are turned away. The
+   * number is the admin's to set; raising it is how the admin deliberately
+   * allows one host to hold more. A limit of 0 closes the placement to
+   * self-serve purchase, which is what an admin does while granting by hand.
+   */
+  maxPerHost: number;
   /** How often the order of concurrent campaigns on this placement rotates. */
   rotation: 'daily' | 'hourly';
   /** Destination slugs the placement is sold and shown in; empty = every city. */
@@ -405,6 +413,8 @@ export const DEFAULT_PROMOTION_CONFIG: PromotionConfig = {
     key,
     enabled: true,
     slots: 2,
+    // Two slots, one per host by default: the placement stays a shared surface.
+    maxPerHost: 1,
     rotation: 'daily' as const,
     cityScope: [],
     packages: DEFAULT_PROMOTION_PACKAGES,
@@ -450,7 +460,21 @@ export function normalisePromotionConfig(raw: unknown): PromotionConfig {
     return {
       key,
       enabled: item.enabled === undefined ? true : Boolean(item.enabled),
-      slots: Number.isFinite(Number(item.slots)) && Number(item.slots) > 0 ? Math.floor(Number(item.slots)) : fallback.slots,
+      // 0 is a value the admin can really set, and it means the placement is
+      // closed to sales: rewriting it to the default would keep selling a
+      // surface the platform decided to retire, and would strand the campaigns
+      // already running on it without saying so. Only an unreadable number
+      // falls back to the default.
+      slots:
+        Number.isFinite(Number(item.slots)) && Number(item.slots) >= 0
+          ? Math.min(Math.floor(Number(item.slots)), 100)
+          : fallback.slots,
+      // A stored row from before this field existed normalises to the default,
+      // so upgrading the config never silently opens a placement to one host.
+      maxPerHost:
+        Number.isFinite(Number(item.maxPerHost)) && Number(item.maxPerHost) >= 0
+          ? Math.min(Math.floor(Number(item.maxPerHost)), 100)
+          : fallback.maxPerHost,
       rotation: item.rotation === 'hourly' ? 'hourly' : 'daily',
       cityScope,
       packages: toPackages(item.packages ?? value.packages),

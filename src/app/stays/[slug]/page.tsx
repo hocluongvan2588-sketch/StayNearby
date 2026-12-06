@@ -323,6 +323,7 @@ export default async function StayDetailPage({
 
             {/* Section 4: Host Information */}
             <StayHostSection
+              stayId={stay.id}
               staySlug={stay.slug}
               stayTitle={title}
               hostId={stay.hostId}

@@ -12,16 +12,29 @@
 import { useState } from 'react';
 import { PageHeader, StatusBadge, fmtVnd } from './BosPrimitives';
 import type {
+  CampaignMetrics,
   PlacementDefinition,
   PromotionConfig,
   PromotionPlacementConfig,
   StaySponsorshipInfo,
 } from '@/modules/sponsorships';
+import type { PlacementAdvertising } from '@/modules/ad-events';
+// The period vocabulary comes from the client-safe module: importing the value
+// from the advertising module would drag the database layer into the browser.
+import { REPORT_RANGES, type ReportRange } from '@/lib/report-ranges';
+import type { DeliveryAlert } from '@/modules/promotion-integrity';
 
 interface CampaignRow {
   campaign: StaySponsorshipInfo;
-  metrics: { stayViews: number; bookings: number };
+  metrics: CampaignMetrics;
 }
+
+const RANGE_LABEL: Record<ReportRange, { vi: string; en: string }> = {
+  '7d': { vi: '7 ngày', en: '7 days' },
+  '30d': { vi: '30 ngày', en: '30 days' },
+  '90d': { vi: '90 ngày', en: '90 days' },
+  all: { vi: 'Toàn bộ', en: 'All time' },
+};
 
 interface CityRow {
   slug: string;
@@ -44,6 +57,8 @@ export function PromotionSalesClient({
   initialStays,
   initialCap,
   initialCities,
+  initialAdvertising,
+  initialDeliveryAlerts,
   placements,
 }: {
   initialConfig: PromotionConfig;
@@ -58,6 +73,18 @@ export function PromotionSalesClient({
     runningByPlacement: Record<string, number>;
   };
   initialCities: CityRow[];
+  /**
+   * Advertising totals per placement for each period, measured from the events
+   * the storefront really sent. Computed on the server so the numbers here are
+   * the platform's, not a client-side estimate.
+   */
+  initialAdvertising: Record<ReportRange, PlacementAdvertising[]>;
+  /**
+   * Paid campaigns that cannot be delivered on the placement bought, with the
+   * observed cause. The check reports; it never pauses, extends or refunds a
+   * campaign by itself.
+   */
+  initialDeliveryAlerts: DeliveryAlert[];
   placements: PlacementDefinition[];
 }) {
   const [config, setConfig] = useState<PromotionConfig>(initialConfig);
@@ -65,6 +92,10 @@ export function PromotionSalesClient({
   const [stays] = useState(initialStays);
   const [cap, setCap] = useState(initialCap);
   const [cities] = useState(initialCities);
+  const [advertising, setAdvertising] = useState(initialAdvertising);
+  const [range, setRange] = useState<ReportRange>('30d');
+  const [deliveryAlerts, setDeliveryAlerts] = useState(initialDeliveryAlerts);
+  const [auditing, setAuditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [grantStayId, setGrantStayId] = useState(initialStays[0]?.stayId ?? '');
@@ -75,9 +106,40 @@ export function PromotionSalesClient({
     config.placements.find((p) => p.key === grantPlacement)?.packages ?? [];
   const [grantDays, setGrantDays] = useState(grantPackages[0]?.days ?? 7);
 
+  /** Runs the delivery check now instead of waiting for the daily job. */
+  async function runDeliveryAudit() {
+    setAuditing(true);
+    setMessage('');
+    try {
+      const res = await fetch('/api/admin/promotions/audit', { method: 'POST' });
+      const json = (await res.json().catch(() => null)) as {
+        campaignsChecked?: number;
+        alertsRaised?: unknown[];
+        alertsResolved?: number;
+        hostEmailsSent?: number;
+        adminEmailsSent?: number;
+        error?: string;
+      } | null;
+      if (!res.ok || !json || json.error) {
+        setMessage(json?.error ?? `Delivery check failed (HTTP ${res.status}).`);
+        return;
+      }
+      setMessage(
+        `Delivery check: ${json.campaignsChecked ?? 0} running campaign(s) inspected, ` +
+          `${(json.alertsRaised ?? []).length} not being delivered, ${json.alertsResolved ?? 0} resolved, ` +
+          `${json.hostEmailsSent ?? 0} host and ${json.adminEmailsSent ?? 0} admin notice(s) sent.`
+      );
+      await refresh();
+    } finally {
+      setAuditing(false);
+    }
+  }
+
   async function refresh() {
     const res = await fetch('/api/admin/promotions');
     const json = await res.json().catch(() => null);
+    if (json?.advertising) setAdvertising(json.advertising);
+    if (Array.isArray(json?.deliveryAlerts)) setDeliveryAlerts(json.deliveryAlerts);
     if (res.ok && json) {
       setConfig(json.config as PromotionConfig);
       setCampaigns(json.campaigns as CampaignRow[]);
@@ -268,6 +330,28 @@ export function PromotionSalesClient({
                       onChange={(e) =>
                         patchPlacement(placement.key, {
                           slots: Number.isFinite(Number(e.target.value))
+                            ? Math.max(0, Math.floor(Number(e.target.value)))
+                            : 0,
+                        })
+                      }
+                      className="w-16 rounded-md border border-[#E5DFD3] px-2 py-1 text-xs tabular-nums"
+                    />
+                  </label>
+                  <label
+                    className="flex items-center gap-2 text-xs text-[#53635D]"
+                    title="How many of these slots one host may hold at the same time. Raising it is how the platform deliberately lets one host hold more of a placement."
+                  >
+                    Max / host
+                    <input
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={placement.maxPerHost}
+                      disabled={busy}
+                      data-testid={`max-per-host-${placement.key}`}
+                      onChange={(e) =>
+                        patchPlacement(placement.key, {
+                          maxPerHost: Number.isFinite(Number(e.target.value))
                             ? Math.max(0, Math.floor(Number(e.target.value)))
                             : 0,
                         })
@@ -486,6 +570,120 @@ export function PromotionSalesClient({
       {message && <p className="mb-4 text-xs text-[#164E3F]">{message}</p>}
 
       <section className="overflow-hidden rounded-lg border border-[#E5DFD3] bg-white">
+        <div
+          className="border-b border-[#E5DFD3] bg-[#FAF8F3] px-4 py-2.5 text-xs font-semibold text-[#17221E]"
+          data-testid="delivery-panel"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>Campaigns that cannot be delivered</span>
+            <button
+              type="button"
+              onClick={() => void runDeliveryAudit()}
+              disabled={auditing || busy}
+              data-testid="run-delivery-audit"
+              className="rounded-md border border-[#E5DFD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#17221E] disabled:opacity-50"
+            >
+              {auditing ? 'Checking…' : 'Run delivery check'}
+            </button>
+          </div>
+        </div>
+        {deliveryAlerts.length === 0 ? (
+          <p className="px-4 py-3 text-[13px] text-[#53635D]" data-testid="delivery-clear">
+            Every running campaign can be delivered on the placement it was bought for. The check
+            reports only: it never pauses, extends or refunds a campaign.
+          </p>
+        ) : (
+          <ul className="divide-y divide-[#F0EBE1]" data-testid="delivery-alert-list">
+            {deliveryAlerts.map((alert) => (
+              <li key={alert.id} className="px-4 py-3 text-[13px]" data-testid={`delivery-${alert.cause}`}>
+                <p className="font-semibold text-[#8A2B1E]">
+                  {alert.cause} · {placements.find((p) => p.key === alert.placement)?.labelEn ?? alert.placement}
+                </p>
+                <p className="text-[#53635D]">{alert.detailEn}</p>
+                <p className="mt-0.5 text-[11px] tabular-nums text-[#53635D]">
+                  campaign {alert.sponsorshipId.slice(0, 8)} · listing status “{alert.stayStatus}” ·{' '}
+                  {alert.rooms} room(s) · {alert.listedPackages} package(s) on sale · seen{' '}
+                  {alert.occurrences}× · last {new Date(alert.lastSeenAt).toISOString().slice(0, 16)}{' '}
+                  · host {alert.hostNotifiedAt ? 'notified' : 'not notified yet'}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div
+          className="border-b border-[#E5DFD3] bg-[#FAF8F3] px-4 py-2.5 text-xs font-semibold text-[#17221E]"
+          data-testid="advertising-panel"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>Advertising by placement</span>
+            <span className="flex items-center gap-1 font-normal">
+              {REPORT_RANGES.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setRange(key)}
+                  data-testid={`ad-range-${key}`}
+                  className={
+                    range === key
+                      ? 'rounded-md bg-[#17221E] px-2 py-1 text-[11px] text-white'
+                      : 'rounded-md px-2 py-1 text-[11px] text-[#53635D] hover:bg-[#F0EBE1]'
+                  }
+                >
+                  {RANGE_LABEL[key].en}
+                </button>
+              ))}
+            </span>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[52rem] text-left text-[13px]" data-testid="advertising-table">
+            <thead className="border-b border-[#E5DFD3] bg-[#FAF8F3] text-[11px] font-medium text-[#53635D]">
+              <tr>
+                <th className="px-4 py-2.5">Placement</th>
+                <th className="px-4 py-2.5 text-right">Campaigns</th>
+                <th className="px-4 py-2.5 text-right">Spend</th>
+                <th className="px-4 py-2.5 text-right">Impressions</th>
+                <th className="px-4 py-2.5 text-right">Ad clicks</th>
+                <th className="px-4 py-2.5 text-right">CTR</th>
+                <th className="px-4 py-2.5 text-right">Website clicks</th>
+                <th className="px-4 py-2.5 text-right">Views from ad</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F0EBE1]">
+              {(advertising[range] ?? []).map((row) => (
+                <tr key={row.placement} data-testid={`ad-row-${row.placement}`}>
+                  <td className="px-4 py-2.5">
+                    {placements.find((p) => p.key === row.placement)?.labelEn ?? row.placement}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">{row.campaigns}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">{fmtVnd(row.spendVnd)}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">
+                    {adminFigure(row.impressions)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">
+                    {adminFigure(row.adClicks)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">
+                    {row.ctrPct === null ? adminFigure(null) : `${row.ctrPct}%`}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">
+                    {adminFigure(row.websiteClicks)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">
+                    {adminFigure(row.attributedStayViews)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="px-4 py-2 text-[11px] text-[#53635D]">
+            Counted from advertising events guests really sent, excluding staff, admin and host
+            console traffic. A booking inside a campaign window is never counted as caused by it.
+            &quot;Not recorded&quot; means the period started before measurement existed.
+          </p>
+        </div>
+
         <div className="border-b border-[#E5DFD3] bg-[#FAF8F3] px-4 py-2.5 text-xs font-semibold text-[#17221E]">
           Campaigns
         </div>
@@ -493,7 +691,7 @@ export function PromotionSalesClient({
           <p className="px-4 py-6 text-[13px] text-[#53635D]">No campaign yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[56rem] text-left text-[13px]">
+            <table className="w-full min-w-[86rem] text-left text-[13px]">
               <thead className="border-b border-[#E5DFD3] bg-[#FAF8F3] text-[11px] font-medium text-[#53635D]">
                 <tr>
                   <th className="px-4 py-2.5">Stay</th>
@@ -503,8 +701,39 @@ export function PromotionSalesClient({
                   <th className="px-4 py-2.5">Period</th>
                   <th className="px-4 py-2.5">Window</th>
                   <th className="px-4 py-2.5 text-right">Value</th>
-                  <th className="px-4 py-2.5 text-right">Views</th>
-                  <th className="px-4 py-2.5 text-right">Bookings</th>
+                  <th
+                    className="px-4 py-2.5 text-right"
+                    title="Sponsored cards really seen on a guest screen"
+                  >
+                    Impressions
+                  </th>
+                  <th className="px-4 py-2.5 text-right">Ad clicks</th>
+                  <th className="px-4 py-2.5 text-right">CTR</th>
+                  <th
+                    className="px-4 py-2.5 text-right"
+                    title="Clicks through to the host's own website"
+                  >
+                    Website
+                  </th>
+                  <th
+                    className="px-4 py-2.5 text-right"
+                    title="Detail views reached from the sponsored card"
+                  >
+                    Views from ad
+                  </th>
+                  <th
+                    className="px-4 py-2.5 text-right"
+                    title="Detail views with no advertisement behind them"
+                  >
+                    Organic views
+                  </th>
+                  <th className="px-4 py-2.5 text-right">All views</th>
+                  <th
+                    className="px-4 py-2.5 text-right"
+                    title="Bookings inside the campaign window. Not attributed to the campaign."
+                  >
+                    Bookings
+                  </th>
                   <th className="px-4 py-2.5 text-right">Action</th>
                 </tr>
               </thead>
@@ -532,6 +761,24 @@ export function PromotionSalesClient({
                     <td className="px-4 py-2.5 text-right tabular-nums">
                       {c.source === 'granted' ? '—' : fmtVnd(c.priceVnd)}
                     </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {adminFigure(metrics.impressions)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {adminFigure(metrics.adClicks)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {metrics.ctrPct === null ? adminFigure(null) : `${metrics.ctrPct}%`}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {adminFigure(metrics.websiteClicks)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {adminFigure(metrics.attributedStayViews)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {metrics.organicStayViews}
+                    </td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{metrics.stayViews}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{metrics.bookings}</td>
                     <td className="px-4 py-2.5 text-right">
@@ -555,4 +802,13 @@ export function PromotionSalesClient({
       </section>
     </div>
   );
+}
+
+/**
+ * A measured figure, or the plain statement that there is none. Zero and
+ * "not recorded" are different facts and never render the same way.
+ */
+function adminFigure(value: number | null | undefined) {
+  if (typeof value === 'number') return value;
+  return <span className="text-[11px] text-[#53635D]">Not recorded</span>;
 }
