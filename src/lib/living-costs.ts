@@ -3,7 +3,7 @@ import type { Locale } from '@/lib/i18n';
 /**
  * Living costs & security deposit — the money a guest pays the HOST directly.
  *
- * Nothing in this file touches the platform fee: VietNomad charges 12% on the
+ * Nothing in this file touches the platform fee: Stayora charges 12% on the
  * accommodation rent only (see `src/lib/pricing.ts`), never on utilities, the
  * refundable deposit or optional services. These helpers exist so the guest
  * sees the same, exact numbers on Stay Detail, Checkout, My Trips, the host
@@ -870,7 +870,7 @@ export interface AssetResponsibilityClause {
 }
 
 /**
- * Standard VietNomad terms attached to every booking. Not host-editable:
+ * Standard Stayora terms attached to every booking. Not host-editable:
  * they describe how damage claims are handled platform-wide.
  */
 export const ASSET_RESPONSIBILITY_CLAUSES: AssetResponsibilityClause[] = [
@@ -895,7 +895,7 @@ export const ASSET_RESPONSIBILITY_CLAUSES: AssetResponsibilityClause[] = [
     vi: 'Yêu cầu bồi thường phải có bằng chứng (ảnh, tin nhắn, ticket) xác định được thiệt hại.',
   },
   {
-    en: 'VietNomad helps coordinate a resolution but does not insure or compensate the guest by default.',
-    vi: 'VietNomad hỗ trợ điều phối giải quyết tranh chấp nhưng không mặc định bảo lãnh hoặc bồi thường thay khách.',
+    en: 'Stayora helps coordinate a resolution but does not insure or compensate the guest by default.',
+    vi: 'Stayora hỗ trợ điều phối giải quyết tranh chấp nhưng không mặc định bảo lãnh hoặc bồi thường thay khách.',
   },
 ];

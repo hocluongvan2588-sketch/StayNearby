@@ -23,8 +23,8 @@ export function HostHelpClient() {
         ? `Mô hình thanh toán ${hostCommissionPct}% hoa hồng chủ nhà hoạt động ra sao?`
         : `How does the ${hostCommissionPct}% host commission model work?`,
       body: isVi
-        ? `Khách thanh toán phí dịch vụ đặt phòng trực tuyến cho VietNomad Stays để khóa lịch và xác thực đặt chỗ. Khi khách tới nhận phòng, bạn trực tiếp thu toàn bộ giá phòng (chuyển khoản VietQR, thẻ hoặc tiền mặt) mà không bị nền tảng khấu trừ hoa hồng bất ngờ. Sau khi thu tiền, bạn vào mục Đặt phòng hoặc Tổng quan hôm nay bấm "Xác nhận nhận phòng & đã thu tiền".`
-        : `Guests pay a booking service fee online to VietNomad Stays to lock dates. Upon arrival, you collect your full room rate directly from the guest (bank transfer, QR, card, or cash) with ${hostCommissionPct}% host commission. Once collected, click "Confirm check-in & rent received" inside Reservations or Today’s queue.`,
+        ? `Khách thanh toán phí dịch vụ đặt phòng trực tuyến cho Stayora để khóa lịch và xác thực đặt chỗ. Khi khách tới nhận phòng, bạn trực tiếp thu toàn bộ giá phòng (chuyển khoản VietQR, thẻ hoặc tiền mặt) mà không bị nền tảng khấu trừ hoa hồng bất ngờ. Sau khi thu tiền, bạn vào mục Đặt phòng hoặc Tổng quan hôm nay bấm "Xác nhận nhận phòng & đã thu tiền".`
+        : `Guests pay a booking service fee online to Stayora to lock dates. Upon arrival, you collect your full room rate directly from the guest (bank transfer, QR, card, or cash) with ${hostCommissionPct}% host commission. Once collected, click "Confirm check-in & rent received" inside Reservations or Today’s queue.`,
     },
     {
       icon: CalendarClock,
@@ -41,7 +41,7 @@ export function HostHelpClient() {
         ? 'Đồng bộ lịch iCal 2 chiều chống trùng phòng'
         : '2-way iCal sync & double-booking prevention',
       body: isVi
-        ? 'Trong mục Lịch & Giá bán phòng, sao chép link xuất iCal (.ics) của VietNomad Stays để dán vào Airbnb/Booking.com. Chiều ngược lại thì mỗi kênh một link: phòng bán trên cả Airbnb và Booking cần thêm cả hai link iCal vào danh sách Nhập iCal (tối đa 4 link), hệ thống gộp đêm bận của tất cả các kênh rồi khóa lại. Mỗi đêm khóa đều ghi rõ link nào đã khóa nó, nên khi đồng bộ lại hệ thống chỉ nhả đúng những đêm kênh đó vừa mở — lịch bạn chặn tay và đêm đã có đơn trên VietNomad không bao giờ bị đụng tới. Nếu một link lỗi hoặc không tải được, những đêm nó đang giữ vẫn giữ nguyên cho tới khi link trả lời lại, vì một lần không tải được không có nghĩa là khách đã hủy.'
+        ? 'Trong mục Lịch & Giá bán phòng, sao chép link xuất iCal (.ics) của Stayora để dán vào Airbnb/Booking.com. Chiều ngược lại thì mỗi kênh một link: phòng bán trên cả Airbnb và Booking cần thêm cả hai link iCal vào danh sách Nhập iCal (tối đa 4 link), hệ thống gộp đêm bận của tất cả các kênh rồi khóa lại. Mỗi đêm khóa đều ghi rõ link nào đã khóa nó, nên khi đồng bộ lại hệ thống chỉ nhả đúng những đêm kênh đó vừa mở — lịch bạn chặn tay và đêm đã có đơn trên Stayora không bao giờ bị đụng tới. Nếu một link lỗi hoặc không tải được, những đêm nó đang giữ vẫn giữ nguyên cho tới khi link trả lời lại, vì một lần không tải được không có nghĩa là khách đã hủy.'
         : 'Copy your RFC 5545 export link from Calendar into Airbnb or Booking.com. The other way round is one link per channel: a room listed on both Airbnb and Booking needs both iCal links added to the Import list (up to 4), and a sync unions every channel\u2019s busy nights. Each locked night records which link locked it, so a re-sync releases only the nights that channel gave back — your manual blocks and nights already booked here are never touched. If a link fails or times out the nights it holds stay locked until it answers again, because one failed fetch is not a cancellation.',
     },
     {
@@ -95,8 +95,8 @@ export function HostHelpClient() {
             </div>
             <p className="mt-0.5 text-[#53635D]">
               {isVi
-                ? 'Đội ngũ vận hành VietNomad Stays hỗ trợ chủ nhà từ 08:00 – 22:00 hằng ngày.'
-                : 'VietNomad Stays Partner Operations is available daily from 08:00 to 22:00 ICT.'}
+                ? 'Đội ngũ vận hành Stayora hỗ trợ chủ nhà từ 08:00 – 22:00 hằng ngày.'
+                : 'Stayora Partner Operations is available daily from 08:00 to 22:00 ICT.'}
             </p>
           </div>
         </div>

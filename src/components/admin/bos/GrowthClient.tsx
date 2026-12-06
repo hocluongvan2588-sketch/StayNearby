@@ -1295,7 +1295,7 @@ export function PromotionsView({ initialPromos }: { initialPromos: PromotionsLis
     <div>
       <PageHeader
         title="Promotions & Voucher Codes"
-        subtitle="Manage public deals vs private codes, funding source (VietNomad vs Host), and usage limits."
+        subtitle="Manage public deals vs private codes, funding source (Stayora vs Host), and usage limits."
         actions={
           <button
             type="button"
@@ -1409,7 +1409,7 @@ export function PromotionsView({ initialPromos }: { initialPromos: PromotionsLis
               onChange={(e) => setFundingSource(e.target.value as 'vietnomad' | 'host' | 'shared')}
               className="h-8 rounded border border-[#E5DFD3] px-2"
             >
-              <option value="vietnomad">Funded by VietNomad (Fee)</option>
+              <option value="vietnomad">Funded by Stayora (Fee)</option>
               <option value="host">Funded by Host (Rent)</option>
               <option value="shared">Shared 50/50</option>
             </select>

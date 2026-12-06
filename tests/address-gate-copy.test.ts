@@ -13,7 +13,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 process.env.RESEND_API_KEY = 're_test_address_gate';
-process.env.RESEND_FROM_EMAIL = 'VietNomad Stays <bookings@vietnomad.test>';
+process.env.RESEND_FROM_EMAIL = 'Stayora <bookings@vietnomad.test>';
 delete process.env.ADMIN_ALERT_WEBHOOK_URL;
 
 const { dispatchBookingLockedNotifications } = await import('@/modules/notifications');

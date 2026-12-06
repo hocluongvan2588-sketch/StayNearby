@@ -35,7 +35,8 @@ export default async function HomePage() {
       getCurrentUser(),
       getDestinations(),
       getLifestyles(),
-      searchStays({ sort: 'featured' }),
+      // Advertising surface: the featured stays area of the home page.
+      searchStays({ sort: 'featured', surface: 'homepage' }),
       getPublishedCmsContents({
         contentTypes: [
           'hero_banner',
@@ -145,7 +146,7 @@ export default async function HomePage() {
           </div>
 
           {/* Suggestion chips: a horizontally scrollable row (the Airbnb idea)
-              in VietNomad's own language — hairline-bordered pills on white,
+              in Stayora's own language — hairline-bordered pills on white,
               no drop shadows anywhere. The row bleeds right so the next chip
               peeks, but it starts 24px in from the left edge (guests found the
               old 16px hug too tight); `scroll-pl` keeps snapped chips on that

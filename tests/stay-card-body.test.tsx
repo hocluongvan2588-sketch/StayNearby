@@ -6,7 +6,7 @@
  * pin the contract class by class. The design was settled against Airbnb,
  * Booking.com and Trip.com: all three keep photo → area → social proof → price
  * WITH ITS BASIS → property facts, and all three put one differentiating badge
- * on the photo. VietNomad's difference is that the stay is verified for working
+ * on the photo. Stayora's difference is that the stay is verified for working
  * and let by the week or month, so the card must answer "can I work here, and
  * what does a week cost?" without a bare number anywhere.
  *
@@ -512,12 +512,12 @@ describe('StayRow rail — two cards and a sliver on mobile', () => {
   it('labels a paid placement on the card, in both languages, and never without one', () => {
     mockLocale = 'vi';
     const vi = render(<StayCard stay={makeStay({ sponsored: true })} isAuthenticated />);
-    expect(vi.getByTestId('sponsored-chip').textContent).toBe('Nổi bật · tài trợ');
+    expect(vi.getByTestId('sponsored-chip').textContent).toBe('Tài trợ');
     vi.unmount();
 
     mockLocale = 'en';
     const en = render(<StayCard stay={makeStay({ sponsored: true })} isAuthenticated />);
-    expect(en.getByTestId('sponsored-chip').textContent).toBe('Featured · sponsored');
+    expect(en.getByTestId('sponsored-chip').textContent).toBe('Sponsored');
     en.unmount();
 
     mockLocale = 'vi';

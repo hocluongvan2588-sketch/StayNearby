@@ -339,7 +339,7 @@ describe('needs-your-attention rail', () => {
             messages: [
               {
                 id: 'm-1',
-                senderName: 'VietNomad Ops',
+                senderName: 'Stayora Ops',
                 senderRole: 'admin',
                 body: 'Bạn gửi giúp ảnh speedtest nhé.',
                 attachments: [],

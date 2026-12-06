@@ -5,8 +5,8 @@ import { haversineMeters, roundDistanceMeters } from '@/lib/geo';
  *
  * Tier order (spec §7):
  *   1. on-site / in-building places          (places.is_onsite)
- *   2. host-introduced, VietNomad-approved   (link source = host_suggested)
- *   3. VietNomad direct listing links        (link source = curated)
+ *   2. host-introduced, Stayora-approved   (link source = host_suggested)
+ *   3. Stayora direct listing links        (link source = curated)
  *   4. within a category radius of the stay  (needs coords on BOTH ends)
  *   5. featured destination places (then remaining as fill)
  *

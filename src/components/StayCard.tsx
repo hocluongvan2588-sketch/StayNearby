@@ -20,13 +20,13 @@ import { usePreferences } from './PreferencesProvider';
 import { useAuthedAction } from './AuthProvider';
 
 /**
- * VietNomad stay card: what a remote worker needs to shortlist a place in one
+ * Stayora stay card: what a remote worker needs to shortlist a place in one
  * glance, and nothing else.
  *
  * Content architecture, settled against Airbnb, Booking.com and Trip.com. All
  * three keep the same skeleton — photo, area, social proof, price with its
  * basis, property facts — and all three put ONE differentiating badge on the
- * photo (Guest favorite / Genius / member price). VietNomad's differentiator is
+ * photo (Guest favorite / Genius / member price). Stayora's differentiator is
  * that the stay is verified for WORKING, and that it is let by the week and the
  * month rather than by the night. Those two facts drive every choice below, and
  * the positions are the ones docs/UI_PRINCIPLES.md already mandates.
@@ -55,7 +55,7 @@ import { useAuthedAction } from './AuthProvider';
  *    vanishing; the monthly total returns at 24rem, the first width where this
  *    row provably fits.
  *
- * The star shows exactly the number the `rating_desc` sort ranks on: VietNomad
+ * The star shows exactly the number the `rating_desc` sort ranks on: Stayora
  * guest reviews first, the Google score as a labelled fallback, never a default
  * for a stay with no reviews.
  *
@@ -137,7 +137,7 @@ export function StayCard({
   // modules/bookings.ts).
   const locationLabel = formatCardLocation(stay, locale);
 
-  // Over the photo: Wi-Fi speed is the VietNomad signature and the first thing
+  // Over the photo: Wi-Fi speed is the Stayora signature and the first thing
   // a remote worker reads, before the price. Real declared/measured speeds only
   // — never 0, never a default, never "host reported" copy.
   const wifiSpeed =
@@ -208,11 +208,11 @@ export function StayCard({
       : `Available from ${readyDate}`
     : '';
 
-  // VietNomad's own 5-point rating, averaged from published guest reviews
+  // Stayora's own 5-point rating, averaged from published guest reviews
   // only (no defaults). Hidden entirely when the stay has none.
   const hasVietNomadRating =
     stay.guestReviewsCount > 0 && stay.guestReviewsAvg !== null;
-  // A stay with no VietNomad review yet falls back to its Google figure, shown
+  // A stay with no Stayora review yet falls back to its Google figure, shown
   // as a plain number — never an outbound link. This is the same value the
   // `rating_desc` sort ranks on, so the order a guest sees is always explained
   // by a number they can actually see on the card.
@@ -227,11 +227,11 @@ export function StayCard({
     : stay.googleReviewCount;
   const cardRatingSource = hasVietNomadRating
     ? isVi
-      ? 'Đánh giá từ khách VietNomad'
-      : 'VietNomad guest rating'
+      ? 'Đánh giá từ khách Stayora'
+      : 'Stayora guest rating'
     : isVi
-      ? 'Điểm Google — chưa có đánh giá VietNomad'
-      : 'Google rating — no VietNomad reviews yet';
+      ? 'Điểm Google — chưa có đánh giá Stayora'
+      : 'Google rating — no Stayora reviews yet';
 
   async function saveNow() {
     setSaving(true);
@@ -344,7 +344,7 @@ export function StayCard({
                 className="inline-flex max-w-full items-center rounded-full border border-[#17221E]/25 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#17221E] shadow-sm"
               >
                 <span className="truncate">
-                  {isVi ? 'Nổi bật · tài trợ' : 'Featured · sponsored'}
+                  {isVi ? 'Tài trợ' : 'Sponsored'}
                 </span>
               </span>
             )}

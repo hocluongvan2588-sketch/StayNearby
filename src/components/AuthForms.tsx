@@ -91,7 +91,7 @@ export function LoginClient({
         <div className={`space-y-5 ${hasDemos ? 'lg:col-span-6' : ''}`}>
           <div>
             <span className="text-xs font-semibold text-[#C25E28]">
-              {isVi ? 'Tài khoản VietNomad' : 'VietNomad Account'}
+              {isVi ? 'Tài khoản Stayora' : 'Stayora Account'}
             </span>
             <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#17221E]">
               {isVi ? 'Đăng nhập' : 'Log in'}
@@ -266,7 +266,7 @@ export function RegisterClient() {
             {isVi ? 'Đăng ký miễn phí' : 'Sign up free'}
           </span>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#17221E]">
-            {isVi ? 'Tạo tài khoản VietNomad' : 'Create your VietNomad account'}
+            {isVi ? 'Tạo tài khoản Stayora' : 'Create your Stayora account'}
           </h1>
           <p className="mt-1 text-sm text-[#53635D]">
             {isVi

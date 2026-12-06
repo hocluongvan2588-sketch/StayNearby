@@ -82,6 +82,7 @@ describe('ListYourStayClient · editorial host landing', () => {
     expect(getByText('Stayora thu bao nhiêu hoa hồng từ chủ nhà?')).toBeTruthy();
     // Commission truth reads from preferences: zero means zero, in words.
     expect(container.textContent).toContain('không thu hoa hồng chủ nhà');
+    // Brand-leak guard: the old name must not appear anywhere on the page.
     expect(container.textContent).not.toContain('VietNomad');
   });
 
@@ -98,6 +99,7 @@ describe('ListYourStayClient · editorial host landing', () => {
     expect(getAllByTestId('faq-item')).toHaveLength(7);
     expect(getByText('How much commission does Stayora take from hosts?')).toBeTruthy();
     expect(container.textContent).toContain('charges hosts no commission');
+    // Brand-leak guard: the old name must not appear anywhere on the page.
     expect(container.textContent).not.toContain('VietNomad');
   });
 

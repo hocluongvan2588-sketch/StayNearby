@@ -149,14 +149,14 @@ export default async function GuideDetailPage({
   const excerpt = isVi ? item.excerptVi : item.excerptEn;
   const activeDoc = isVi ? item.docVi : item.docEn;
 
-  // Hydrate all VietNomad dynamic blocks embedded inside the article in a single batched DB lookup
+  // Hydrate all Stayora dynamic blocks embedded inside the article in a single batched DB lookup
   const hydratorCtx = await hydrateDynamicBlocksForDoc(activeDoc, {
     excludeContentId: item.id,
   });
 
   const baseUrl = getConfig().appBaseUrl.replace(/\/$/, '');
   const faqs = extractFaqItemsFromDoc(activeDoc);
-  const orgName = settings.seoDefaults.siteName || 'VietNomad Editorial Team';
+  const orgName = settings.seoDefaults.siteName || 'Stayora Editorial Team';
 
   const jsonLd: Record<string, unknown>[] = [
     {

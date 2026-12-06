@@ -1,0 +1,497 @@
+'use client';
+
+/**
+ * Create a promotion campaign (host console → Quảng bá → Tạo chiến dịch).
+ *
+ * Desktop is a two-column layout, about 55/45: the choices on the left, the
+ * placement preview on the right. On a phone the same form stacks and the
+ * preview sits below it with a jump link, so it stays one tap away.
+ *
+ * Every commercial number on this screen comes from platform settings through
+ * the server props. Nothing here knows a price.
+ */
+import { useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { usePreferences } from '@/components/PreferencesProvider';
+import { PromotionPlacementPreview } from './PromotionPlacementPreview';
+import { PLACEMENT_BLOCK_LABEL, STAY_REASON_LABEL } from './promotion-copy';
+import type { StayCardItem } from '@/modules/catalog';
+import type { PromotionConsoleData } from '@/modules/promotion-console';
+
+interface TxState {
+  id: string;
+  mode: 'live' | 'sandbox';
+  checkoutUrl: string | null;
+  qrImageUrl: string | null;
+}
+
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function maxStartIso() {
+  const d = new Date(Date.now() + 90 * 86_400_000);
+  return d.toISOString().slice(0, 10);
+}
+
+export function PromotionCreateClient({ data }: { data: PromotionConsoleData }) {
+  const { locale, formatMoney } = usePreferences();
+  const router = useRouter();
+  const isVi = locale === 'vi';
+
+  const eligibleStays = useMemo(() => data.stays.filter((s) => s.eligible), [data.stays]);
+  const blockedStays = useMemo(() => data.stays.filter((s) => !s.eligible), [data.stays]);
+
+  const [stayId, setStayId] = useState(eligibleStays[0]?.stayId ?? '');
+  const [placementKey, setPlacementKey] = useState(data.availability[0]?.key ?? 'homepage');
+  const [days, setDays] = useState<number>(data.availability[0]?.packages[0]?.days ?? 7);
+  const [startDate, setStartDate] = useState('');
+  const [tx, setTx] = useState<TxState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stay = eligibleStays.find((s) => s.stayId === stayId) ?? eligibleStays[0] ?? null;
+  const placement = data.placements.find((p) => p.key === placementKey) ?? data.placements[0] ?? null;
+  const availability = data.availability.find((a) => a.key === placementKey) ?? null;
+
+  /** A placement is offered only when it is on sale, in scope for this stay's
+   * city, and the stay does not already have a campaign there. */
+  function placementState(key: string): { selectable: boolean; note: string } {
+    const row = data.availability.find((a) => a.key === key);
+    if (!row) return { selectable: false, note: '' };
+    if (!row.sellable && row.reason) {
+      return {
+        selectable: false,
+        note: isVi ? PLACEMENT_BLOCK_LABEL[row.reason].vi : PLACEMENT_BLOCK_LABEL[row.reason].en,
+      };
+    }
+    if (!stay) return { selectable: false, note: '' };
+    if (row.cityScope.length > 0 && !row.cityScope.includes(stay.destinationSlug)) {
+      return {
+        selectable: false,
+        note: isVi
+          ? `Chỉ mở cho: ${row.cityScope.join(', ')}.`
+          : `Only open for: ${row.cityScope.join(', ')}.`,
+      };
+    }
+    const already = data.campaigns.some(
+      (c) =>
+        c.stayId === stay.stayId &&
+        c.placement === key &&
+        (c.phase === 'running' || c.phase === 'scheduled' || c.phase === 'awaiting_payment')
+    );
+    if (already) {
+      return {
+        selectable: false,
+        note: isVi
+          ? 'Chỗ ở này đã có chiến dịch ở vị trí này.'
+          : 'This stay already has a campaign on this placement.',
+      };
+    }
+    return { selectable: true, note: '' };
+  }
+
+  const packages = availability?.packages ?? [];
+  const pkg = packages.find((p) => p.days === days) ?? packages[0] ?? null;
+  const currentPlacementState = placementState(placementKey);
+  const canContinue =
+    Boolean(stay) && Boolean(pkg) && currentPlacementState.selectable && !busy && !tx;
+
+  const previewCard: StayCardItem | null = stay ? data.previewCards[stay.stayId] ?? null : null;
+
+  async function refresh() {
+    const res = await fetch('/api/host/promotions');
+    const json = await res.json().catch(() => null);
+    if (res.ok && json) router.refresh();
+  }
+
+  async function continueToPayment() {
+    if (!stay || !pkg || !placement) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await fetch('/api/host/promotions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          stayId: stay.stayId,
+          placement: placement.key,
+          days: pkg.days,
+          scheduledStart: startDate || null,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.sponsorship) {
+        throw new Error(
+          json?.error?.message ??
+            (isVi ? 'Không tạo được chiến dịch.' : 'Could not create the campaign.')
+        );
+      }
+      await openCheckout(json.sponsorship.id as string);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+
+  async function openCheckout(sponsorshipId: string) {
+    const res = await fetch('/api/payments/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        purpose: 'stay_sponsorship',
+        provider: 'vietqr',
+        sponsorshipId,
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.transaction) {
+      setBusy(false);
+      throw new Error(
+        json?.error?.message ?? (isVi ? 'Không mở được thanh toán.' : 'Could not open the payment.')
+      );
+    }
+    const transaction = json.transaction as TxState;
+    if (transaction.mode === 'live' && transaction.checkoutUrl) {
+      window.location.assign(transaction.checkoutUrl);
+      return;
+    }
+    setTx(transaction);
+    setBusy(false);
+    if (transaction.mode === 'live') {
+      pollRef.current = setInterval(async () => {
+        const status = await fetch(
+          `/api/payments/status?transactionId=${transaction.id}`
+        ).then((r) => r.json().catch(() => null));
+        if (status?.transaction?.status === 'paid') {
+          if (pollRef.current) clearInterval(pollRef.current);
+          await refresh();
+          router.push('/host/promotion/campaigns');
+        }
+      }, 4000);
+    }
+  }
+
+  async function confirmSandbox() {
+    if (!tx) return;
+    setBusy(true);
+    setError('');
+    const res = await fetch('/api/payments/confirm-sandbox', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transactionId: tx.id }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      setError(json?.error?.message ?? (isVi ? 'Xác nhận thất bại.' : 'Confirmation failed.'));
+      setBusy(false);
+      return;
+    }
+    if (pollRef.current) clearInterval(pollRef.current);
+    router.push('/host/promotion/campaigns');
+  }
+
+  return (
+    <div className="space-y-6">
+      <header className="space-y-2">
+        <h1 className="font-serif-display text-2xl font-semibold text-[#17221E]">
+          {isVi ? 'Tạo chiến dịch quảng bá' : 'Create a promotion campaign'}
+        </h1>
+        <p className="max-w-2xl text-sm text-[#53635D]">
+          {isVi
+            ? 'Chỗ ở được ưu tiên hiển thị tại các vị trí quảng bá trên Stayora.'
+            : 'Your stay gets priority in the promoted positions on Stayora.'}{' '}
+          {isVi
+            ? 'Chỗ ở đang quảng bá gắn nhãn "Tài trợ" để khách phân biệt với kết quả tự nhiên.'
+            : 'Promoted stays carry a "Sponsored" label so guests can tell them from organic results.'}
+        </p>
+      </header>
+
+      {!data.config.enabled && (
+        <p className="text-sm text-[#8A3D14]" data-testid="promotion-closed">
+          {isVi
+            ? 'Đăng ký quảng bá đang tạm đóng.'
+            : 'Promotion registration is currently closed.'}
+        </p>
+      )}
+
+      {eligibleStays.length === 0 ? (
+        <section className="rounded-2xl border border-[#E5DFD3] bg-white p-6" data-testid="promotion-empty">
+          <h2 className="text-sm font-semibold text-[#17221E]">
+            {isVi ? 'Chưa có chỗ ở đủ điều kiện' : 'No eligible stay yet'}
+          </h2>
+          <p className="mt-1 text-sm text-[#53635D]">
+            {isVi
+              ? 'Quảng bá mở cho chỗ ở đã được duyệt, đang hiển thị và sẵn sàng đón khách.'
+              : 'Promotion is open to stays that are approved, published and ready to receive guests.'}
+          </p>
+          {blockedStays.length > 0 && (
+            <ul className="mt-4 space-y-1 text-sm text-[#53635D]">
+              {blockedStays.map((item) => (
+                <li key={item.stayId}>
+                  {isVi ? item.titleVi : item.titleEn}:{' '}
+                  {item.reasons
+                    .filter((reason) => reason !== 'sales_closed')
+                    .map((reason) =>
+                      isVi ? STAY_REASON_LABEL[reason].vi : STAY_REASON_LABEL[reason].en
+                    )
+                    .join(' ')}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : (
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)]">
+          {/* Left column: the choices. */}
+          <div className="space-y-7">
+            <section className="space-y-2">
+              <label htmlFor="promotion-stay" className="text-sm font-semibold text-[#17221E]">
+                {isVi ? 'Chọn chỗ ở đã được duyệt' : 'Choose an approved stay'}
+              </label>
+              <select
+                id="promotion-stay"
+                value={stay?.stayId ?? ''}
+                onChange={(event) => setStayId(event.target.value)}
+                disabled={busy || Boolean(tx)}
+                className="w-full rounded-xl border border-[#E5DFD3] bg-white px-3 py-2.5 text-sm text-[#17221E]"
+                data-testid="promotion-stay-select"
+              >
+                {eligibleStays.map((item) => (
+                  <option key={item.stayId} value={item.stayId}>
+                    {isVi ? item.titleVi : item.titleEn}
+                    {item.destinationNameEn ? ` — ${isVi ? item.destinationNameVi : item.destinationNameEn}` : ''}
+                  </option>
+                ))}
+              </select>
+            </section>
+
+            <section className="space-y-2">
+              <h2 className="text-sm font-semibold text-[#17221E]">
+                {isVi ? 'Chọn vị trí quảng bá' : 'Choose an advertising placement'}
+              </h2>
+              <div className="divide-y divide-[#F0EBE1] rounded-xl border border-[#E5DFD3] bg-white">
+                {data.placements.map((item) => {
+                  const state = placementState(item.key);
+                  const selected = item.key === placementKey;
+                  return (
+                    <label
+                      key={item.key}
+                      className={`flex cursor-pointer items-start gap-3 px-4 py-3 ${
+                        selected ? 'bg-[#FAF8F3]' : ''
+                      } ${state.selectable ? '' : 'opacity-60'}`}
+                    >
+                      <input
+                        type="radio"
+                        name="promotion-placement"
+                        checked={selected}
+                        disabled={!state.selectable || busy || Boolean(tx)}
+                        onChange={() => {
+                          setPlacementKey(item.key);
+                          const nextPackages =
+                            data.availability.find((a) => a.key === item.key)?.packages ?? [];
+                          if (!nextPackages.some((p) => p.days === days)) {
+                            setDays(nextPackages[0]?.days ?? 7);
+                          }
+                        }}
+                        className="mt-1"
+                      />
+                      <span className="space-y-1">
+                        <span className="block text-sm font-medium text-[#17221E]">
+                          {isVi ? item.labelVi : item.labelEn}
+                        </span>
+                        <span className="block text-xs text-[#53635D]">
+                          {isVi ? item.whereVi : item.whereEn}
+                        </span>
+                        {!state.selectable && state.note && (
+                          <span className="block text-xs text-[#8A3D14]">{state.note}</span>
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+
+            {placement && (
+              <section className="space-y-2">
+                <h2 className="text-sm font-semibold text-[#17221E]">
+                  {isVi ? 'Quyền lợi của vị trí này' : 'What this placement does'}
+                </h2>
+                <ul className="list-disc space-y-1 pl-5 text-sm text-[#53635D]">
+                  {(isVi ? placement.benefitsVi : placement.benefitsEn).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <section className="space-y-2">
+              <h2 className="text-sm font-semibold text-[#17221E]">
+                {isVi ? 'Chọn thời hạn' : 'Choose a period'}
+              </h2>
+              <table className="w-full text-sm" data-testid="promotion-packages">
+                <thead>
+                  <tr className="border-b border-[#E5DFD3] text-left text-xs text-[#53635D]">
+                    <th className="py-2 pr-4 font-medium">{isVi ? 'Thời hạn' : 'Period'}</th>
+                    <th className="py-2 pr-4 font-medium">{isVi ? 'Giá' : 'Price'}</th>
+                    <th className="py-2 font-medium">
+                      {isVi ? 'Trung bình mỗi ngày' : 'Average per day'}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {packages.map((item) => (
+                    <tr
+                      key={item.days}
+                      className={`border-b border-[#F0EBE1] ${
+                        days === item.days ? 'bg-[#FAF8F3]' : ''
+                      }`}
+                    >
+                      <td className="py-2 pr-4">
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name="promotion-period"
+                            checked={days === item.days}
+                            disabled={busy || Boolean(tx)}
+                            onChange={() => setDays(item.days)}
+                          />
+                          <span className="text-[#17221E]">
+                            {isVi ? `${item.days} ngày` : `${item.days} days`}
+                          </span>
+                        </label>
+                      </td>
+                      <td className="py-2 pr-4 text-[#17221E]">{formatMoney(item.priceVnd)}</td>
+                      <td className="py-2 text-[#53635D]">
+                        {formatMoney(Math.round(item.priceVnd / item.days))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+
+            <section className="space-y-2">
+              <label htmlFor="promotion-start" className="text-sm font-semibold text-[#17221E]">
+                {isVi ? 'Ngày bắt đầu (không bắt buộc)' : 'Start date (optional)'}
+              </label>
+              <input
+                id="promotion-start"
+                type="date"
+                value={startDate}
+                min={todayIso()}
+                max={maxStartIso()}
+                disabled={busy || Boolean(tx)}
+                onChange={(event) => setStartDate(event.target.value)}
+                className="w-full max-w-xs rounded-xl border border-[#E5DFD3] bg-white px-3 py-2.5 text-sm text-[#17221E]"
+                data-testid="promotion-start-date"
+              />
+              <p className="text-xs text-[#53635D]">
+                {isVi
+                  ? 'Để trống thì chiến dịch bắt đầu ngay khi thanh toán được xác nhận. Thời hạn tính từ ngày bắt đầu.'
+                  : 'Leave empty to start as soon as the payment is confirmed. The period runs from the start date.'}
+              </p>
+            </section>
+
+            <section className="space-y-3 border-t border-[#E5DFD3] pt-4">
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="text-sm text-[#53635D]">{isVi ? 'Tổng chi phí' : 'Total'}</span>
+                <span className="text-lg font-semibold text-[#17221E]" data-testid="promotion-total">
+                  {pkg ? formatMoney(pkg.priceVnd) : '—'}
+                </span>
+              </div>
+
+              {tx ? (
+                <div className="space-y-3" data-testid="promotion-checkout">
+                  {tx.qrImageUrl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={tx.qrImageUrl}
+                      alt={isVi ? 'Mã QR thanh toán' : 'Payment QR code'}
+                      className="h-52 w-52 rounded-xl border border-[#E5DFD3] bg-white p-2"
+                    />
+                  )}
+                  <p className="text-sm text-[#53635D]">
+                    {tx.mode === 'sandbox'
+                      ? isVi
+                        ? 'Cổng thanh toán đang ở chế độ thử. Nhấn nút bên dưới để mô phỏng chuyển khoản.'
+                        : 'The payment gateway is in sandbox mode. Use the button below to simulate the transfer.'
+                      : isVi
+                        ? 'Chuyển khoản đúng mã tham chiếu. Chiến dịch kích hoạt khi hệ thống nhận được thanh toán.'
+                        : 'Transfer with the exact reference code. The campaign activates when the payment arrives.'}
+                  </p>
+                  {tx.mode === 'sandbox' && (
+                    <button
+                      type="button"
+                      onClick={confirmSandbox}
+                      disabled={busy}
+                      className="rounded-xl bg-[#17221E] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-black disabled:opacity-50"
+                      data-testid="promotion-confirm-payment"
+                    >
+                      {isVi ? 'Tôi đã chuyển khoản' : 'I have sent the payment'}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={continueToPayment}
+                  disabled={!canContinue || !data.config.enabled}
+                  className="w-full rounded-xl bg-[#164E3F] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#0F3A2E] disabled:opacity-50 sm:w-auto"
+                  data-testid="promotion-continue"
+                >
+                  {isVi ? 'Tiếp tục' : 'Continue'}
+                </button>
+              )}
+
+              {error && <p className="text-sm text-[#8A3D14]">{error}</p>}
+              {!currentPlacementState.selectable && currentPlacementState.note && (
+                <p className="text-sm text-[#8A3D14]">{currentPlacementState.note}</p>
+              )}
+            </section>
+
+            {blockedStays.length > 0 && (
+              <section className="space-y-1" data-testid="promotion-ineligible">
+                <h2 className="text-sm font-semibold text-[#17221E]">
+                  {isVi ? 'Chỗ ở chưa đủ điều kiện' : 'Stays not eligible yet'}
+                </h2>
+                <ul className="space-y-1 text-sm text-[#53635D]">
+                  {blockedStays.map((item) => (
+                    <li key={item.stayId}>
+                      {isVi ? item.titleVi : item.titleEn}:{' '}
+                      {item.reasons
+                        .filter((reason) => reason !== 'sales_closed')
+                        .map((reason) =>
+                          isVi ? STAY_REASON_LABEL[reason].vi : STAY_REASON_LABEL[reason].en
+                        )
+                        .join(' ')}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+
+          {/* Right column: the preview. Below the form on a phone. */}
+          <div className="lg:sticky lg:top-24 lg:self-start" id="promotion-preview-column">
+            <PromotionPlacementPreview
+              placement={placement}
+              card={previewCard}
+              context={data.previewContext}
+            />
+          </div>
+        </div>
+      )}
+
+      <a
+        href="#promotion-preview-column"
+        className="text-sm font-medium text-[#164E3F] lg:hidden"
+        data-testid="promotion-preview-jump"
+      >
+        {isVi ? 'Xem trước vị trí quảng bá' : 'See the placement preview'}
+      </a>
+    </div>
+  );
+}

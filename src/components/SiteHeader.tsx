@@ -111,7 +111,7 @@ export function SiteHeader({
           </span>
           <div className="leading-tight whitespace-nowrap">
             <span className="font-serif-display block text-lg font-semibold tracking-tight text-[#164E3F]">
-              VietNomad
+              Stayora
             </span>
             <span className="block text-[9px] font-semibold uppercase tracking-[0.18em] text-[#53635D]">
               Vietnam Stays

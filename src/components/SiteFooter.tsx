@@ -20,7 +20,7 @@ export function SiteFooter({
         <div className="grid gap-10 md:grid-cols-4">
           <div className="space-y-3">
             <div className="font-serif-display text-2xl font-semibold tracking-tight">
-              VietNomad Stays
+              Stayora
             </div>
             <p className="text-sm leading-relaxed text-[#CDE0D9]">
               {isVi
@@ -107,7 +107,7 @@ export function SiteFooter({
         </div>
 
         <div className="mt-12 flex flex-col items-start justify-between gap-3 border-t border-white/15 pt-6 text-xs text-[#A8C4BB] sm:flex-row sm:items-center">
-          <div>© {new Date().getFullYear()} VietNomad Stays.</div>
+          <div>© {new Date().getFullYear()} Stayora.</div>
           <div>
             {isVi
               ? 'Sống như người bản địa tại Việt Nam.'

@@ -75,8 +75,8 @@ export function GuidesIndexView({
       </h1>
       <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#53635D] sm:text-[16px]">
         {isVi
-          ? 'Hướng dẫn từng khu vực, mẹo sinh hoạt và ghi chú internet cho kỳ lưu trú dài ngày, do đội ngũ VietNomad biên soạn.'
-          : 'Neighborhood guides, living tips and internet notes for longer stays, written by the VietNomad team.'}
+          ? 'Hướng dẫn từng khu vực, mẹo sinh hoạt và ghi chú internet cho kỳ lưu trú dài ngày, do đội ngũ Stayora biên soạn.'
+          : 'Neighborhood guides, living tips and internet notes for longer stays, written by the Stayora team.'}
       </p>
       <p className="mt-4">
         <Link

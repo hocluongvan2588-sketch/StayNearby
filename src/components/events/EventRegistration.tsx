@@ -10,7 +10,7 @@ import { useAuthedAction } from '../AuthProvider';
  * - internal: reuses POST/DELETE /api/events/rsvp (login, duplicate, capacity,
  *   cancel). Never shown for external events.
  * - external: a plain link to the organizer's official registration page —
- *   no VietNomad login, no attendance counter (VietNomad does not manage it).
+ *   no Stayora login, no attendance counter (Stayora does not manage it).
  */
 export function EventRegistration({
   eventId,

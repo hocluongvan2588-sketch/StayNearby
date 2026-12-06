@@ -975,7 +975,7 @@ export function CheckoutClient({
                     {isVi ? 'đặt cọc giữ chỗ' : 'hold deposit'} ·{' '}
                   </>
                 ) : (
-                  // Reward credit or a VietNomad promo can cover the fee in
+                  // Reward credit or a Stayora promo can cover the fee in
                   // full; "0 ₫ đặt cọc giữ chỗ" on the bar would read as a bug.
                   <>{isVi ? 'Không phải trả hôm nay' : 'Nothing due today'} ·{' '}</>
                 )}

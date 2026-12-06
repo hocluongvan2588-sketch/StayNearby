@@ -246,10 +246,10 @@ describe('breakdown arithmetic: each deduction counted once', () => {
   it('rent + gross fee − VAT − credit equals the printed total', () => {
     render(<PriceBreakdownBlock ctl={fakeBreakdownCtl(true)} />);
     const rent = rowAmount(/^Tiền thuê \(7 đêm\)$/);
-    const fee = rowAmount('Phí dịch vụ VietNomad');
+    const fee = rowAmount('Phí dịch vụ Stayora');
     const vat = rowAmount('Giảm VAT hội viên');
     const credit = rowAmount('Tiền thưởng');
-    const total = rowAmount('Tiền thuê \+ phí VietNomad');
+    const total = rowAmount('Tiền thuê \+ phí Stayora');
 
     expect(rent).toBe(4_400_000);
     // Gross 528.000, not the already-net 308.000 — otherwise VAT is cut twice.

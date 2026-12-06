@@ -360,7 +360,7 @@ export function getConfig(): AppConfig {
   const siteEnv = resolveSiteEnv(appBaseUrl);
 
   const config: AppConfig = {
-    brandName: 'VietNomad Stays',
+    brandName: 'Stayora',
     appBaseUrl,
     appBaseUrlSource: resolvedAppBaseUrl.source,
     siteEnv,
@@ -377,7 +377,7 @@ export function getConfig(): AppConfig {
     conciergeWhatsapp: process.env.NEXT_PUBLIC_CONCIERGE_WHATSAPP?.trim() || '',
     resendApiKey: process.env.RESEND_API_KEY?.trim() || '',
     resendFromEmail:
-      process.env.RESEND_FROM_EMAIL?.trim() || 'VietNomad Stays <bookings@vietnomad.stays>',
+      process.env.RESEND_FROM_EMAIL?.trim() || 'Stayora <bookings@vietnomad.stays>',
     adminAlertWebhookUrl: process.env.ADMIN_ALERT_WEBHOOK_URL?.trim() || '',
     cronSecret: process.env.CRON_SECRET?.trim() || '',
     stripeSecretKey: process.env.STRIPE_SECRET_KEY?.trim() || '',

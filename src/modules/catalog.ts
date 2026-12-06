@@ -21,7 +21,12 @@ import { normalizeWifiStatus, toNumOrNull, type WifiStatus } from '@/lib/wifi-st
 import { parseHouseRules, type HostHouseRules } from '@/modules/host';
 import { releaseExpiredHoldsTouchingDates } from '@/modules/stay-extensions';
 import { getPlatformFeeConfig, type PlatformFeeConfig } from '@/modules/platform-settings';
-import { getLocalDiscoveryConfig } from '@/modules/platform-settings';
+import {
+  getLocalDiscoveryConfig,
+  getPlacementConfig,
+  getPromotionConfig,
+  type PlacementKey,
+} from '@/modules/platform-settings';
 import { rankStayPlaces } from '@/lib/discovery-ranking';
 
 /**
@@ -98,7 +103,7 @@ export interface StayCardItem {
   // Google rating is optional and NEVER defaulted — null = "no Google data".
   googleRating: number | null;
   googleReviewCount: number | null;
-  // Internal VietNomad guest reviews (preferred over Google on cards).
+  // Internal Stayora guest reviews (preferred over Google on cards).
   guestReviewsAvg: number | null;
   guestReviewsCount: number;
   /**
@@ -147,8 +152,13 @@ export interface StayCardItem {
   dealMonthLabel: string;
   isFeatured: boolean;
   featuredRank: number;
-  /** A paid featured placement is running (labeled on every guest surface). */
+  /** A paid promotion is running on the surface being rendered (labeled "Tài trợ"). */
   sponsored: boolean;
+  /**
+   * Fair-rotation key of the running campaign, used to order concurrent
+   * campaigns on one placement. Null when the stay is not promoted here.
+   */
+  sponsoredRotation?: string | null;
 }
 
 export interface DestinationSummary {
@@ -536,7 +546,8 @@ function mapStayRowToCard(
     dealMonthLabel: String(row.deal_month_label ?? 'December'),
     isFeatured: Boolean(row.is_featured),
     featuredRank: toNum(row.featured_rank, 100),
-    sponsored: Boolean(row.sponsored_active),
+    sponsored: Boolean(row.sponsored_rotation ?? row.sponsored_active),
+    sponsoredRotation: row.sponsored_rotation ? String(row.sponsored_rotation) : null,
   };
 }
 
@@ -595,6 +606,12 @@ export async function getLifestyles(): Promise<LifestyleItem[]> {
 }
 
 export interface SearchStaysFilter {
+  /**
+   * Guest surface being rendered. A paid promotion only ranks on the surface
+   * it was bought for, so callers that are not advertising surfaces pass
+   * nothing and see the organic order.
+   */
+  surface?: PlacementKey;
   destination?: string;
   /** Neighborhood (area) slug from `neighborhoods` — matches stays by name segments. */
   areaSlug?: string;
@@ -655,7 +672,7 @@ function wifiRank(s: StayCardItem): number {
 }
 
 /**
- * Rating sort rank, mirroring exactly what the card renders: VietNomad guest
+ * Rating sort rank, mirroring exactly what the card renders: Stayora guest
  * reviews first, the Google figure only as a fallback for a stay that has no
  * internal review yet. Both are 5-point scales, so they compare directly.
  * A stay with neither sorts last.
@@ -666,13 +683,33 @@ function ratingRank(s: StayCardItem): number {
 }
 
 export async function searchStays(filters: SearchStaysFilter = {}): Promise<StayCardItem[]> {
+  // A promotion ranks only on the surface it was bought for, only while it is
+  // running, and only inside the city scope it was sold with. The rotation key
+  // changes with the configured interval, so concurrent campaigns take turns
+  // instead of holding a fixed order.
+  const promotionConfig = await getPromotionConfig();
+  const surface: PlacementKey | null = filters.surface ?? null;
+  const placementConfig = surface ? getPlacementConfig(promotionConfig, surface) : null;
+  const now = new Date();
+  const rotationBucket =
+    placementConfig?.rotation === 'hourly'
+      ? `${now.getUTCFullYear()}-${now.getUTCMonth()}-${now.getUTCDate()}-${now.getUTCHours()}`
+      : `${now.getUTCFullYear()}-${now.getUTCMonth()}-${now.getUTCDate()}`;
+
   const [res, feeConfig] = await Promise.all([
     dbQuery(
       `SELECT s.*,
-              EXISTS (
-                SELECT 1 FROM stay_sponsorships ss
-                WHERE ss.stay_id = s.id AND ss.status = 'active' AND ss.ends_at > NOW()
-              ) AS sponsored_active,
+              (
+                SELECT md5(ss.id::text || $2)
+                FROM stay_sponsorships ss
+                WHERE ss.stay_id = s.id
+                  AND ss.status = 'active'
+                  AND ss.starts_at <= NOW() AND ss.ends_at > NOW()
+                  AND ss.placement = $1
+                  AND (cardinality(ss.city_scope) = 0 OR d.slug = ANY(ss.city_scope))
+                ORDER BY md5(ss.id::text || $2) ASC
+                LIMIT 1
+              ) AS sponsored_rotation,
               d.slug AS destination_slug, d.name_en AS destination_name_en, d.name_vi AS destination_name_vi,
               p.room_id AS default_room_id, p.beds_count, p.max_guests, p.units_total,
               p.room_bedrooms, p.room_bathrooms, p.room_area_sqm, p.ical_sync_status,
@@ -702,7 +739,8 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
          SELECT avg(sr2.rating)::numeric AS avg_rating, count(*)::int AS review_count
          FROM stay_reviews sr2 WHERE sr2.stay_id = s.id
        ) rv ON TRUE
-       WHERE s.status = 'live'`
+       WHERE s.status = 'live'`,
+      [surface, rotationBucket]
     ),
     getPlatformFeeConfig(),
   ]);
@@ -997,6 +1035,11 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
     // 4. Wi-Fi speed descending
     if (a.isReadyNow !== b.isReadyNow) return a.isReadyNow ? -1 : 1;
     if (a.sponsored !== b.sponsored) return a.sponsored ? -1 : 1;
+    // Concurrent campaigns on one placement rotate: the order changes with the
+    // configured interval, so no advertiser holds a fixed position.
+    if (a.sponsored && b.sponsored && a.sponsoredRotation !== b.sponsoredRotation) {
+      return (a.sponsoredRotation ?? '') < (b.sponsoredRotation ?? '') ? -1 : 1;
+    }
     if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
     if (a.featuredRank !== b.featuredRank) return a.featuredRank - b.featuredRank;
     const icalGap =
@@ -1014,7 +1057,8 @@ export async function getStayDetailBySlug(slug: string): Promise<StayDetail | nu
       `SELECT s.*,
               EXISTS (
                 SELECT 1 FROM stay_sponsorships ss
-                WHERE ss.stay_id = s.id AND ss.status = 'active' AND ss.ends_at > NOW()
+                WHERE ss.stay_id = s.id AND ss.status = 'active'
+                  AND ss.starts_at <= NOW() AND ss.ends_at > NOW()
               ) AS sponsored_active,
               u.id AS host_user_id, u.full_name AS host_name, u.nationality AS host_nationality,
               u.avatar_url AS user_avatar_url, u.bio_en AS user_bio_en, u.bio_vi AS user_bio_vi,
