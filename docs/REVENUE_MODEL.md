@@ -30,7 +30,7 @@ optional marketing purchase, never a condition of being listed or ranked.
 | Line | Rail that already exists | Missing to switch money on |
 |---|---|---|
 | Booking | Guest service fee collected online; host collects rent at check-in; the platform holds no rent. Rate lives in the quote module, never in copy. | — |
-| Featured Stay | Shipped 2026-12-06: `stay_sponsorships` (0034), self-serve purchase in the listing editor, payment through the shared gateway, read-time expiry, paid label on every card, slot cap and quality gate in `src/modules/sponsorships.ts`. Admin pins (`stays.is_featured`, `featured_rank`) remain as the organic tier. | Live. Prices are owner-set constants in `src/lib/sponsorship-config.ts`. |
+| Property Promotion | Shipped 2026-12-06, reworked the same day: `stay_sponsorships` (0034, extended by 0035), self-serve registration in the host console page `Quảng bá` (`/host/promotion`), payment through the shared gateway, read-time expiry, `Tài trợ` / `Sponsored` label on every card, slot cap and eligibility gate in `src/modules/sponsorships.ts`. Admin control room at `/admin/growth/promotion-sales`. Admin pins (`stays.is_featured`, `featured_rank`) remain the organic tier. | Live. Periods and prices are commercial terms in `platform_settings` key `promotion`; nothing is hardcoded in the storefront or the console. |
 | Sponsored Content | `cms_contents` with nine content types and the draft → in_review → approved → published workflow (0008). | `is_sponsored` flag, a disclosure line, brief and pricing flow. |
 | SEO Marketing | `sitemap.ts`, `robots.ts`, `/guides`, `/destinations/*`, EN+VI stay pages; `attribution_events` already ties utm → `stay_view` → `booking_completed` (0006). | A packaged offer, and a host-facing report built from the host's own attribution rows. |
 | Display Advertising | Nothing. | Labeled slots that live outside editorial content and outside checkout. Deferred; see open questions. |
@@ -64,8 +64,8 @@ Two groups, and they must not be sold at the same time.
 1. **Host commission stays 0%.** No revenue line may become a condition of
    being listed, ranked, or searchable. Host-facing lines are purchases, not
    tolls.
-2. **Paid placement is always labeled and capped.** A paid boost ("Nổi bật ·
-   tài trợ" / "Featured · sponsored") must be visibly distinct from organic
+2. **Paid placement is always labeled and capped.** A paid boost ("Tài trợ" /
+   "Sponsored") must be visibly distinct from organic
    results, must occupy a capped share of any list (proposal: at most one paid
    slot in four), and never replaces the organic quality gates — Wi-Fi
    verification and work-ready checks still decide who enters the pool.
@@ -81,26 +81,43 @@ Two groups, and they must not be sold at the same time.
    own attribution rows from `attribution_events`; we never publish market
    averages, promised traffic, or projected revenue we did not measure.
 
-## First line shipped: Featured Stay self-serve (2026-12-06)
+## First line shipped: property promotion (reworked 2026-12-06)
 
-Mechanics, all in `src/modules/sponsorships.ts` unless noted:
+Owner review of the first shape moved promotion out of the listing editor and
+into a console service. Mechanics, all in `src/modules/sponsorships.ts` unless
+noted:
 
-- A host opens an order for 7, 14 or 30 days on their own live listing
-  (`PATCH /api/host/stays/[id]/sponsorship`), pays through the shared payment
-  gateway (`purpose: stay_sponsorship`, VietQR or Stripe, sandbox until keys
-  exist), and the placement activates for exactly the paid period. Expiry is
-  read-time: no cron, no stale badges.
-- Prices are owner-set constants in `src/lib/sponsorship-config.ts`
-  (7 / 14 / 30 days). Changing them is one reviewed line.
-- Quality gate: only live listings with verified Wi-Fi or a work-ready
-  workspace can buy. Money enters the featured pool; it does not bypass it.
+- A host registers from `/host/promotion` (`Quảng bá` in the console nav),
+  never from listing creation or editing. Registration is voluntary and does
+  not touch moderation or organic ranking.
+- Eligibility: the stay must be approved and published (`status = 'live'`),
+  have at least one room, and carry verified Wi-Fi or a work-ready workspace.
+  The console lists every stay the host owns with the reason each one cannot
+  register yet, so a refusal is explained instead of reported.
+- Periods and prices come from `platform_settings` key `promotion`
+  (`getPromotionConfig`), with the terms already in force as the fallback:
+  7 days 990,000 / 14 days 1,790,000 / 30 days 2,990,000 VND. The console
+  prints the package price, the average cost per day and the total. No price
+  is written into the storefront or the console.
+- Payment through the shared gateway (`purpose: stay_sponsorship`, VietQR or
+  Stripe, sandbox until keys exist). A paid campaign activates only when the
+  gateway confirms the payment, and its clock starts at that moment. Repeated
+  registration reuses the unpaid order instead of stacking orders.
+- Admin control room `/admin/growth/promotion-sales`: open or close
+  registration, edit package periods and prices, grant a free campaign (runs
+  from the grant, costs nothing), cancel a running campaign, and read each
+  campaign's effect from recorded `attribution_events` and bookings inside its
+  window. No projections.
 - Cap: at most one paid slot per four live listings
-  (`PAID_SLOT_DENOMINATOR = 4`), enforced at purchase time.
-- Guest surfaces: a running placement ranks at the top of the featured tier
-  in search and home rails, and `StayCard` prints a plain labeled chip,
-  "Nổi bật · tài trợ" / "Featured · sponsored". No icon, no badge theatre.
-- Host surfaces: editor section 11, "Vị trí Nổi bật" / "Featured placement",
-  states the price before purchase and the end date while running.
+  (`PAID_SLOT_DENOMINATOR = 4`), enforced at registration time and reported to
+  the admin as headroom.
+- Guest surfaces: a running campaign ranks at the top of the featured tier in
+  search and home rails, and `StayCard` prints a plain label, `Tài trợ` /
+  `Sponsored`. No icon, no badge theatre, no promise of position, views,
+  bookings or revenue.
+- The section is the entry point for later promotion services (SEO articles,
+  the host's own website, media-effectiveness reports). They are not built;
+  the page and the API are organised so they can be added without rebuilding.
 
 ## Open questions for the owner (proposals, not decisions)
 

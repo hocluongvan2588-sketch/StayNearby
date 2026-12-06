@@ -10,7 +10,7 @@ import { maybeSendResendEmail } from '@/modules/notifications';
  * Stay Extras — host-provided additional services for a stay.
  *
  * Business rules (product spec §2): hosts provide/arrange services, guests
- * pay providers directly. VietNomad never collects service money and never
+ * pay providers directly. Stayora never collects service money and never
  * applies platform commission to extras — nothing in this module touches
  * pricing, payments, or booking fees. Requests are informational flows
  * (display, request, notify, track) built on the existing booking state.
@@ -575,7 +575,7 @@ async function notifyServiceEvent(tx: DbClient, kind: NotifyKind, requestId: str
      <p>Booking: <strong>${ctx.bookingCode}</strong> — ${ctx.stayTitle}</p>
      <p>Service: <strong>${ctx.serviceNameEn} / ${ctx.serviceNameVi}</strong> — ${servicePriceLine(ctx, 'en')}</p>
      <p>Status: ${ctx.status}</p>
-     <p>Pay the provider directly. VietNomad does not collect payment for this service.</p>`;
+     <p>Pay the provider directly. Stayora does not collect payment for this service.</p>`;
 
   for (const role of recipients) {
     const contact = role === 'guest' ? ctx.guestEmail : ctx.hostEmail;
@@ -704,7 +704,7 @@ export async function ensureServiceRequestsForBookingTx(tx: DbClient, bookingId:
 /**
  * Booking cancelled (§12): unconfirmed requests are cancelled with it;
  * confirmed/preparing ones stay but both sides are notified to handle them
- * per the agreed terms — no automatic service refunds through VietNomad.
+ * per the agreed terms — no automatic service refunds through Stayora.
  */
 export async function handleBookingCancelledForExtrasTx(
   tx: DbClient,

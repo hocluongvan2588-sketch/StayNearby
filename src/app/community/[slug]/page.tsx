@@ -31,7 +31,7 @@ async function buildMetadata(event: CommunityEvent): Promise<Metadata> {
     .trim()
     .slice(0, 160);
   return {
-    title: `${title} | VietNomad Community`,
+    title: `${title} | Stayora Community`,
     description: description || undefined,
     openGraph: {
       title,
@@ -64,7 +64,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const event = await getCommunityEventBySlug(slug);
-  if (!event) return { title: 'Sự kiện | VietNomad Stays' };
+  if (!event) return { title: 'Sự kiện | Stayora' };
   return buildMetadata(event);
 }
 

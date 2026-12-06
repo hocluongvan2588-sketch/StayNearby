@@ -149,7 +149,7 @@ export async function listGuestSupportTickets(userId: string) {
     list.push({
       id: String(m.id),
       senderId: m.sender_id ? String(m.sender_id) : null,
-      senderName: m.sender_name ? String(m.sender_name) : 'VietNomad Support',
+      senderName: m.sender_name ? String(m.sender_name) : 'Stayora Support',
       senderRole: m.sender_role ? String(m.sender_role) : 'support',
       body: String(m.body),
       attachments: att,

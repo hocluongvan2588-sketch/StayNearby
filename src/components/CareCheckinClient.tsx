@@ -10,7 +10,7 @@ const COPY = {
     eyebrow: 'After check-in',
     title: 'How is your stay going?',
     intro:
-      'You checked in a day ago. Tell us whether everything matches the listing. Your answer goes to the VietNomad team, not to a marketing list.',
+      'You checked in a day ago. Tell us whether everything matches the listing. Your answer goes to the Stayora team, not to a marketing list.',
     stay: 'Stay',
     dates: 'Dates',
     host: 'Host',
@@ -33,7 +33,7 @@ const COPY = {
     eyebrow: 'Sau khi nhận phòng',
     title: 'Bạn thấy chỗ nghỉ thế nào?',
     intro:
-      'Bạn đã nhận phòng được một ngày. Cho chúng tôi biết mọi thứ có đúng như mô tả không. Câu trả lời chỉ tới đội VietNomad, không phải danh sách marketing.',
+      'Bạn đã nhận phòng được một ngày. Cho chúng tôi biết mọi thứ có đúng như mô tả không. Câu trả lời chỉ tới đội Stayora, không phải danh sách marketing.',
     stay: 'Chỗ ở',
     dates: 'Thời gian',
     host: 'Chủ nhà',

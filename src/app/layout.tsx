@@ -15,7 +15,7 @@ const config = getConfig();
 
 export const metadata: Metadata = {
   metadataBase: new URL(config.appBaseUrl),
-  title: 'VietNomad Stays | Weekly & Monthly Stays in Vietnam',
+  title: 'Stayora | Weekly & Monthly Stays in Vietnam',
   description:
     'Book weekly and monthly apartments, villas, and boutique stays across Vietnam. Transparent pricing, local neighborhoods, and workspaces when you need them.',
   // Pre-launch the site is served from a hosting URL: keep crawlers out.

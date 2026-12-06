@@ -227,7 +227,7 @@ export function CommunityAdminClient({
             className="h-8 rounded-md border border-[#E5DFD3] px-2 text-xs focus:border-[#164E3F] focus:outline-none"
           >
             <option value="">All sources</option>
-            <option value="internal">VietNomad</option>
+            <option value="internal">Stayora</option>
             <option value="partner">Partner / member</option>
             <option value="external">External (introduced)</option>
           </select>
@@ -734,7 +734,7 @@ function EditEventForm({
         <label className="block">
           <span className={labelCls}>Source</span>
           <select className={inputCls} value={source} onChange={(e) => setSource(e.target.value)}>
-            <option value="internal">VietNomad</option>
+            <option value="internal">Stayora</option>
             <option value="partner">Partner / member</option>
             <option value="external">External</option>
           </select>
@@ -973,7 +973,7 @@ function CreateEventModal({
               value={source}
               onChange={(e) => setSource(e.target.value as 'internal' | 'partner' | 'external')}
             >
-              <option value="internal">VietNomad</option>
+              <option value="internal">Stayora</option>
               <option value="partner">Partner / member</option>
               <option value="external">External</option>
             </select>

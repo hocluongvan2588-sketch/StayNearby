@@ -92,8 +92,8 @@ export function renderJourneyEmail(input: JourneyEmailInput): string {
   const footerNote =
     input.footerNote ??
     (input.locale === 'vi'
-      ? 'Email này được gửi vì bạn có một kỳ lưu trú đang hoạt động trên VietNomad Stays.'
-      : 'You received this email because you have an active stay on VietNomad Stays.');
+      ? 'Email này được gửi vì bạn có một kỳ lưu trú đang hoạt động trên Stayora.'
+      : 'You received this email because you have an active stay on Stayora.');
 
   const footerLinks =
     input.locale === 'vi'
@@ -134,7 +134,7 @@ export function renderJourneyEmail(input: JourneyEmailInput): string {
               <td style="padding:18px 26px 24px 26px;border-top:1px solid #E5DFD3;">
                 <p style="margin:0 0 10px 0;color:#53635D;font-size:12px;line-height:1.6;">${escapeHtml(footerNote)}</p>
                 <p style="margin:0;color:#53635D;font-size:12px;">${footerLinks}</p>
-                <p style="margin:12px 0 0 0;color:#8A9A94;font-size:11px;">VietNomad Stays · 0% host commission · Service fee shown before payment</p>
+                <p style="margin:12px 0 0 0;color:#8A9A94;font-size:11px;">Stayora · 0% host commission · Service fee shown before payment</p>
               </td>
             </tr>
           </table>

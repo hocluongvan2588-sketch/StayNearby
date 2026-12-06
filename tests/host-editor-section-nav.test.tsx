@@ -85,8 +85,8 @@ describe('Listing editor · section navigation bar', () => {
     const { queryByTestId, getByTestId } = render(
       <HostListingEditorClient initialStay={STAY} destinations={[]} />
     );
-    // 13 sections since the featured-placement section joined (2026-12-06).
-    for (let i = 0; i < 12; i += 1) {
+    // Promotion moved out of the editor into the host console (2026-12-06).
+    for (let i = 0; i < 11; i += 1) {
       const next = queryByTestId('section-next');
       if (!next) break;
       fireEvent.click(next);

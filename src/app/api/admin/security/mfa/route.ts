@@ -59,7 +59,7 @@ export async function POST(req: Request) {
       secret,
       otpauthUrl: totpProvisioningUri({ secret, account: user.email }),
       // Manual entry fallback for apps that cannot scan.
-      issuer: 'VietNomad Stays',
+      issuer: 'Stayora',
       account: user.email,
     });
   } catch (err) {

@@ -115,7 +115,7 @@ export async function GET(
   <text x="660" y="302" fill="#93c5fd" font-family="system-ui, sans-serif" font-size="48" font-weight="800">${ping} / ${jitter}</text>
 
   <text x="64" y="394" fill="#d5e5ea" font-family="system-ui, sans-serif" font-size="15">Note: ${escapeXml(s.wifi_tester_note ? String(s.wifi_tester_note) : '—')}</text>
-  <text x="64" y="424" fill="#82a7b4" font-family="system-ui, sans-serif" font-size="14">Code: ${escapeXml(String(s.registration_code))}. ${isVerified ? 'Independently checked Wi-Fi profile.' : 'Self-declared by the host on VietNomad Stays.'}</text>
+  <text x="64" y="424" fill="#82a7b4" font-family="system-ui, sans-serif" font-size="14">Code: ${escapeXml(String(s.registration_code))}. ${isVerified ? 'Independently checked Wi-Fi profile.' : 'Self-declared by the host on Stayora.'}</text>
 </svg>`;
 
   return new Response(svg, {

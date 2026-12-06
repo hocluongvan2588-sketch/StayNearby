@@ -22,11 +22,11 @@ export async function generateMetadata(): Promise<Metadata> {
   const isVi = locale === 'vi';
   return {
     title: isVi
-      ? 'Cẩm nang địa phương | VietNomad Stays'
-      : 'Local guides | VietNomad Stays',
+      ? 'Cẩm nang địa phương | Stayora'
+      : 'Local guides | Stayora',
     description: isVi
-      ? 'Hướng dẫn từng khu vực, mẹo sinh hoạt và ghi chú internet cho kỳ lưu trú dài ngày tại Việt Nam, do đội ngũ VietNomad biên soạn.'
-      : 'Neighborhood guides, living tips and internet notes for longer stays in Vietnam, written by the VietNomad team.',
+      ? 'Hướng dẫn từng khu vực, mẹo sinh hoạt và ghi chú internet cho kỳ lưu trú dài ngày tại Việt Nam, do đội ngũ Stayora biên soạn.'
+      : 'Neighborhood guides, living tips and internet notes for longer stays in Vietnam, written by the Stayora team.',
   };
 }
 

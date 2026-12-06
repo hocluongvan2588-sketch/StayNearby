@@ -16,7 +16,6 @@ import {
   Laptop,
   Loader2,
   MapPin,
-  Megaphone,
   Plus,
   Save,
   Send,
@@ -27,7 +26,6 @@ import {
   Upload,
 } from 'lucide-react';
 import { HostLocalPlacesPanel } from '@/components/host/HostLocalPlacesPanel';
-import { HostSponsorshipPanel } from '@/components/host/HostSponsorshipPanel';
 import { HostStayExtrasSection } from '@/components/host/HostStayExtrasSection';
 import { AddressAutocomplete } from '@/components/host/AddressAutocomplete';
 import { LivingCostsEditor } from '@/components/host/LivingCostsEditor';
@@ -81,8 +79,7 @@ const SECTION_DEFS = [
   { key: 'availability', en: '8. Availability', vi: '8. Tình trạng & Lịch mở bán', icon: CalendarClock },
   { key: 'rules', en: '9. House Rules', vi: '9. Nội quy chỗ ở', icon: ClipboardList },
   { key: 'policies', en: '10. Booking & Policies', vi: '10. Chính sách đặt & Hủy', icon: ShieldCheck },
-  { key: 'promote', en: '11. Featured placement', vi: '11. Vị trí Nổi bật', icon: Megaphone },
-  { key: 'preview', en: '12. Preview', vi: '12. Xem trước hiển thị', icon: Eye },
+  { key: 'preview', en: '11. Preview', vi: '11. Xem trước hiển thị', icon: Eye },
 ] as const;
 
 type SectionKey = (typeof SECTION_DEFS)[number]['key'];
@@ -984,8 +981,8 @@ export function HostListingEditorClient({
               <ListingSectionTitle
                 description={
                   isVi
-                    ? 'Khách thanh toán trực tiếp cho bên cung cấp. VietNomad không thu tiền dịch vụ này.'
-                    : 'Guests pay the provider directly. VietNomad does not collect money for these services.'
+                    ? 'Khách thanh toán trực tiếp cho bên cung cấp. Stayora không thu tiền dịch vụ này.'
+                    : 'Guests pay the provider directly. Stayora does not collect money for these services.'
                 }
               >
                 {isVi ? '4b. Dịch vụ bổ sung' : '4b. Stay Extras'}
@@ -1095,8 +1092,8 @@ export function HostListingEditorClient({
               <ListingSectionTitle
                 description={
                   isVi
-                    ? 'Tùy chọn: giới thiệu địa điểm hữu ích quanh chỗ ở. VietNomad kiểm duyệt trước khi hiển thị cho khách.'
-                    : 'Optional: recommend useful nearby places. VietNomad reviews them before guests see them.'
+                    ? 'Tùy chọn: giới thiệu địa điểm hữu ích quanh chỗ ở. Stayora kiểm duyệt trước khi hiển thị cho khách.'
+                    : 'Optional: recommend useful nearby places. Stayora reviews them before guests see them.'
                 }
               >
                 {isVi ? '6. Giới thiệu khu vực xung quanh' : '6. Local Recommendations'}
@@ -1565,9 +1562,6 @@ export function HostListingEditorClient({
             </div>
           )}
 
-          {activeSection === 'promote' && (
-            <HostSponsorshipPanel stayId={stay.id} initial={stay.sponsorship} />
-          )}
 
           {activeSection === 'preview' && (
             <div className="space-y-4">

@@ -37,7 +37,7 @@ export interface SlashCommandItem {
   id: string;
   title: string;
   description: string;
-  category: 'Basic' | 'Layout & Media' | 'VietNomad Live Data';
+  category: 'Basic' | 'Layout & Media' | 'Stayora Live Data';
   keywords: string[];
   icon: React.ComponentType<{ className?: string }>;
   run: (props: { editor: Editor; range?: Range; openMediaPicker?: () => void }) => void;
@@ -255,8 +255,8 @@ export function buildSlashCommandItems(callbacks?: {
     {
       id: 'vnStayListing',
       title: 'Stay Listing Card (Live)',
-      description: 'Embed a live VietNomad stay with real-time pricing & Wi-Fi',
-      category: 'VietNomad Live Data',
+      description: 'Embed a live Stayora stay with real-time pricing & Wi-Fi',
+      category: 'Stayora Live Data',
       keywords: ['stay', 'apartment', 'listing', 'vietnomad'],
       icon: Building2,
       run: ({ editor, range }) =>
@@ -268,7 +268,7 @@ export function buildSlashCommandItems(callbacks?: {
       id: 'vnDestinationCard',
       title: 'Destination Hub Card (Live)',
       description: 'Embed a city hub with Wi-Fi speed & cost stats',
-      category: 'VietNomad Live Data',
+      category: 'Stayora Live Data',
       keywords: ['destination', 'city', 'hub'],
       icon: Compass,
       run: ({ editor, range }) =>
@@ -280,7 +280,7 @@ export function buildSlashCommandItems(callbacks?: {
       id: 'vnNeighborhoodCard',
       title: 'Neighborhood Spotlight (Live)',
       description: 'Highlight An Thuong, Tay Ho, Thao Dien, etc.',
-      category: 'VietNomad Live Data',
+      category: 'Stayora Live Data',
       keywords: ['neighborhood', 'district', 'area'],
       icon: MapPin,
       run: ({ editor, range }) =>
@@ -292,7 +292,7 @@ export function buildSlashCommandItems(callbacks?: {
       id: 'vnLocalPlaceCard',
       title: 'Verified Local Place (Live)',
       description: 'Embed verified cafe, coworking, gym, or dining spot',
-      category: 'VietNomad Live Data',
+      category: 'Stayora Live Data',
       keywords: ['place', 'cafe', 'coworking', 'local'],
       icon: MapPin,
       run: ({ editor, range }) =>
@@ -304,7 +304,7 @@ export function buildSlashCommandItems(callbacks?: {
       id: 'vnDestinationMap',
       title: 'Destination Neighborhood Map',
       description: 'Interactive map card of neighborhoods, stays & places',
-      category: 'VietNomad Live Data',
+      category: 'Stayora Live Data',
       keywords: ['map', 'neighborhoods', 'locations'],
       icon: MapIcon,
       run: ({ editor, range }) =>
@@ -316,7 +316,7 @@ export function buildSlashCommandItems(callbacks?: {
       id: 'vnLocalPartnerOffer',
       title: 'Local Partner Offer (Live)',
       description: 'Embed active partner perk (auto-hides if paused)',
-      category: 'VietNomad Live Data',
+      category: 'Stayora Live Data',
       keywords: ['partner', 'perk', 'offer'],
       icon: Handshake,
       run: ({ editor, range }) =>
@@ -328,7 +328,7 @@ export function buildSlashCommandItems(callbacks?: {
       id: 'vnStaySearchWidget',
       title: 'Stay Search Widget',
       description: 'Inline city & stay-length search box converting to /stays',
-      category: 'VietNomad Live Data',
+      category: 'Stayora Live Data',
       keywords: ['search', 'widget', 'booking'],
       icon: Search,
       run: ({ editor, range }) =>
@@ -340,7 +340,7 @@ export function buildSlashCommandItems(callbacks?: {
       id: 'vnRecommendedStays',
       title: 'Recommended Stays Grid (Live)',
       description: 'Auto-populated live stays filtered by city/work-ready',
-      category: 'VietNomad Live Data',
+      category: 'Stayora Live Data',
       keywords: ['recommended', 'stays', 'grid'],
       icon: Building2,
       run: ({ editor, range }) =>
@@ -352,7 +352,7 @@ export function buildSlashCommandItems(callbacks?: {
       id: 'vnRelatedGuides',
       title: 'Related Guides Block (Live)',
       description: 'Auto-synced published guides for topic clusters',
-      category: 'VietNomad Live Data',
+      category: 'Stayora Live Data',
       keywords: ['related', 'guides', 'articles'],
       icon: Sparkles,
       run: ({ editor, range }) =>
@@ -364,7 +364,7 @@ export function buildSlashCommandItems(callbacks?: {
       id: 'vnPromotionBlock',
       title: 'Promotion Banner (Live)',
       description: 'Embed active promo code (auto-hides after expiry)',
-      category: 'VietNomad Live Data',
+      category: 'Stayora Live Data',
       keywords: ['promo', 'discount', 'coupon'],
       icon: BadgePercent,
       run: ({ editor, range }) =>
@@ -443,7 +443,7 @@ const SlashMenuList = React.forwardRef<
                   {item.title}
                 </span>
                 <span className="shrink-0 text-[9px] uppercase tracking-wide text-[#53635D]">
-                  {item.category === 'VietNomad Live Data' ? 'Live' : item.category}
+                  {item.category === 'Stayora Live Data' ? 'Live' : item.category}
                 </span>
               </div>
               <div className="truncate text-[10px] text-[#53635D]">{item.description}</div>

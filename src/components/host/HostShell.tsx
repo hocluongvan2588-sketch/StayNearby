@@ -17,6 +17,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Megaphone,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -148,6 +149,13 @@ export function HostShell({
       icon: BarChart3,
     },
     {
+      key: 'promotion',
+      href: '/host/promotion',
+      labelEn: 'Promotion',
+      labelVi: 'Quảng bá',
+      icon: Megaphone,
+    },
+    {
       key: 'settings',
       href: '/host/settings',
       labelEn: 'Settings',
@@ -200,7 +208,7 @@ export function HostShell({
             {!collapsed && (
               <div className="min-w-0 leading-tight">
                 <div className="font-serif-display truncate text-base font-semibold text-[#164E3F]">
-                  VietNomad
+                  Stayora
                 </div>
                 <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#53635D]">
                   Host Console
@@ -646,6 +654,7 @@ export function HostShell({
                 { href: '/host/earnings', labelEn: 'Earnings', labelVi: 'Doanh thu', icon: Wallet },
                 { href: '/host/reviews', labelEn: 'Reviews', labelVi: 'Đánh giá', icon: Star },
                 { href: '/host/insights', labelEn: 'Insights', labelVi: 'Hiệu quả', icon: BarChart3 },
+                { href: '/host/promotion', labelEn: 'Promotion', labelVi: 'Quảng bá', icon: Megaphone },
                 { href: '/host/settings', labelEn: 'Settings', labelVi: 'Cài đặt', icon: Settings },
                 { href: '/host/help', labelEn: 'Help Center', labelVi: 'Hỗ trợ', icon: HelpCircle },
                 { href: '/host/listings/create', labelEn: 'Add listing', labelVi: 'Đăng chỗ ở', icon: Plus },

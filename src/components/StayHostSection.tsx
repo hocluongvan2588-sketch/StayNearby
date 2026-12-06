@@ -103,8 +103,8 @@ export function StayHostSection({
       setDraft('');
       setSentNotice(
         isVi
-          ? 'Tin nhắn đã được gửi tới hộp thư chủ nhà trên VietNomad.'
-          : 'Your message has been sent to the host on VietNomad.'
+          ? 'Tin nhắn đã được gửi tới hộp thư chủ nhà trên Stayora.'
+          : 'Your message has been sent to the host on Stayora.'
       );
     } catch {
       setErrorMsg(isVi ? 'Lỗi kết nối.' : 'Network error.');
@@ -225,8 +225,8 @@ export function StayHostSection({
               <div className="space-y-4 py-6">
                 <p className="text-sm leading-relaxed text-[#53635D]">
                   {isVi
-                    ? 'Vui lòng đăng nhập tài khoản VietNomad để nhắn tin trực tiếp với chủ nhà và theo dõi lịch sử trao đổi.'
-                    : 'Sign in to your VietNomad account to message the host directly and keep all inquiry details in one place.'}
+                    ? 'Vui lòng đăng nhập tài khoản Stayora để nhắn tin trực tiếp với chủ nhà và theo dõi lịch sử trao đổi.'
+                    : 'Sign in to your Stayora account to message the host directly and keep all inquiry details in one place.'}
                 </p>
                 <Link
                   href={`/login?next=${encodeURIComponent(`/stays/${staySlug}`)}`}

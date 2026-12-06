@@ -354,6 +354,93 @@ export async function updatePlatformSetting(
   throw new AppError('VALIDATION_ERROR', `Unsupported setting key: ${key}`);
 }
 
+// ---------------------------------------------------------------------------
+// Promotion config (owner review 2026-12-06): whether promotion sales are
+// open, and the packages on sale. Commercial terms live here, in
+// platform_settings key 'promotion', never in the storefront or the host
+// console. Missing row falls back to the terms already in force.
+// ---------------------------------------------------------------------------
+
+export interface PromotionPackage {
+  days: number;
+  priceVnd: number;
+}
+
+export interface PromotionConfig {
+  enabled: boolean;
+  packages: PromotionPackage[];
+}
+
+export const DEFAULT_PROMOTION_CONFIG: PromotionConfig = {
+  enabled: true,
+  packages: [
+    { days: 7, priceVnd: 990_000 },
+    { days: 14, priceVnd: 1_790_000 },
+    { days: 30, priceVnd: 2_990_000 },
+  ],
+};
+
+export async function getPromotionConfig(): Promise<PromotionConfig> {
+  try {
+    const res = await dbQuery<{ value_json: unknown }>(
+      `SELECT value_json FROM platform_settings WHERE key = 'promotion'`
+    );
+    const raw = res.rows[0]?.value_json as Partial<PromotionConfig> | null;
+    if (!raw || typeof raw !== 'object') return DEFAULT_PROMOTION_CONFIG;
+    const packages = Array.isArray(raw.packages)
+      ? raw.packages
+          .filter(
+            (pkg): pkg is PromotionPackage =>
+              !!pkg &&
+              Number.isFinite(Number((pkg as PromotionPackage).days)) &&
+              Number.isFinite(Number((pkg as PromotionPackage).priceVnd)) &&
+              Number((pkg as PromotionPackage).days) > 0 &&
+              Number((pkg as PromotionPackage).priceVnd) >= 0
+          )
+          .map((pkg) => ({ days: Number(pkg.days), priceVnd: Number(pkg.priceVnd) }))
+      : DEFAULT_PROMOTION_CONFIG.packages;
+    return {
+      enabled: raw.enabled === undefined ? true : Boolean(raw.enabled),
+      packages: packages.length > 0 ? packages : DEFAULT_PROMOTION_CONFIG.packages,
+    };
+  } catch {
+    return DEFAULT_PROMOTION_CONFIG;
+  }
+}
+
+export async function updatePromotionConfig(
+  actorOrCtx: SessionUser | AdminActorContext,
+  next: PromotionConfig,
+  reason = ''
+): Promise<PromotionConfig> {
+  const actor = 'user' in actorOrCtx ? actorOrCtx.user : actorOrCtx;
+  await dbTransaction(async (tx) => {
+    await tx.query(
+      `INSERT INTO platform_settings (key, value_json, updated_by)
+       VALUES ('promotion', $1::jsonb, $2)
+       ON CONFLICT (key) DO UPDATE
+         SET value_json = EXCLUDED.value_json,
+             updated_by = EXCLUDED.updated_by,
+             updated_at = NOW()`,
+      [JSON.stringify(next), actor.id]
+    );
+    await logAdminAudit(
+      {
+        actor,
+        module: 'system_settings',
+        action: 'update_promotion_config',
+        entityType: 'platform_setting',
+        entityId: 'promotion',
+        after: next,
+        reason,
+      },
+      tx
+    );
+  });
+  void safeRevalidateAll();
+  return next;
+}
+
 export async function getAutomationRules() {
   const res = await dbQuery<{
     id: string;

@@ -98,7 +98,7 @@ export interface StayCardItem {
   // Google rating is optional and NEVER defaulted — null = "no Google data".
   googleRating: number | null;
   googleReviewCount: number | null;
-  // Internal VietNomad guest reviews (preferred over Google on cards).
+  // Internal Stayora guest reviews (preferred over Google on cards).
   guestReviewsAvg: number | null;
   guestReviewsCount: number;
   /**
@@ -655,7 +655,7 @@ function wifiRank(s: StayCardItem): number {
 }
 
 /**
- * Rating sort rank, mirroring exactly what the card renders: VietNomad guest
+ * Rating sort rank, mirroring exactly what the card renders: Stayora guest
  * reviews first, the Google figure only as a fallback for a stay that has no
  * internal review yet. Both are 5-point scales, so they compare directly.
  * A stay with neither sorts last.

@@ -232,7 +232,7 @@ export function PaymentSplitBlock({
   // moment — and it now leads with the guarantees the code really implements
   // (nights locked, 48h cooling-off, full refund when the host declines, credit
   // back on a later cancellation) instead of restating mechanics. A zero is
-  // never left bare either: reward credit or a VietNomad-funded promo can cover
+  // never left bare either: reward credit or a Stayora-funded promo can cover
   // the fee in full, and an unexplained "0 ₫" reads as a bug, not as good news.
   const [holdExplained, setHoldExplained] = useState(false);
   if (!ctl.quote) return null;
@@ -415,7 +415,7 @@ export function PriceBreakdownBlock({
           promo (pricing.ts:151,188), so listing it next to those rows subtracted
           the same money twice and the rows no longer summed to the total. */}
       <div className="flex items-center justify-between gap-3 text-[#53635D]">
-        <span>{isVi ? 'Phí dịch vụ VietNomad' : 'VietNomad service fee'}</span>
+        <span>{isVi ? 'Phí dịch vụ Stayora' : 'Stayora service fee'}</span>
         <span className="shrink-0 whitespace-nowrap tabular-nums text-[#17221E]">{formatMoney(grossFeeVnd)}</span>
       </div>
 
@@ -445,7 +445,7 @@ export function PriceBreakdownBlock({
       )}
 
       <div className="flex items-center justify-between gap-3 border-t border-[#E5DFD3] pt-2 font-semibold text-[#17221E]">
-        <span>{isVi ? 'Tiền thuê + phí VietNomad' : 'Rent + VietNomad fee'}</span>
+        <span>{isVi ? 'Tiền thuê + phí Stayora' : 'Rent + Stayora fee'}</span>
         <span className="shrink-0 whitespace-nowrap tabular-nums">{formatMoney(quote.totalStayVnd)}</span>
       </div>
 

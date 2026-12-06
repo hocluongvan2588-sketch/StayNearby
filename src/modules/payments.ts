@@ -240,7 +240,7 @@ export async function createGatewayCheckoutSession(
     // Use clean alphanumeric transfer memo friendly to VN banking apps (e.g. VN839201)
     const compactCode = b.booking_code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
     referenceCode = `${compactCode}${crypto.randomInt(10, 99)}`;
-    itemTitle = `VietNomad Service Fee (${b.booking_code})`;
+    itemTitle = `Stayora Service Fee (${b.booking_code})`;
     itemDesc = `Online service fee for ${b.title_en} (${b.nights} ${b.nights === 1 ? 'night' : 'nights'})`;
     metadata.bookingCode = b.booking_code;
 
@@ -417,7 +417,7 @@ export async function createGatewayCheckoutSession(
     }
     // Bank-transfer friendly memo that the VietQR webhook can match (VN + digits).
     referenceCode = `VN${crypto.randomInt(10_000_000, 99_999_999)}`;
-    itemTitle = `VietNomad Extension Fee (${ext.booking_code})`;
+    itemTitle = `Stayora Extension Fee (${ext.booking_code})`;
     itemDesc = `Platform fee for ${ext.extension_nights} extra ${
       ext.extension_nights === 1 ? 'night' : 'nights'
     } at ${ext.title_en}. Rent is paid directly to the host.`;
@@ -500,14 +500,14 @@ export async function createGatewayCheckoutSession(
     sponsorshipStayId = String(sp.stay_id);
     amountVnd = Number(sp.price_vnd);
     referenceCode = `VNM${crypto.randomInt(100000, 999999)}`;
-    itemTitle = `Featured placement, ${Number(sp.days)} days: ${sp.title_en}`;
-    itemDesc = 'Labeled "Featured · sponsored" on guest pages for the period paid.';
+    itemTitle = `Property promotion, ${Number(sp.days)} days: ${sp.title_en}`;
+    itemDesc = 'Priority in the promoted positions on Stayora for the period paid. Labeled "Sponsored" to guests.';
   } else {
     const feeConfig = await getPlatformFeeConfig();
     const rewardPct = Math.round(feeConfig.premiumRewardRate * 100);
     amountVnd = NOMAD_PASS_PRICE_VND;
     referenceCode = `VNM${crypto.randomInt(100000, 999999)}`;
-    itemTitle = 'VietNomad Nomad Pass (1 Year)';
+    itemTitle = 'Stayora Nomad Pass (1 Year)';
     itemDesc = `${rewardPct}% stay reward credit and VAT-free business invoicing for 12 months`;
     if (input.vatTaxId?.trim()) {
       metadata.vatTaxId = input.vatTaxId.trim();
@@ -527,7 +527,7 @@ export async function createGatewayCheckoutSession(
         input.purpose === 'membership_pass'
           ? `${origin}/membership`
           : input.purpose === 'stay_sponsorship' && sponsorshipStayId
-            ? `${origin}/host/listings/${sponsorshipStayId}`
+            ? `${origin}/host/promotion`
             : `${origin}/dashboard`;
       const successUrl = `${returnBase}?payment=success&tx=${txId}`;
       const cancelUrl = `${returnBase}?payment=cancelled&tx=${txId}`;
