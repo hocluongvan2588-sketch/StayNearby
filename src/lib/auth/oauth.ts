@@ -56,7 +56,14 @@ export function verifyOAuthState(raw: string | null): OAuthState | null {
       return null;
     }
     // Only allow same-origin relative paths as return targets.
-    if (!parsed.returnTo.startsWith('/') || parsed.returnTo.startsWith('//')) return null;
+    // `//host` and `/\host` are protocol-relative URLs, not paths.
+    if (
+      !parsed.returnTo.startsWith('/') ||
+      parsed.returnTo.startsWith('//') ||
+      parsed.returnTo.startsWith('/\\')
+    ) {
+      return null;
+    }
     return parsed;
   } catch {
     return null;

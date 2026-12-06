@@ -375,3 +375,38 @@ Listing, destination and lifestyle sections on the homepage render through
 cards plus a sliver of the third on mobile (`w-[44%]`), three at `md`, four
 at `lg`. `StayRow` composes `Rail` with `StayCard`. Do not reintroduce
 vertical grids for these sections; the section gap is `space-y-14`.
+
+## Sign-in surfaces (decision 2026-12-06)
+
+There is **one** authentication form: `src/components/AuthForm.tsx`. The
+site-wide popup (`openAuth()` → `AuthModal`, mounted once in `layout.tsx`) and
+the `/login` + `/register` pages both render it; only the shell around it
+differs (overlay + tabs vs. page card + heading). A capability added to one
+surface must be added to `AuthForm`, never to a shell — the two copies drifted
+until an admin with MFA enrolled could not sign in through the popup at all,
+while the pages had no Google/Apple.
+
+Rules that follow from that:
+
+- **MFA is not optional UI.** `MFA_REQUIRED` switches the form to a second step
+  that replaces the credentials step (the password was already accepted; never
+  ask for it twice). `mfaSetupRequired` sends an un-enrolled admin to
+  `/admin/security?setup=1`. A one-click demo login must still stop at the
+  second factor — the shortcut may save typing, never a factor.
+- **Social buttons follow configuration.** `/api/auth/oauth/config` decides
+  which providers render. An unconfigured provider stays hidden rather than
+  offering a button that can only fail.
+- **Post-login navigation belongs to the shell's owner.** In popup mode the form
+  hands the session user back through `onAuthed` so `AuthProvider` can refresh
+  server props and replay the gated action the visitor clicked; in page mode the
+  form navigates (`?next=` first, then `/admin` | `/host` | `/dashboard`).
+- **Quick demo login is gated on the server.** `NEXT_PUBLIC_ENABLE_DEMO` decides
+  whether any accounts are offered, `NEXT_PUBLIC_ENABLE_DEMO_ADMIN` whether the
+  admin account is among them (`src/lib/demo-accounts.ts`, served to the popup by
+  `GET /api/auth/demo` and to the pages by their server component). Off means no
+  panel anywhere and no one-click path into an admin account. The list is the
+  same array the seeder uses, so the UI can never advertise an account that does
+  not exist.
+- **`?next=` is a path, never a destination.** `resolveNextPath` rejects
+  `//host` and `/\host` — protocol-relative URLs would turn the sign-in pages
+  into an open redirect.
