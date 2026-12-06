@@ -12,6 +12,7 @@ import {
 } from '@/modules/admin-rbac';
 
 import { HOST_LEAD_STAGES, type HostLeadStage } from '@/lib/admin-constants';
+import { EFFECTIVE_MEMBERSHIP_TIER_SQL } from '@/lib/membership';
 export { HOST_LEAD_STAGES, type HostLeadStage };
 
 export async function listHostsCrm(
@@ -607,7 +608,10 @@ export async function listGuestsCrm(
   }
   if (filters?.tier && filters.tier !== 'all') {
     params.push(filters.tier);
-    conditions.push(`u.membership_tier = $${params.length}`);
+    // A guest whose pass ran out this morning is not a premium member, even if
+    // the nightly sweep has not lowered the row yet: this list is who the owner
+    // emails, so it filters on the same rule the pricing path uses.
+    conditions.push(`${EFFECTIVE_MEMBERSHIP_TIER_SQL('u')} = $${params.length}`);
   }
   if (filters?.risk && filters.risk !== 'all') {
     params.push(filters.risk);
@@ -621,6 +625,7 @@ export async function listGuestsCrm(
     phone: string | null;
     nationality: string;
     membership_tier: string;
+    membership_expires_at: string | Date | null;
     reward_credit_vnd: string | number;
     crm_stage: string;
     crm_note: string;
@@ -632,7 +637,9 @@ export async function listGuestsCrm(
     total_spent_vnd: string | number;
     last_booking_at: string | null;
   }>(
-    `SELECT u.id, u.full_name, u.email, u.phone, u.nationality, u.membership_tier,
+    `SELECT u.id, u.full_name, u.email, u.phone, u.nationality,
+            ${EFFECTIVE_MEMBERSHIP_TIER_SQL('u')} AS membership_tier,
+            u.membership_expires_at,
             u.reward_credit_vnd, u.crm_stage, u.crm_note, u.risk_flag,
             u.acquisition_source, u.created_at,
             COUNT(b.id) AS bookings_count,
@@ -654,6 +661,7 @@ export async function listGuestsCrm(
     phone: actor.hasPiiAccess ? String(g.phone ?? '') : maskPhone(g.phone),
     nationality: String(g.nationality),
     membershipTier: String(g.membership_tier),
+    membershipExpiresAt: toIsoOrNull(g.membership_expires_at),
     rewardCreditVnd: toNum(g.reward_credit_vnd),
     crmStage: String(g.crm_stage),
     crmNote: String(g.crm_note ?? ''),
@@ -667,14 +675,23 @@ export async function listGuestsCrm(
   }));
 }
 
+/** A nullable timestamptz: node-pg hands back a Date, PGlite a string. */
+function toIsoOrNull(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  const date = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 export async function getGuestDetail360(actor: AdminActorContext, guestId: string) {
   if (!isValidUuid(guestId)) throw new AppError('VALIDATION_ERROR', 'Invalid guest ID.');
 
   const [userRes, bookingsRes, activitiesRes, ticketsRes] = await Promise.all([
     dbQuery(
-      `SELECT id, full_name, email, phone, nationality, membership_tier, reward_credit_vnd,
+      `SELECT id, full_name, email, phone, nationality,
+              ${EFFECTIVE_MEMBERSHIP_TIER_SQL('u')} AS membership_tier,
+              membership_expires_at, reward_credit_vnd,
               crm_stage, crm_note, risk_flag, acquisition_source, created_at
-       FROM users WHERE id = $1`,
+       FROM users u WHERE u.id = $1`,
       [guestId]
     ),
     dbQuery<{
@@ -730,6 +747,7 @@ export async function getGuestDetail360(actor: AdminActorContext, guestId: strin
       phone: actor.hasPiiAccess ? String(g.phone ?? '') : maskPhone(g.phone ? String(g.phone) : null),
       nationality: String(g.nationality),
       membershipTier: String(g.membership_tier),
+      membershipExpiresAt: toIsoOrNull(g.membership_expires_at),
       rewardCreditVnd: toNum(g.reward_credit_vnd),
       crmStage: String(g.crm_stage),
       crmNote: String(g.crm_note ?? ''),

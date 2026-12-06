@@ -15,6 +15,7 @@ import {
 } from '@/lib/business-rules';
 import { AppError } from '@/lib/errors';
 import { recordErrorEvent } from '@/lib/error-monitor';
+import { isPremiumActive } from '@/lib/membership';
 import { calculateCancellationOutcome, calculateStayQuote } from '@/lib/pricing';
 import { hashQuoteTerms, QUOTE_TOKEN_VERSION } from '@/lib/quote-token';
 import { buildPolicySnapshot, parseHouseRules, parsePolicySnapshot } from '@/lib/stay-policy';
@@ -765,12 +766,12 @@ export async function loadBookingQuoteContext(
 
   const userRes = await query.query<{
     membership_tier: 'free' | 'premium';
+    membership_expires_at: string | Date | null;
     reward_credit_vnd: string | number;
     vat_tax_id: string | null;
   }>(
-    `SELECT membership_tier, reward_credit_vnd, vat_tax_id FROM users WHERE id = $1${
-      options.lockUser ? ' FOR UPDATE' : ''
-    }`,
+    `SELECT membership_tier, membership_expires_at, reward_credit_vnd, vat_tax_id
+     FROM users WHERE id = $1${options.lockUser ? ' FOR UPDATE' : ''}`,
     [user.id]
   );
   const freshUser = userRes.rows[0];
@@ -820,7 +821,13 @@ export async function loadBookingQuoteContext(
     },
     nights: input.nights,
     businessModel: 'booking_flow',
-    isPremiumMember: freshUser.membership_tier === 'premium',
+    // Priced from the pass's own dates, never from the stored tier alone: a
+    // membership that ran out yesterday earns no credit and no VAT-free invoice
+    // today, and this is the row that decides the money, not the session.
+    isPremiumMember: isPremiumActive(
+      freshUser.membership_tier,
+      freshUser.membership_expires_at
+    ),
     applyVatFree: input.applyVatFree,
     vatTaxId: freshUser.vat_tax_id,
     availableRewardCreditVnd,
