@@ -16,6 +16,7 @@ import {
   Laptop,
   Loader2,
   MapPin,
+  Megaphone,
   Plus,
   Save,
   Send,
@@ -26,6 +27,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { HostLocalPlacesPanel } from '@/components/host/HostLocalPlacesPanel';
+import { HostSponsorshipPanel } from '@/components/host/HostSponsorshipPanel';
 import { HostStayExtrasSection } from '@/components/host/HostStayExtrasSection';
 import { AddressAutocomplete } from '@/components/host/AddressAutocomplete';
 import { LivingCostsEditor } from '@/components/host/LivingCostsEditor';
@@ -79,7 +81,8 @@ const SECTION_DEFS = [
   { key: 'availability', en: '8. Availability', vi: '8. Tình trạng & Lịch mở bán', icon: CalendarClock },
   { key: 'rules', en: '9. House Rules', vi: '9. Nội quy chỗ ở', icon: ClipboardList },
   { key: 'policies', en: '10. Booking & Policies', vi: '10. Chính sách đặt & Hủy', icon: ShieldCheck },
-  { key: 'preview', en: '11. Preview', vi: '11. Xem trước hiển thị', icon: Eye },
+  { key: 'promote', en: '11. Featured placement', vi: '11. Vị trí Nổi bật', icon: Megaphone },
+  { key: 'preview', en: '12. Preview', vi: '12. Xem trước hiển thị', icon: Eye },
 ] as const;
 
 type SectionKey = (typeof SECTION_DEFS)[number]['key'];
@@ -1560,6 +1563,10 @@ export function HostListingEditorClient({
                 ))}
               </div>
             </div>
+          )}
+
+          {activeSection === 'promote' && (
+            <HostSponsorshipPanel stayId={stay.id} initial={stay.sponsorship} />
           )}
 
           {activeSection === 'preview' && (

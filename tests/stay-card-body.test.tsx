@@ -130,6 +130,7 @@ function makeStay(overrides: Partial<StayCardItem> = {}): StayCardItem {
     isDealFeatured: true,
     dealMonthLabel: 'December 2026',
     isFeatured: false,
+    sponsored: false,
     featuredRank: 100,
     ...overrides,
   };
@@ -506,5 +507,21 @@ describe('StayRow rail — two cards and a sliver on mobile', () => {
     expect(scroller.className).toContain('overflow-x-auto');
     // The bleed that lets the third card peek past the section padding.
     expect(scroller.className).toContain('-mr-4');
+  });
+
+  it('labels a paid placement on the card, in both languages, and never without one', () => {
+    mockLocale = 'vi';
+    const vi = render(<StayCard stay={makeStay({ sponsored: true })} isAuthenticated />);
+    expect(vi.getByTestId('sponsored-chip').textContent).toBe('Nổi bật · tài trợ');
+    vi.unmount();
+
+    mockLocale = 'en';
+    const en = render(<StayCard stay={makeStay({ sponsored: true })} isAuthenticated />);
+    expect(en.getByTestId('sponsored-chip').textContent).toBe('Featured · sponsored');
+    en.unmount();
+
+    mockLocale = 'vi';
+    const plain = render(<StayCard stay={makeStay()} isAuthenticated />);
+    expect(plain.queryByTestId('sponsored-chip')).toBeNull();
   });
 });

@@ -147,6 +147,8 @@ export interface StayCardItem {
   dealMonthLabel: string;
   isFeatured: boolean;
   featuredRank: number;
+  /** A paid featured placement is running (labeled on every guest surface). */
+  sponsored: boolean;
 }
 
 export interface DestinationSummary {
@@ -534,6 +536,7 @@ function mapStayRowToCard(
     dealMonthLabel: String(row.deal_month_label ?? 'December'),
     isFeatured: Boolean(row.is_featured),
     featuredRank: toNum(row.featured_rank, 100),
+    sponsored: Boolean(row.sponsored_active),
   };
 }
 
@@ -666,6 +669,10 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
   const [res, feeConfig] = await Promise.all([
     dbQuery(
       `SELECT s.*,
+              EXISTS (
+                SELECT 1 FROM stay_sponsorships ss
+                WHERE ss.stay_id = s.id AND ss.status = 'active' AND ss.ends_at > NOW()
+              ) AS sponsored_active,
               d.slug AS destination_slug, d.name_en AS destination_name_en, d.name_vi AS destination_name_vi,
               p.room_id AS default_room_id, p.beds_count, p.max_guests, p.units_total,
               p.room_bedrooms, p.room_bathrooms, p.room_area_sqm, p.ical_sync_status,
@@ -982,11 +989,14 @@ export async function searchStays(filters: SearchStaysFilter = {}): Promise<Stay
     if (sortBy === 'wifi_desc') return wifiRank(b) - wifiRank(a);
     // 'featured' — four tiers:
     // 1. ready to host now (a minimum stay can start within READY_NOW_DAYS)
-    // 2. Admin pins: is_featured first, then featured_rank ascending
+    // 2. Paid placements (labeled "Featured · sponsored", capped at one per
+    //    four live listings), then admin pins: is_featured first, then
+    //    featured_rank ascending
     // 3. iCal trust: a calendar feed that really synced beats never-synced/error,
     //    because its nights are the least likely to double-book
     // 4. Wi-Fi speed descending
     if (a.isReadyNow !== b.isReadyNow) return a.isReadyNow ? -1 : 1;
+    if (a.sponsored !== b.sponsored) return a.sponsored ? -1 : 1;
     if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
     if (a.featuredRank !== b.featuredRank) return a.featuredRank - b.featuredRank;
     const icalGap =
@@ -1002,6 +1012,10 @@ export async function getStayDetailBySlug(slug: string): Promise<StayDetail | nu
   const [stayRes, feeConfig, discoveryConfig] = await Promise.all([
     dbQuery(
       `SELECT s.*,
+              EXISTS (
+                SELECT 1 FROM stay_sponsorships ss
+                WHERE ss.stay_id = s.id AND ss.status = 'active' AND ss.ends_at > NOW()
+              ) AS sponsored_active,
               u.id AS host_user_id, u.full_name AS host_name, u.nationality AS host_nationality,
               u.avatar_url AS user_avatar_url, u.bio_en AS user_bio_en, u.bio_vi AS user_bio_vi,
               u.identity_verified AS user_identity_verified,

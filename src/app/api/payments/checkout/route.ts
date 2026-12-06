@@ -5,10 +5,16 @@ import { errJson, okJson } from '@/lib/http';
 import { createGatewayCheckoutSession } from '@/modules/payments';
 
 const schema = z.object({
-  purpose: z.enum(['booking_fee', 'membership_pass', 'stay_extension_fee']),
+  purpose: z.enum([
+    'booking_fee',
+    'membership_pass',
+    'stay_extension_fee',
+    'stay_sponsorship',
+  ]),
   provider: z.enum(['vietqr', 'stripe']),
   bookingId: z.string().uuid().optional(),
   extensionRequestId: z.string().uuid().optional(),
+  sponsorshipId: z.string().uuid().optional(),
   vatTaxId: z.string().max(50).optional(),
 });
 

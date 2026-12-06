@@ -15,6 +15,7 @@ import { dispatchBookingNotifications, queueBookingNotificationTx } from '@/modu
 import { settleExtensionPaymentTx } from '@/modules/stay-extension-settlement';
 import { runJourneyNotifications } from '@/modules/journey-notifications';
 import { getPlatformFeeConfig } from '@/modules/platform-settings';
+import { activateSponsorship } from '@/modules/sponsorships';
 import {
   NOMAD_PASS_PRICE_VND,
   type GatewayTransactionDTO,
@@ -174,6 +175,8 @@ export interface CreateCheckoutInput {
   bookingId?: string;
   /** Extension request whose platform fee is being paid (purpose stay_extension_fee). */
   extensionRequestId?: string;
+  /** Sponsorship order being paid (purpose stay_sponsorship). */
+  sponsorshipId?: string;
   vatTaxId?: string;
   origin?: string;
 }
@@ -190,6 +193,8 @@ export async function createGatewayCheckoutSession(
   let referenceCode = '';
   let bookingId: string | null = null;
   let extensionRequestId: string | null = null;
+  let sponsorshipId: string | null = null;
+  let sponsorshipStayId: string | null = null;
   let itemTitle = '';
   let itemDesc = '';
   const metadata: Record<string, unknown> = {};
@@ -465,6 +470,38 @@ export async function createGatewayCheckoutSession(
         reused: true,
       };
     }
+  } else if (input.purpose === 'stay_sponsorship') {
+    if (!input.sponsorshipId || !isValidUuid(input.sponsorshipId)) {
+      throw new AppError('VALIDATION_ERROR', 'Valid sponsorshipId is required.');
+    }
+    const spRes = await dbQuery<{
+      id: string;
+      stay_id: string;
+      status: string;
+      days: number | string;
+      price_vnd: string | number;
+      purchased_by: string;
+      title_en: string;
+    }>(
+      `SELECT sp.id, sp.stay_id, sp.status, sp.days, sp.price_vnd, sp.purchased_by, s.title_en
+       FROM stay_sponsorships sp JOIN stays s ON s.id = sp.stay_id
+       WHERE sp.id = $1`,
+      [input.sponsorshipId],
+    );
+    const sp = spRes.rows[0];
+    if (!sp) throw new AppError('NOT_FOUND', 'Sponsorship order not found.');
+    if (String(sp.purchased_by) !== user.id && user.role !== 'admin') {
+      throw new AppError('FORBIDDEN', 'You cannot pay for another host’s placement.');
+    }
+    if (sp.status !== 'pending_payment') {
+      throw new AppError('CONFLICT', 'This placement order is not waiting for payment.');
+    }
+    sponsorshipId = String(sp.id);
+    sponsorshipStayId = String(sp.stay_id);
+    amountVnd = Number(sp.price_vnd);
+    referenceCode = `VNM${crypto.randomInt(100000, 999999)}`;
+    itemTitle = `Featured placement, ${Number(sp.days)} days: ${sp.title_en}`;
+    itemDesc = 'Labeled "Featured · sponsored" on guest pages for the period paid.';
   } else {
     const feeConfig = await getPlatformFeeConfig();
     const rewardPct = Math.round(feeConfig.premiumRewardRate * 100);
@@ -486,14 +523,14 @@ export async function createGatewayCheckoutSession(
   try {
   if (input.provider === 'stripe') {
     if (cfg.stripeSecretKey) {
-      const successUrl =
+      const returnBase =
         input.purpose === 'membership_pass'
-          ? `${origin}/membership?payment=success&tx=${txId}`
-          : `${origin}/dashboard?payment=success&tx=${txId}`;
-      const cancelUrl =
-        input.purpose === 'membership_pass'
-          ? `${origin}/membership?payment=cancelled&tx=${txId}`
-          : `${origin}/dashboard?payment=cancelled&tx=${txId}`;
+          ? `${origin}/membership`
+          : input.purpose === 'stay_sponsorship' && sponsorshipStayId
+            ? `${origin}/host/listings/${sponsorshipStayId}`
+            : `${origin}/dashboard`;
+      const successUrl = `${returnBase}?payment=success&tx=${txId}`;
+      const cancelUrl = `${returnBase}?payment=cancelled&tx=${txId}`;
 
       const stripeRes = await createStripeCheckoutSessionApi({
         secretKey: cfg.stripeSecretKey,
@@ -587,8 +624,8 @@ export async function createGatewayCheckoutSession(
       `INSERT INTO payment_transactions (
         id, purpose, booking_id, user_id, provider, mode, status,
         amount_vnd, currency, reference_code, external_session_id,
-        checkout_url, qr_image_url, metadata, extension_request_id
-      ) VALUES ($1,$2,$3,$4,$5,$6,'pending',$7,'VND',$8,$9,$10,$11,$12,$13)`,
+        checkout_url, qr_image_url, metadata, extension_request_id, sponsorship_id
+      ) VALUES ($1,$2,$3,$4,$5,$6,'pending',$7,'VND',$8,$9,$10,$11,$12,$13,$14)`,
       [
         txId,
         input.purpose,
@@ -603,6 +640,7 @@ export async function createGatewayCheckoutSession(
         qrImageUrl,
         JSON.stringify(metadata),
         extensionRequestId,
+        sponsorshipId,
       ]
     );
 
@@ -754,6 +792,7 @@ export async function finalizeTransactionPaid(params: {
       external_payment_id: string | null;
       metadata: Record<string, unknown> | string;
       extension_request_id: string | null;
+      sponsorship_id: string | null;
     }>(query, [lookupVal]);
 
     const record = res.rows[0];
@@ -1082,6 +1121,8 @@ export async function finalizeTransactionPaid(params: {
           refundRequiredBookingId = record.booking_id;
         }
       }
+    } else if (record.purpose === 'stay_sponsorship' && record.sponsorship_id) {
+      await activateSponsorship(String(record.sponsorship_id), String(record.id), tx);
     } else if (record.purpose === 'membership_pass') {
       const vatTaxId = typeof metadata.vatTaxId === 'string' ? metadata.vatTaxId : null;
       const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 365).toISOString();
