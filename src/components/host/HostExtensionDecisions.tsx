@@ -131,7 +131,7 @@ export function HostExtensionDecisions({
 
               {waitingForGuest ? (
                 <p className="mt-2 text-xs text-[#8A3D14]">
-                  {isVi ? 'Đã duyệt — chờ khách xác nhận và thanh toán phí nền tảng.' : 'Approved — waiting for the guest to confirm and pay the platform fee.'}
+                  {isVi ? 'Đã duyệt. Chờ khách xác nhận và thanh toán phí nền tảng.' : 'Approved. Waiting for the guest to confirm and pay the platform fee.'}
                   {item.holdExpiresAt
                     ? ` ${isVi ? 'Giữ phòng đến' : 'Hold until'} ${new Date(item.holdExpiresAt).toLocaleString(
                         isVi ? 'vi-VN' : 'en-GB',

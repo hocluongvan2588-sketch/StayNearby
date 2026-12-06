@@ -549,7 +549,7 @@ export async function seedAdminBosFoundationData(params?: {
       lat: 10.8018,
       lng: 106.7311,
       imageUrl: '/images/places/nightlife-entertainment.jpg',
-      descEn: 'Relaxed neighborhood vinyl lounge with craft cocktails and Saigon river breezes.',
+      descEn: 'Neighborhood vinyl lounge with cocktails, near the Saigon river.',
       descVi: 'Quán nghe nhạc đĩa than và cocktail thư giãn cuối tuần giữa Thảo Điền.',
       price: '$$$',
       hours: '18:00 - 00:00',
@@ -883,7 +883,7 @@ export async function seedAdminBosFoundationData(params?: {
         attrs: {
           tone: 'tip',
           title: 'First-week arrival tip',
-          body: 'Book a 14- or 30-night package in An Thuong to unlock lower nightly pricing and predictable weekly housekeeping.',
+          body: 'Book a 14- or 30-night package in An Thuong to get lower nightly pricing and predictable weekly housekeeping.',
         },
       },
       {
@@ -1723,7 +1723,7 @@ export async function ensureCuratedDiscoverySeeded() {
       lat: 10.8018,
       lng: 106.7311,
       imageUrl: '/images/places/nightlife-entertainment.jpg',
-      descEn: 'Relaxed neighborhood vinyl lounge with craft cocktails and Saigon river breezes.',
+      descEn: 'Neighborhood vinyl lounge with cocktails, near the Saigon river.',
       descVi: 'Quán nghe nhạc đĩa than và cocktail thư giãn cuối tuần giữa Thảo Điền.',
       price: '$$$',
       hours: '18:00 - 00:00',

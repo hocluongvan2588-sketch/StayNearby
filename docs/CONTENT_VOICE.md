@@ -1,0 +1,71 @@
+# Content voice standard
+
+Owner decision 2026-12-06. This standard applies to all current and future
+content of the platform: guest and host UI copy in both languages, CMS
+articles and guides, destination and stay pages, emails, admin-written copy,
+and every draft the CMS AI writer produces.
+
+## 1. Language style
+
+- Reference how Airbnb and Booking.com write. Reference, never copy.
+- Natural, clear, professional, easy to understand.
+- Write as an operated international stay platform, not as a startup
+  presenting an idea.
+- Short sentences. One point per sentence. Information over decoration.
+- Write from the user's point of view and need.
+- No ornamental prose to manufacture emotion.
+- Do not join clauses with em dashes. Use a period or a comma. An em dash as a
+  label separator ("Write a review — Tay Ho Jade Lake Residence") is fine.
+
+## 2. AI voice removal
+
+Banned phrases, Vietnamese, verbatim from the owner:
+
+- Kiến tạo trải nghiệm.
+- Nâng tầm cuộc sống.
+- Mở khóa những trải nghiệm mới.
+- Khám phá hành trình của riêng bạn.
+- Đắm mình trong không gian sống.
+- Nơi công việc và cuộc sống giao hòa.
+- Không chỉ là chỗ ở, mà còn là...
+- Hơn cả một nơi lưu trú.
+- Tái định nghĩa trải nghiệm lưu trú.
+- Kết nối, khám phá và tận hưởng theo cách của bạn.
+
+The same ban holds in English and in spirit: "craft experiences", "elevate
+your life", "unlock new experiences", "discover your own journey", "immerse
+yourself in the space", "where work and life meet", "more than just a place to
+stay", "redefine your stay", "connect, explore and enjoy your way".
+
+- No slogan for a section, a feature, or a page.
+- No padding to fill layout. If there is nothing to say, say nothing.
+- Carried over from the standing copy laws: no invented data and no
+  unverifiable superlatives ("#1", "số 1", "the best") in any surface.
+
+## 3. What good looks like
+
+Every sentence must answer one question: what does the user now know or do?
+Real replacements made on 2026-12-06, kept here as the calibration set:
+
+- Before: "Vietnam's #1 oceanfront nomad hub with fiber Internet and
+  10-minute commutes." After: "Weekly and monthly stays near My Khe beach and
+  the An Thuong neighborhood in Da Nang."
+- Before: "Phố cổ đèn lồng giao hòa cùng biệt thự vườn lúa xanh cách sân bay
+  Đà Nẵng 35 phút." After: "Chỗ ở tuần và tháng giữa phố cổ Hội An và đồng
+  lúa Cẩm Châu, cách sân bay Đà Nẵng 35 phút."
+- Before: "Approved — waiting for the guest to confirm and pay the platform
+  fee." After: "Approved. Waiting for the guest to confirm and pay the platform
+  fee."
+- Before: "30-Day Island Sanctuary Package". After: "30-Night Phu Quoc
+  Package".
+
+Facts survived every rewrite. Adjectives did not.
+
+## 4. Where the standard is enforced
+
+- `tests/content-voice.test.ts` scans product copy for the banned phrases and
+  fails the build on a hit. New content cannot slip past it.
+- The CMS AI writer prompt in `src/modules/ai-gateway.ts` carries the style
+  rules and the cliché ban, so generated drafts arrive compliant.
+- Every pull request that touches copy is reviewed against sections 1 and 2.
+  When a string must change in one language, it changes in both.
