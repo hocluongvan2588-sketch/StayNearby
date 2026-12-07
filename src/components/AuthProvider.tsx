@@ -12,41 +12,7 @@ import {
 } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SessionUser } from '@/lib/auth/session';
-import type { DemoAccount } from '@/lib/demo-accounts';
 import { AuthModal } from './AuthModal';
-
-/**
- * The quick demo login is available on every route, and the modal is mounted
- * once here — but the flag that gates it (`NEXT_PUBLIC_ENABLE_DEMO`) is only
- * trustworthy on the server, so the modal asks `GET /api/auth/demo` when a
- * signed-out visitor opens it. A few hundred bytes, only on an open, and never
- * for somebody who is already signed in.
- */
-async function loadDemoAccounts(): Promise<DemoAccount[]> {
-  try {
-    const res = await fetch('/api/auth/demo', { cache: 'no-store' });
-    if (!res.ok) return [];
-    const json = (await res.json()) as { accounts?: DemoAccount[] };
-    return json.accounts ?? [];
-  } catch {
-    return [];
-  }
-}
-
-function useDemoAccounts(active: boolean): DemoAccount[] {
-  const [accounts, setAccounts] = useState<DemoAccount[]>([]);
-  useEffect(() => {
-    if (!active) return;
-    let live = true;
-    void loadDemoAccounts().then((list) => {
-      if (live) setAccounts(list);
-    });
-    return () => {
-      live = false;
-    };
-  }, [active]);
-  return accounts;
-}
 
 interface OpenAuthOptions {
   mode?: 'login' | 'register';
@@ -72,7 +38,6 @@ export function AuthProvider({
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const pendingRef = useRef<(() => void | Promise<void>) | null>(null);
-  const demoAccounts = useDemoAccounts(open && !user);
 
   const fetchUser = useCallback(async (): Promise<SessionUser | null> => {
     try {
@@ -143,7 +108,6 @@ export function AuthProvider({
             pendingRef.current = null;
           }}
           onAuthed={handleAuthed}
-          demoAccounts={demoAccounts}
         />
       )}
     </AuthContext.Provider>

@@ -4,7 +4,6 @@ import { hashPassword } from '@/lib/auth/password';
 import { dbQuery } from './index';
 import { seedAdminBosFoundationData } from './seed-bos';
 import { addDaysIso, enumerateStayNights, getTodayIsoVietnam } from '@/lib/dates';
-import { DEMO_ACCOUNTS, type DemoAccount } from '@/lib/demo-accounts';
 
 export const SEED_IDS = {
   users: {
@@ -74,19 +73,48 @@ export const SEED_IDS = {
   },
 };
 
-/**
- * Demo sign-ins, shared with the one-click login UI. One list only: the seeder
- * can never create an account the UI does not offer, and the UI can never
- * advertise one the seeder did not create.
- */
-export const DEMO_CREDENTIALS: DemoAccount[] = DEMO_ACCOUNTS;
-
-/** Fails loudly rather than seeding a demo user with the wrong credentials. */
-function demoCredential(key: keyof typeof SEED_IDS.users): DemoAccount {
-  const found = DEMO_CREDENTIALS.find((account) => account.key === key);
-  if (!found) throw new Error(`[seed] no demo credential for "${key}"`);
-  return found;
-}
+export const DEMO_CREDENTIALS = [
+  {
+    key: 'nomadFree',
+    email: 'nomad@vietnomad.demo',
+    password: 'NomadPass!2026',
+    role: 'nomad' as const,
+    labelEn: 'Nomad Member (Free)',
+    labelVi: 'Thành viên Nomad (Miễn phí)',
+  },
+  {
+    key: 'nomadPremium',
+    email: 'premium@vietnomad.demo',
+    password: 'NomadVip!2026',
+    role: 'nomad' as const,
+    labelEn: 'Premium Nomad (4% Credit & VAT-Free)',
+    labelVi: 'Thành viên Premium (Hoàn 4% & Miễn VAT)',
+  },
+  {
+    key: 'hostBookingFlow',
+    email: 'host@vietnomad.demo',
+    password: 'HostFlow!2026',
+    role: 'host' as const,
+    labelEn: 'Host Partner (Book on VietNomad, 0%)',
+    labelVi: 'Chủ nhà đối tác (Đặt qua VietNomad 0%)',
+  },
+  {
+    key: 'hostStayDirect',
+    email: 'direct@vietnomad.demo',
+    password: 'StayDirect!2026',
+    role: 'host' as const,
+    labelEn: 'Host Partner (Ho Chi Minh City & Phu Quoc, 0% fee)',
+    labelVi: 'Chủ nhà đối tác (TP.HCM & Phú Quốc, 0% hoa hồng)',
+  },
+  {
+    key: 'admin',
+    email: 'admin@vietnomad.demo',
+    password: 'AdminOps!2026',
+    role: 'admin' as const,
+    labelEn: 'Platform Admin & Badge Verifier',
+    labelVi: 'Quản trị & Kiểm định Badge',
+  },
+];
 
 export async function runSeed(): Promise<void> {
   return runWithDbBootstrap(async () => {
@@ -97,8 +125,8 @@ export async function runSeed(): Promise<void> {
     const demoUsers = [
       {
         id: SEED_IDS.users.nomadFree,
-        email: demoCredential('nomadFree').email,
-        passwordHash: hashPassword(demoCredential('nomadFree').password),
+        email: 'nomad@vietnomad.demo',
+        passwordHash: hashPassword('NomadPass!2026'),
         fullName: 'Elena Vance',
         role: 'nomad',
         nationality: 'United Kingdom',
@@ -114,8 +142,8 @@ export async function runSeed(): Promise<void> {
       },
       {
         id: SEED_IDS.users.nomadPremium,
-        email: demoCredential('nomadPremium').email,
-        passwordHash: hashPassword(demoCredential('nomadPremium').password),
+        email: 'premium@vietnomad.demo',
+        passwordHash: hashPassword('NomadVip!2026'),
         fullName: 'Marcus Lindqvist',
         role: 'nomad',
         nationality: 'Sweden',
@@ -131,8 +159,8 @@ export async function runSeed(): Promise<void> {
       },
       {
         id: SEED_IDS.users.hostBookingFlow,
-        email: demoCredential('hostBookingFlow').email,
-        passwordHash: hashPassword(demoCredential('hostBookingFlow').password),
+        email: 'host@vietnomad.demo',
+        passwordHash: hashPassword('HostFlow!2026'),
         fullName: 'Minh Anh Nguyễn',
         role: 'host',
         nationality: 'Vietnam',
@@ -148,8 +176,8 @@ export async function runSeed(): Promise<void> {
       },
       {
         id: SEED_IDS.users.hostStayDirect,
-        email: demoCredential('hostStayDirect').email,
-        passwordHash: hashPassword(demoCredential('hostStayDirect').password),
+        email: 'direct@vietnomad.demo',
+        passwordHash: hashPassword('StayDirect!2026'),
         fullName: 'Khánh Duy Trần',
         role: 'host',
         nationality: 'Vietnam',
@@ -165,8 +193,8 @@ export async function runSeed(): Promise<void> {
       },
       {
         id: SEED_IDS.users.admin,
-        email: demoCredential('admin').email,
-        passwordHash: hashPassword(demoCredential('admin').password),
+        email: 'admin@vietnomad.demo',
+        passwordHash: hashPassword('AdminOps!2026'),
         fullName: 'Thu Hà Lê',
         role: 'admin',
         nationality: 'Vietnam',

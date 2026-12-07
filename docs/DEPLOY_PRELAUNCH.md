@@ -60,8 +60,7 @@ Production và Preview**, vì `NEXT_PUBLIC_*` được nhúng vào bundle **lúc
 | `DB_POOL_MAX` | `3` | mỗi instance serverless |
 | `CRON_SECRET` | chuỗi random | bảo vệ `/api/cron/*` |
 | `NEXT_PUBLIC_DEFAULT_LOCALE` | `vi` hoặc `en` | |
-| `NEXT_PUBLIC_ENABLE_DEMO` | `false` | bật ⇒ hiện "Đăng nhập nhanh tài khoản mẫu" trên popup đăng nhập toàn trang + `/login` + `/register`. Chỉ bật khi DB đã seed tài khoản demo |
-| `NEXT_PUBLIC_ENABLE_DEMO_ADMIN` | `false` | công tắc **riêng** cho tài khoản `admin@vietnomad.demo` trong danh sách đăng nhập nhanh. Không có nó thì không bao giờ có 1-click vào admin |
+| `NEXT_PUBLIC_ENABLE_DEMO` | `false` | demo chỉ mở qua `/admin/demo` |
 | `ADMIN_MFA_REQUIRED` | để trống (= bật) | đừng tắt trên môi trường thật |
 | `LISTING_COMPLETENESS_ENFORCED` | để trống (= bật) | P1-12: listing phải khai diện tích + chi phí |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | **để trống** | để trống ⇒ thanh toán sandbox |
