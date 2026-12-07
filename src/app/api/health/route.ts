@@ -36,9 +36,6 @@ export async function GET() {
       // `live` = the real domain. Payments stay sandbox until provider keys land.
       siteEnv: cfg.siteEnv,
       indexable: cfg.siteIndexable,
-      // Is the one-click demo login switched on for this deployment? Reported
-      // so a production deploy can be checked without opening the site.
-      demoLogin: cfg.demoLoginEnabled ? (cfg.demoAdminLoginEnabled ? 'on+admin' : 'on') : 'off',
       paymentGateway: cfg.stripeSecretKey || cfg.vietqrAccountNo ? 'configured' : 'sandbox',
       liveStays: Number(stays.rows[0]?.count ?? 0),
       checkedAt: new Date().toISOString(),
